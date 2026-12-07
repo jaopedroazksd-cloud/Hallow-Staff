@@ -1,3 +1,4 @@
+import os
 from typing import Optional
 
 import discord
@@ -71,15 +72,49 @@ def montar_embeds():
 
 @app_commands.command(name='regras', description='Envia as regras do servidor no canal')
 @app_commands.default_permissions(administrator=True)
-@app_commands.describe(canal='Canal onde enviar as regras (padrão: o canal atual)')
-async def regras(interaction: discord.Interaction, canal: Optional[discord.TextChannel] = None):
+@app_commands.describe(
+    canal='Canal onde enviar as regras (padrão: o canal atual)',
+    imagem='Imagem opcional para a mensagem de regras',
+    posicao='Onde colocar a imagem (padrão: embaixo)',
+)
+@app_commands.choices(
+    posicao=[
+        app_commands.Choice(name='Embaixo das regras', value='embaixo'),
+        app_commands.Choice(name='No topo (banner)', value='topo'),
+    ]
+)
+async def regras(
+    interaction: discord.Interaction,
+    canal: Optional[discord.TextChannel] = None,
+    imagem: Optional[discord.Attachment] = None,
+    posicao: Optional[app_commands.Choice[str]] = None,
+):
     destino = canal or interaction.channel
     await interaction.response.defer(ephemeral=True)
+    embeds = montar_embeds()
+    arquivo = None
+    if imagem is not None:
+        if not (imagem.content_type or '').startswith('image'):
+            await interaction.followup.send('❌ O arquivo anexado precisa ser uma imagem.', ephemeral=True)
+            return
+        extensao = os.path.splitext(imagem.filename)[1] or '.png'
+        nome = f'regras{extensao}'
+        arquivo = await imagem.to_file(filename=nome)
+        url = f'attachment://{nome}'
+        if posicao is not None and posicao.value == 'topo':
+            banner = discord.Embed(color=COR_REGRAS)
+            banner.set_image(url=url)
+            embeds.insert(0, banner)
+        else:
+            embeds[-1].set_image(url=url)
     try:
-        await destino.send(embeds=montar_embeds())
+        if arquivo is not None:
+            await destino.send(embeds=embeds, file=arquivo)
+        else:
+            await destino.send(embeds=embeds)
     except discord.HTTPException:
         await interaction.followup.send(
-            '❌ Não consegui enviar. Confira se tenho permissão de ver o canal, enviar mensagens e inserir links/embeds nele.',
+            '❌ Não consegui enviar. Confira se tenho permissão de ver o canal, enviar mensagens, anexar arquivos e inserir links/embeds nele.',
             ephemeral=True,
         )
         return
