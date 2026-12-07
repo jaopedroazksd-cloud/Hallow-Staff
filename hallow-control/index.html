@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#090a10" />
+  <meta name="description" content="Hallow Control — central global de operações." />
+  <title>Hallow Control · Central de Operações</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="#" aria-label="Hallow Control início">
+        <span class="brand-mark"><span>H</span><i></i></span>
+        <span class="brand-copy"><b>HALLOW<span>CONTROL</span></b><small>GLOBAL OPERATIONS</small></span>
+      </a>
+      <div class="workspace-label">WORKSPACE</div>
+      <div class="workspace"><span class="workspace-icon">◈</span><span><b>Hallow Network</b><small>Central global</small></span><span class="chevron">⌄</span></div>
+      <nav class="nav" aria-label="Navegação principal">
+        <div class="nav-group">
+          <span class="nav-caption">OPERAÇÃO</span>
+          <button class="nav-link active" data-page="overview"><span class="nav-icon">◫</span>Visão geral</button>
+          <button class="nav-link" data-page="servers"><span class="nav-icon">▦</span>Servidores <em class="nav-count">—</em></button>
+          <button class="nav-link" data-page="live"><span class="nav-icon">⌁</span>Monitoramento</button>
+          <button class="nav-link" data-page="logs"><span class="nav-icon">≋</span>Central de logs <em class="nav-dot"></em></button>
+        </div>
+        <div class="nav-group">
+          <span class="nav-caption">INTELIGÊNCIA</span>
+          <button class="nav-link" data-page="commands"><span class="nav-icon">⌘</span>Laboratório de comandos</button>
+          <button class="nav-link" data-page="ai"><span class="nav-icon">✳</span>Hallow AI</button>
+          <button class="nav-link" data-page="memory"><span class="nav-icon">◉</span>Memória</button>
+          <button class="nav-link" data-page="knowledge"><span class="nav-icon">▤</span>Base de conhecimento</button>
+        </div>
+        <div class="nav-group">
+          <span class="nav-caption">DESENVOLVIMENTO</span>
+          <button class="nav-link" data-page="flows"><span class="nav-icon">⌘</span>Flow Studio</button>
+          <button class="nav-link" data-page="sandbox"><span class="nav-icon">⚗</span>Sandbox</button>
+          <button class="nav-link" data-page="extensions"><span class="nav-icon">⊞</span>Extensões</button>
+        </div>
+        <div class="nav-group">
+          <span class="nav-caption">ADMINISTRAÇÃO</span>
+          <button class="nav-link" data-page="analytics"><span class="nav-icon">▥</span>Analytics</button>
+          <button class="nav-link" data-page="security"><span class="nav-icon">⬡</span>Segurança</button>
+          <button class="nav-link" data-page="infrastructure"><span class="nav-icon">⌬</span>Infraestrutura</button>
+          <button class="nav-link" data-page="settings"><span class="nav-icon">⚙</span>Configurações</button>
+        </div>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="connection-card"><span class="pulse"></span><span><b>Interface demonstrativa</b><small>Integrações ainda não conectadas</small></span></div>
+        <div class="profile"><div class="avatar">O</div><span><b>Proprietário</b><small>Controle total · previsto</small></span><button class="more-btn" aria-label="Mais opções">•••</button></div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="top-left"><button class="mobile-menu" id="menuToggle" aria-label="Abrir menu">☰</button><div class="breadcrumbs"><span>Hallow Control</span><b>/</b><strong id="crumb">Visão geral</strong></div></div>
+        <div class="top-actions"><span class="demo-pill"><i></i> AMBIENTE DE DEMONSTRAÇÃO</span><button class="icon-btn" id="alertButton" aria-label="Alertas">♧<i class="notification-dot"></i></button><button class="help-btn">Ajuda <span>↗</span></button></div>
+      </header>
+
+      <section class="page active" id="page-overview">
+        <div class="page-heading"><div><div class="eyebrow">SEGUNDA-FEIRA, 07 DE DEZEMBRO</div><h1>Centro de comando<span class="accent">.</span></h1><p>Uma visão global da operação Hallow. Tudo em um só lugar.</p></div><button class="outline-btn" id="refreshButton">↻ <span>Atualizar visão</span></button></div>
+        <div class="hero-strip"><div class="hero-orb"></div><div class="hero-content"><div class="hero-kicker"><span class="live-indicator"></span> HALLOW NETWORK</div><h2>Inteligência em <span>movimento.</span></h2><p>O painel está preparado. Conecte os serviços para começar a receber dados reais.</p></div><div class="hero-meta"><small>STATUS DA INTEGRAÇÃO</small><b><i class="status-pending"></i> Aguardando conexão</b><span>Bot · API · Banco de dados</span></div></div>
+        <div class="section-head"><div><h3>Indicadores globais</h3><p>Visão consolidada de todos os servidores conectados.</p></div><span class="muted-label">DADOS DE DEMONSTRAÇÃO</span></div>
+        <div class="metric-grid">
+          <article class="metric-card"><div class="metric-top"><span>Servidores conectados</span><span class="metric-icon violet">▦</span></div><strong>—</strong><div class="metric-foot"><span class="neutral-tag">Aguardando Discord</span><small>Total global</small></div></article>
+          <article class="metric-card"><div class="metric-top"><span>Mensagens processadas</span><span class="metric-icon blue">≋</span></div><strong>—</strong><div class="metric-foot"><span class="neutral-tag">Sem dados</span><small>Últimas 24 horas</small></div></article>
+          <article class="metric-card"><div class="metric-top"><span>Comandos executados</span><span class="metric-icon amber">⌘</span></div><strong>—</strong><div class="metric-foot"><span class="neutral-tag">Sem dados</span><small>Últimas 24 horas</small></div></article>
+          <article class="metric-card"><div class="metric-top"><span>Incidentes abertos</span><span class="metric-icon red">!</span></div><strong>—</strong><div class="metric-foot"><span class="neutral-tag">Monitoramento pendente</span><small>Todos os níveis</small></div></article>
+        </div>
+        <div class="overview-grid">
+          <article class="panel chart-panel"><div class="panel-heading"><div><h3>Atividade da rede</h3><p>Volume de eventos ao longo do tempo</p></div><span class="select-fake">Últimas 24h⌄</span></div><div class="chart-placeholder"><div class="chart-y"><span>100</span><span>75</span><span>50</span><span>25</span><span>0</span></div><div class="chart-area"><div class="chart-grid"><i></i><i></i><i></i><i></i><i></i></div><div class="chart-empty"><span class="chart-empty-icon">⌁</span><b>Aguardando primeiro evento</b><small>Quando o coletor estiver conectado, a atividade aparecerá aqui.</small></div><div class="chart-x"><span>00h</span><span>06h</span><span>12h</span><span>18h</span><span>Agora</span></div></div></div></article>
+          <article class="panel health-panel"><div class="panel-heading"><div><h3>Saúde dos serviços</h3><p>Componentes da infraestrutura</p></div><span class="tiny-status">● PENDENTE</span></div><div class="service-list"><div class="service-row"><span class="service-symbol">◈</span><span><b>Discord Gateway</b><small>Conexão do bot</small></span><em class="waiting">Não conectado</em></div><div class="service-row"><span class="service-symbol">✳</span><span><b>AI Gateway</b><small>Provedor de modelos</small></span><em class="waiting">Não conectado</em></div><div class="service-row"><span class="service-symbol">▤</span><span><b>Banco de dados</b><small>Persistência</small></span><em class="waiting">Não conectado</em></div><div class="service-row"><span class="service-symbol">⌬</span><span><b>Event Collector</b><small>Coleta de eventos</small></span><em class="waiting">Não conectado</em></div></div></article>
+        </div>
+        <div class="overview-grid lower-grid">
+          <article class="panel"><div class="panel-heading"><div><h3>Atividade recente</h3><p>Últimos eventos registrados</p></div><button class="text-btn" data-go="logs">Abrir logs ↗</button></div><div class="empty-state"><span>≋</span><b>Nenhuma atividade registrada</b><small>Os eventos aparecerão aqui após a integração.</small></div></article>
+          <article class="panel"><div class="panel-heading"><div><h3>Servidores</h3><p>Presença da Hallow na rede</p></div><button class="text-btn" data-go="servers">Ver todos ↗</button></div><div class="empty-state"><span>▦</span><b>Nenhum servidor carregado</b><small>Conecte o bot para descobrir os servidores.</small></div></article>
+        </div>
+        <div class="footnote"><span>◈</span> Esta é a fundação visual da Hallow Control. Nenhum dado fictício está sendo apresentado como informação real.</div>
+      </section>
+
+      <section class="page" id="page-servers"><div class="page-heading"><div><div class="eyebrow">OPERAÇÃO GLOBAL</div><h1>Servidores<span class="accent">.</span></h1><p>Gerencie a presença da Hallow em todos os servidores Discord.</p></div><button class="outline-btn" disabled>↻ Sincronizar</button></div><div class="toolbar"><div class="search-box">⌕ <input placeholder="Buscar servidor por nome ou ID..." /></div><span class="muted-label">0 SERVIDORES CONECTADOS</span></div><div class="panel empty-large"><span class="empty-illustration">▦</span><h3>A rede ainda está vazia</h3><p>Quando a integração com o Discord estiver ativa, todos os servidores onde a Hallow está instalada aparecerão aqui.</p><span class="neutral-tag">Integração pendente</span></div></section>
+
+      <section class="page" id="page-live"><div class="page-heading"><div><div class="eyebrow">EVENT STREAM</div><h1>Monitoramento<span class="accent">.</span></h1><p>Acompanhe eventos e atividades da Hallow em tempo real.</p></div><span class="neutral-tag">COLETOR NÃO CONECTADO</span></div><div class="panel empty-large"><span class="empty-illustration">⌁</span><h3>Aguardando o primeiro evento</h3><p>O fluxo ao vivo será alimentado pelo Event Collector, com filtros por servidor, usuário, módulo e tipo de evento.</p></div></section>
+
+      <section class="page" id="page-logs"><div class="page-heading"><div><div class="eyebrow">OBSERVABILIDADE</div><h1>Central de logs<span class="accent">.</span></h1><p>Investigue execuções, erros e eventos técnicos em um só lugar.</p></div><button class="outline-btn" disabled>⇩ Exportar</button></div><div class="log-toolbar"><div class="search-box">⌕ <input id="logSearch" placeholder="Buscar por evento, módulo ou identificador..." /></div><select id="logLevel"><option value="all">Todos os níveis</option><option value="info">Informativo</option><option value="warning">Atenção</option><option value="error">Erro</option></select><select><option>Todos os módulos</option><option>Discord</option><option>Hallow AI</option><option>API</option></select></div><div class="panel log-panel"><div class="log-table-head"><span>EVENTO</span><span>MÓDULO</span><span>HORÁRIO</span><span>NÍVEL</span></div><div class="empty-state"><span>≋</span><b>Nenhum registro disponível</b><small>Os logs serão exibidos quando o coletor estiver conectado.</small></div></div><div class="footnote">Logs de conteúdo e dados pessoais terão controles de acesso e retenção próprios.</div></section>
+
+      <section class="page" id="page-commands"><div class="page-heading"><div><div class="eyebrow">DEVELOPER WORKSPACE</div><h1>Laboratório de comandos<span class="accent">.</span></h1><p>Crie, teste, versione e gerencie comandos com segurança.</p></div><button class="primary-btn" id="newCommand" disabled>＋ Novo comando</button></div><div class="feature-grid"><div class="feature-card"><span>⌘</span><b>Comandos nativos</b><p>Módulos implementados no código do bot.</p><small>Conexão pendente</small></div><div class="feature-card"><span>◈</span><b>Comandos configuráveis</b><p>Respostas e ações montadas pela interface.</p><small>Planejado</small></div><div class="feature-card"><span>⌬</span><b>Comandos avançados</b><p>Condições, variáveis e integrações autorizadas.</p><small>Planejado</small></div></div><div class="panel empty-large"><span class="empty-illustration">⌘</span><h3>O laboratório está preparado</h3><p>O catálogo será carregado pela API da Hallow. A publicação terá validação, teste e histórico de versões.</p></div></section>
+
+      <section class="page" id="page-ai"><div class="page-heading"><div><div class="eyebrow">INTELLIGENCE ENGINE</div><h1>Hallow AI<span class="accent">.</span></h1><p>Gerencie provedores, modelos, personalidade e roteamento inteligente.</p></div><span class="neutral-tag">AGUARDANDO API</span></div><div class="feature-grid"><div class="feature-card"><span>✳</span><b>Modelos e provedores</b><p>Modelo principal, fallback, latência e limites.</p><small>Integração pendente</small></div><div class="feature-card"><span>☷</span><b>Personalidade</b><p>Instruções globais e comportamento por servidor.</p><small>Planejado</small></div><div class="feature-card"><span>⌁</span><b>Model Router</b><p>Escolha automática de modelo conforme a tarefa.</p><small>Planejado</small></div><div class="feature-card"><span>⚗</span><b>AI Regression Test</b><p>Compare respostas antes de publicar alterações.</p><small>Planejado</small></div></div></section>
+
+      <section class="page" id="page-memory"><div class="page-heading"><div><div class="eyebrow">CONTEXT MANAGEMENT</div><h1>Memória<span class="accent">.</span></h1><p>Gerencie contexto, retenção e memória por usuário.</p></div></div><div class="panel empty-large"><span class="empty-illustration">◉</span><h3>Memória ainda não sincronizada</h3><p>A central mostrará dados agregados e permitirá administrar registros conforme as permissões concedidas.</p></div></section>
+      <section class="page" id="page-knowledge"><div class="page-heading"><div><div class="eyebrow">SERVER CONTEXT</div><h1>Base de conhecimento<span class="accent">.</span></h1><p>Informações, canais, cargos, regras e contexto de cada servidor.</p></div></div><div class="panel empty-large"><span class="empty-illustration">▤</span><h3>Conhecimento aguardando sincronização</h3><p>O conteúdo será organizado por servidor e atualizado a partir das permissões do bot.</p></div></section>
+      <section class="page" id="page-flows"><div class="page-heading"><div><div class="eyebrow">AUTOMATION ENGINE</div><h1>Flow Studio<span class="accent">.</span></h1><p>Construa automações com gatilhos, condições e ações.</p></div><button class="primary-btn" disabled>＋ Novo fluxo</button></div><div class="panel empty-large"><span class="empty-illustration">⌘</span><h3>Seu próximo fluxo começa aqui</h3><p>O editor visual terá simulação, validação de permissões e histórico de execução.</p></div></section>
+      <section class="page" id="page-sandbox"><div class="page-heading"><div><div class="eyebrow">SAFE EXPERIMENTS</div><h1>Sandbox<span class="accent">.</span></h1><p>Teste comandos, modelos e automações em ambiente isolado.</p></div></div><div class="panel empty-large"><span class="empty-illustration">⚗</span><h3>Ambiente de testes</h3><p>Experimentos não afetarão servidores reais até serem validados e publicados.</p></div></section>
+      <section class="page" id="page-extensions"><div class="page-heading"><div><div class="eyebrow">HALLOW ECOSYSTEM</div><h1>Extensões<span class="accent">.</span></h1><p>Expanda a plataforma com módulos independentes e permissões controladas.</p></div></div><div class="feature-grid"><div class="feature-card"><span>⬡</span><b>Hallow Moderation</b><p>Ferramentas avançadas de moderação.</p><small>Planejado</small></div><div class="feature-card"><span>▣</span><b>Hallow Tickets</b><p>Gestão e análise de atendimentos.</p><small>Planejado</small></div><div class="feature-card"><span>▥</span><b>Hallow Analytics</b><p>Relatórios e indicadores adicionais.</p><small>Planejado</small></div></div></section>
+      <section class="page" id="page-analytics"><div class="page-heading"><div><div class="eyebrow">NETWORK INTELLIGENCE</div><h1>Analytics<span class="accent">.</span></h1><p>Entenda uso, desempenho e tendências de toda a rede.</p></div></div><div class="panel empty-large"><span class="empty-illustration">▥</span><h3>Sem dados para analisar</h3><p>Os relatórios serão construídos a partir de métricas reais, sem números simulados.</p></div></section>
+      <section class="page" id="page-security"><div class="page-heading"><div><div class="eyebrow">ACCESS & AUDIT</div><h1>Segurança<span class="accent">.</span></h1><p>Permissões, sessões, auditoria e proteção da infraestrutura.</p></div></div><div class="feature-grid"><div class="feature-card"><span>♙</span><b>Controle de acesso</b><p>Permissões individuais por cargo e usuário.</p><small>Planejado</small></div><div class="feature-card"><span>◈</span><b>Auditoria</b><p>Histórico de alterações e ações administrativas.</p><small>Planejado</small></div><div class="feature-card"><span>⬡</span><b>Hallow Guardian</b><p>Detecção de padrões anormais e alertas.</p><small>Planejado</small></div></div></section>
+      <section class="page" id="page-infrastructure"><div class="page-heading"><div><div class="eyebrow">SYSTEM HEALTH</div><h1>Infraestrutura<span class="accent">.</span></h1><p>Hospedagem, banco de dados, APIs e serviços conectados.</p></div></div><div class="panel empty-large"><span class="empty-illustration">⌬</span><h3>Serviços não conectados</h3><p>A integração apresentará métricas reais de disponibilidade e consumo.</p></div></section>
+      <section class="page" id="page-settings"><div class="page-heading"><div><div class="eyebrow">CONTROL CENTER</div><h1>Configurações<span class="accent">.</span></h1><p>Preferências globais e parâmetros da Hallow Control.</p></div></div><div class="settings-list"><div class="setting-row"><span><b>Idioma da interface</b><small>Idioma padrão da central</small></span><strong>Português (Brasil)</strong></div><div class="setting-row"><span><b>Autenticação</b><small>Provedor de identidade</small></span><strong>Discord OAuth2 · pendente</strong></div><div class="setting-row"><span><b>Notificações</b><small>Destinos de alertas</small></span><strong>Dashboard + Discord</strong></div><div class="setting-row"><span><b>Escopo</b><small>Modo de operação</small></span><strong>Global</strong></div></div></section>
+
+      <footer class="main-footer"><span>HALLOW CONTROL <i>•</i> FOUNDATION BUILD</span><span>Feito para operar com clareza.</span></footer>
+    </main>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="./app.js"></script>
+</body>
+</html>
