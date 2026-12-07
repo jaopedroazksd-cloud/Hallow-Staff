@@ -2,6 +2,7 @@ import hmac
 import os
 
 from aiohttp import web
+import discord
 
 
 def _authorized(request):
@@ -98,7 +99,6 @@ async def server_detail(request):
 
 
 async def iniciar_api(bot):
-    import discord
     app = web.Application()
     app["discord_bot"] = bot
     app.router.add_get("/health", health)
