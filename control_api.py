@@ -1,10 +1,12 @@
 import hmac
 import os
+import sqlite3
 from collections import deque
 from datetime import datetime, timezone
 
 from aiohttp import web
 import discord
+from util import DB_PATH
 
 
 def _authorized(request):
@@ -17,14 +19,40 @@ def _authorized(request):
 
 EVENTS = deque(maxlen=300)
 
+
+def _init_event_storage():
+    with sqlite3.connect(DB_PATH) as con:
+        con.execute("""
+            CREATE TABLE IF NOT EXISTS hallow_control_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                type TEXT NOT NULL,
+                guild_id TEXT NOT NULL,
+                guild_name TEXT NOT NULL,
+                detail TEXT NOT NULL,
+                at TEXT NOT NULL
+            )
+        """)
+        con.execute("CREATE INDEX IF NOT EXISTS idx_hc_events_guild_id ON hallow_control_events (guild_id, id DESC)")
+        con.execute("CREATE INDEX IF NOT EXISTS idx_hc_events_type_id ON hallow_control_events (type, id DESC)")
+
+
 def _event(kind, guild, detail):
-    EVENTS.appendleft({
+    event = {
         "type": kind,
         "guild_id": str(guild.id),
         "guild_name": guild.name,
         "detail": detail,
         "at": datetime.now(timezone.utc).isoformat()
-    })
+    }
+    EVENTS.appendleft(event)
+    try:
+        with sqlite3.connect(DB_PATH, timeout=5) as con:
+            con.execute(
+                "INSERT INTO hallow_control_events (type, guild_id, guild_name, detail, at) VALUES (?, ?, ?, ?, ?)",
+                (event["type"], event["guild_id"], event["guild_name"], event["detail"], event["at"])
+            )
+    except sqlite3.Error as error:
+        print(f"[Hallow Control] Falha ao persistir evento: {error}")
 
 async def on_member_join(member):
     _event("member_join", member.guild, f"{member.display_name} entrou no servidor")
@@ -114,7 +142,7 @@ async def server_detail(request):
         },
         "channels": channels,
         "roles": roles,
-        "events": [event for event in EVENTS if event["guild_id"] == str(guild.id)][:100],
+        "events": _get_events(guild_id=str(guild.id), limit=100),
         "features": {
             "channels_and_roles": True,
             "editable_settings": False,
@@ -130,20 +158,54 @@ async def recent_events(request):
     bot = request.app["discord_bot"]
     if not bot.is_ready():
         return web.json_response({"error": "bot_offline"}, status=503)
+    events = _get_events(limit=150)
     return web.json_response({
         "online": True,
-        "events": list(EVENTS)[:150],
-        "event_count": len(EVENTS)
+        "events": events,
+        "event_count": len(events)
     })
 
 
+def _get_events(guild_id=None, limit=150, level=None):
+    query = "SELECT type, guild_id, guild_name, detail, at FROM hallow_control_events"
+    clauses, params = [], []
+    if guild_id:
+        clauses.append("guild_id = ?")
+        params.append(str(guild_id))
+    if level == "error":
+        clauses.append("type = 'error'")
+    elif level == "warning":
+        clauses.append("type = 'warning'")
+    if clauses:
+        query += " WHERE " + " AND ".join(clauses)
+    query += " ORDER BY id DESC LIMIT ?"
+    params.append(min(max(int(limit), 1), 500))
+    with sqlite3.connect(DB_PATH, timeout=5) as con:
+        con.row_factory = sqlite3.Row
+        return [dict(row) for row in con.execute(query, params).fetchall()]
+
+
+async def recent_logs(request):
+    if not _authorized(request):
+        return web.json_response({"error": "unauthorized"}, status=401)
+    try:
+        limit = int(request.query.get("limit", "200"))
+    except ValueError:
+        limit = 200
+    level = request.query.get("level", "all")
+    events = _get_events(limit=limit, level=level)
+    return web.json_response({"logs": events, "count": len(events)})
+
+
 async def iniciar_api(bot):
+    _init_event_storage()
     app = web.Application()
     app["discord_bot"] = bot
     app.router.add_get("/health", health)
     app.router.add_get("/api/servers", servers)
     app.router.add_get("/api/servers/{guild_id}", server_detail)
     app.router.add_get("/api/events", recent_events)
+    app.router.add_get("/api/logs", recent_logs)
     # Chain the existing welcome handler with the activity collector.
     previous_join_handler = bot.on_member_join
     async def combined_member_join(member):
