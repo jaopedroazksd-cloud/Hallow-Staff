@@ -193,13 +193,25 @@ async def recent_events(request):
     bot = request.app["discord_bot"]
     if not bot.is_ready():
         return web.json_response({"error": "bot_offline"}, status=503)
-    events = _get_events(limit=150)
+    events = await _get_authorized_log_events(request, limit=150)
     return web.json_response({
         "online": True,
         "events": events,
         "event_count": len(events)
     })
 
+
+async def _get_authorized_log_events(request, limit=150, level=None):
+    bot = request.app["discord_bot"]
+    user_id = request.headers.get("X-Hallow-User-Id", "")
+    if _is_global_owner(user_id):
+        return _get_events(limit=limit, level=level)
+    collected = []
+    for guild in bot.guilds:
+        if await _resolve_access(request, guild, "view_logs"):
+            collected.extend(_get_events(guild_id=str(guild.id), limit=limit, level=level))
+    collected.sort(key=lambda item: item.get("at", ""), reverse=True)
+    return collected[:min(max(int(limit), 1), 500)]
 
 def _get_events(guild_id=None, limit=150, level=None):
     query = "SELECT type, guild_id, guild_name, detail, at FROM hallow_control_events"
@@ -228,7 +240,7 @@ async def recent_logs(request):
     except ValueError:
         limit = 200
     level = request.query.get("level", "all")
-    events = _get_events(limit=limit, level=level)
+    events = await _get_authorized_log_events(request, limit=limit, level=level)
     return web.json_response({"logs": events, "count": len(events)})
 
 
