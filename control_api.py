@@ -131,9 +131,8 @@ async def iniciar_api(bot):
     app.router.add_get("/health", health)
     app.router.add_get("/api/servers", servers)
     app.router.add_get("/api/servers/{guild_id}", server_detail)
-    bot.add_listener(on_member_join, "on_member_join")
-    bot.add_listener(on_member_remove, "on_member_remove")
-    bot.add_listener(on_app_command, "on_app_command_completion")
+    bot.on_member_join = on_member_join
+    bot.on_member_remove = on_member_remove
     runner = web.AppRunner(app, access_log=None)
     await runner.setup()
     port = int(os.getenv("PORT", "8080"))
