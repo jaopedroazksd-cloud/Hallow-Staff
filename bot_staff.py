@@ -9,6 +9,7 @@ from extras import COMANDOS_EXTRAS, VIEWS_EXTRAS
 from textos import CENTRAL, HIERARQUIA, SUPERIORES, TAGS, TEXTO_CENTRAL, TITULO_CENTRAL
 from util import DB_PATH, eh_staff, eh_superior, iniciar_db, q, tem_cargo
 from boas_vindas import enviar_boas_vindas
+from hallow_ai import responder_hallow
 
 TOKEN = os.getenv('DISCORD_TOKEN')  # o token vem de variável de ambiente
 COR = 0x5865F2
@@ -469,6 +470,7 @@ class Bot(discord.Client):
     def __init__(self):
         intents = discord.Intents.default()
         intents.members = INTENT_MEMBROS
+        intents.message_content = True
         super().__init__(intents=intents)
         self.tree = app_commands.CommandTree(self)
         self._sincronizado = False
@@ -498,6 +500,13 @@ class Bot(discord.Client):
         # limpa o registro global antigo para não duplicar comandos
         self.tree.clear_commands(guild=None)
         await self.tree.sync()
+
+    async def on_message(self, message: discord.Message):
+        if message.author.bot or self.user is None or self.user not in message.mentions:
+            return
+        if message.guild is None:
+            return
+        await responder_hallow(message, self.user)
 
     async def on_member_join(self, member: discord.Member):
         await enviar_boas_vindas(member)
