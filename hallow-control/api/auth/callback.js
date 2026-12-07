@@ -1,4 +1,4 @@
-const { cookie, setCookie, clearCookie, createSession, allowed, configured } = require("../_lib/session");
+const { cookie, setCookie, clearCookie, createSession, configured } = require("../_lib/session");
 
 module.exports = async (req, res) => {
   if (req.method !== "GET") { res.status(405).end("Method not allowed"); return; }
@@ -29,7 +29,6 @@ module.exports = async (req, res) => {
     });
     if (!userResponse.ok) return fail("profile_error");
     const profile = await userResponse.json();
-    if (!allowed(profile.id)) return fail("denied");
     const user = {
       id: profile.id,
       username: profile.username,
