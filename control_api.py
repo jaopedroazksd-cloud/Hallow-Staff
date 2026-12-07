@@ -392,6 +392,10 @@ async def executar_comando_personalizado(message):
 
 
 
+def _is_global_owner(user_id):
+    owners = {value.strip() for value in os.getenv("HALLOW_CONTROL_ALLOWED_USERS", "").split(",") if value.strip()}
+    return str(user_id) in owners
+
 ACCESS_KEYS = ("view_servers", "view_logs", "view_commands", "manage_commands", "manage_settings")
 
 def _get_access_config(guild_id):
@@ -411,7 +415,7 @@ async def _resolve_access(request, guild, permission):
     user_id = request.headers.get("X-Hallow-User-Id", "")
     if not user_id.isdigit():
         return False
-    if str(guild.owner_id) == user_id:
+    if _is_global_owner(user_id) or str(guild.owner_id) == user_id:
         return True
     config = _get_access_config(guild.id)
     if not config["role_ids"] or not any(config["permissions"].values()):
@@ -437,7 +441,7 @@ async def access_config(request):
     if guild is None:
         return web.json_response({"error": "server_not_found"}, status=404)
     user_id = request.headers.get("X-Hallow-User-Id", "")
-    if not user_id.isdigit() or str(guild.owner_id) != user_id:
+    if not user_id.isdigit() or not (_is_global_owner(user_id) or str(guild.owner_id) == user_id):
         return web.json_response({"error": "owner_only"}, status=403)
     if request.method == "GET":
         return web.json_response(_get_access_config(guild_id))
@@ -490,7 +494,7 @@ async def _access_middleware(request, handler):
         if guild is None:
             return web.json_response({"error": "server_not_found"}, status=404)
         if len(parts) == 4 and parts[3] == "access":
-            if str(guild.owner_id) != user_id:
+            if not (_is_global_owner(user_id) or str(guild.owner_id) == user_id):
                 return web.json_response({"error": "owner_only"}, status=403)
         else:
             permission = "view_servers"
