@@ -20,6 +20,7 @@ document.getElementById("logoutButton").addEventListener("click",async()=>{await
 const authResult=new URLSearchParams(window.location.search).get("auth");if(authResult==="denied")showLogin("Sua conta Discord ainda não está autorizada para esta central.","Peça ao proprietário para incluir seu ID na lista de acesso.");else if(authResult==="setup")showLogin("A autenticação ainda não foi configurada.","As credenciais do Discord e a chave de sessão precisam ser adicionadas no Vercel.");else if(authResult)showLogin("Não foi possível concluir o login Discord.","Tente novamente. Se persistir, revise a configuração OAuth.");
 checkSession().then(()=>{if(!document.getElementById("appShell").hidden)loadHallowServers();});
 
+let hallowGuilds=[];
 async function loadHallowServers(){
   const target=document.getElementById("serverResults");
   const label=document.getElementById("serverCountLabel");
@@ -29,15 +30,59 @@ async function loadHallowServers(){
     const response=await fetch("/api/bot/servers",{credentials:"same-origin",cache:"no-store"});
     const data=await response.json();
     if(!response.ok)throw new Error(data.error||"Falha na integração");
+    hallowGuilds=data.guilds||[];
     if(label)label.textContent=data.guild_count+" SERVIDORES CONECTADOS";
-    if(!data.guilds||!data.guilds.length){
-      target.innerHTML='<div class="panel empty-large"><span class="empty-illustration">▦</span><h3>Nenhum servidor encontrado</h3><p>O bot está online, mas ainda não está em nenhum servidor Discord.</p></div>';
-      return;
-    }
-    target.innerHTML='<div class="feature-grid">'+data.guilds.map(g=>'<article class="feature-card server-live-card"><span>▦</span><b>'+escapeHtml(g.name)+'</b><p>ID: '+escapeHtml(g.id)+'</p><small>'+(Number.isFinite(g.member_count)?g.member_count+' membros':'Membros indisponíveis')+'</small></article>').join("")+'</div>';
+    renderGuildCards(hallowGuilds);
   }catch(error){
     if(label)label.textContent="INTEGRAÇÃO INDISPONÍVEL";
     target.innerHTML='<div class="panel empty-large"><span class="empty-illustration">!</span><h3>Não foi possível carregar os servidores</h3><p>'+escapeHtml(error.message)+'</p><button class="outline-btn" onclick="loadHallowServers()">Tentar novamente</button></div>';
+  }
+}
+function renderGuildCards(guilds){
+  const target=document.getElementById("serverResults");
+  if(!guilds.length){target.innerHTML='<div class="panel empty-large"><span class="empty-illustration">▦</span><h3>Nenhum servidor encontrado</h3><p>O bot ainda não está em nenhum servidor Discord.</p></div>';return;}
+  target.innerHTML='<div class="server-grid">'+guilds.map(g=>'<button class="server-card" data-server-id="'+escapeHtml(g.id)+'"><span class="server-avatar">'+(g.icon?'<img src="'+escapeHtml(g.icon)+'" alt="">':escapeHtml(g.name.slice(0,1).toUpperCase()))+'</span><span class="server-card-copy"><b>'+escapeHtml(g.name)+'</b><small>'+escapeHtml(g.id)+'</small><em>'+(Number.isFinite(g.member_count)?g.member_count.toLocaleString("pt-BR")+' membros':'Membros indisponíveis')+'</em></span><span class="server-arrow">↗</span></button>').join("")+'</div>';
+}
+document.getElementById("serverSearch")?.addEventListener("input",event=>{
+  const q=event.target.value.trim().toLocaleLowerCase("pt-BR");
+  renderGuildCards(hallowGuilds.filter(g=>g.name.toLocaleLowerCase("pt-BR").includes(q)||g.id.includes(q)));
+});
+document.getElementById("serverResults")?.addEventListener("click",event=>{
+  const card=event.target.closest("[data-server-id]");
+  if(card)openGuildDetails(card.dataset.serverId);
+});
+async function openGuildDetails(id){
+  const target=document.getElementById("serverResults");
+  target.innerHTML='<div class="panel empty-large"><span class="empty-illustration">⌁</span><h3>Abrindo servidor</h3><p>Carregando informações reais do Discord...</p></div>';
+  try{
+    const response=await fetch("/api/bot/server?id="+encodeURIComponent(id),{credentials:"same-origin",cache:"no-store"});
+    const g=await response.json();
+    if(!response.ok)throw new Error(g.error||"Não foi possível abrir o servidor");
+    renderGuildDetails(g);
+  }catch(error){
+    target.innerHTML='<div class="panel empty-large"><h3>Falha ao abrir servidor</h3><p>'+escapeHtml(error.message)+'</p><button class="outline-btn" onclick="loadHallowServers()">← Voltar aos servidores</button></div>';
+  }
+}
+function renderGuildDetails(g){
+  const target=document.getElementById("serverResults");
+  const perms=Object.entries(g.bot.permissions||{});
+  const permissionLabels={administrator:"Administrador",manage_guild:"Gerenciar servidor",manage_roles:"Gerenciar cargos",manage_channels:"Gerenciar canais",manage_messages:"Gerenciar mensagens",kick_members:"Expulsar membros",ban_members:"Banir membros",moderate_members:"Moderar membros",view_audit_log:"Ver registro de auditoria",send_messages:"Enviar mensagens",read_message_history:"Ler histórico"};
+  target.innerHTML='<div class="server-detail"><button class="back-link" id="backToServers">← Todos os servidores</button><div class="server-detail-hero"><div class="server-avatar large">'+escapeHtml(g.name.slice(0,1).toUpperCase())+'</div><div class="server-detail-title"><div class="eyebrow">PAINEL DO SERVIDOR</div><h2>'+escapeHtml(g.name)+'</h2><p>ID '+escapeHtml(g.id)+'</p></div><span class="online-chip"><i></i> BOT ONLINE</span></div><div class="server-tabs"><button class="server-tab active" data-server-tab="overview">Visão geral</button><button class="server-tab" data-server-tab="channels">Canais <b>'+g.channels.length+'</b></button><button class="server-tab" data-server-tab="roles">Cargos <b>'+g.roles.length+'</b></button><button class="server-tab" data-server-tab="settings">Configurações</button></div><div id="serverTabContent"></div></div>';
+  document.getElementById("backToServers").addEventListener("click",()=>renderGuildCards(hallowGuilds));
+  target.querySelectorAll("[data-server-tab]").forEach(btn=>btn.addEventListener("click",()=>{target.querySelectorAll(".server-tab").forEach(t=>t.classList.toggle("active",t===btn));renderGuildTab(g,btn.dataset.serverTab);}));
+  renderGuildTab(g,"overview");
+}
+function renderGuildTab(g,tab){
+  const out=document.getElementById("serverTabContent");if(!out)return;
+  if(tab==="overview"){
+    const good=Object.values(g.bot.permissions||{}).filter(Boolean).length,total=Object.keys(g.bot.permissions||{}).length;
+    out.innerHTML='<div class="server-metrics"><article class="metric-card"><span>Membros</span><strong>'+((g.member_count||0).toLocaleString("pt-BR"))+'</strong></article><article class="metric-card"><span>Canais</span><strong>'+g.channels.length+'</strong></article><article class="metric-card"><span>Cargos</span><strong>'+g.roles.length+'</strong></article><article class="metric-card"><span>Permissões do bot</span><strong>'+good+'/'+total+'</strong></article></div><div class="detail-columns"><article class="panel detail-panel"><h3>Estado da conexão</h3><div class="detail-line"><span>Hallow Staff</span><b class="state-good">● Online</b></div><div class="detail-line"><span>Presença no servidor</span><b class="state-good">● Conectado</b></div><div class="detail-line"><span>Entrada do bot</span><b>'+(g.bot.joined_at?new Date(g.bot.joined_at).toLocaleDateString("pt-BR"):"—")+'</b></div></article><article class="panel detail-panel"><h3>Informações</h3><div class="detail-line"><span>Proprietário ID</span><b>'+escapeHtml(g.owner_id||"—")+'</b></div><div class="detail-line"><span>Criado em</span><b>'+new Date(g.created_at).toLocaleDateString("pt-BR")+'</b></div></article></div>';
+  }else if(tab==="channels"){
+    out.innerHTML='<div class="panel detail-panel"><h3>Estrutura de canais</h3><div class="resource-list">'+g.channels.map(c=>'<div class="resource-row"><span class="resource-kind">'+(c.type==="category"?"▤":c.type==="voice"?"◖":c.type==="forum"?"▦":"#")+'</span><span><b>'+escapeHtml(c.name)+'</b><small>'+(c.category?escapeHtml(c.category):c.type==="category"?"Categoria":"Sem categoria")+'</small></span><em>'+escapeHtml(c.type)+'</em></div>').join("")+'</div></div>';
+  }else if(tab==="roles"){
+    out.innerHTML='<div class="panel detail-panel"><h3>Cargos do servidor</h3><div class="resource-list">'+g.roles.map(r=>'<div class="resource-row"><span class="role-dot" style="background:'+escapeHtml(r.color)+'"></span><span><b>'+escapeHtml(r.name)+'</b><small>'+r.members+' membros'+(r.managed?" · gerenciado":"")+'</small></span><em>Posição '+r.position+'</em></div>').join("")+'</div></div>';
+  }else{
+    out.innerHTML='<div class="detail-columns"><article class="panel detail-panel"><h3>Permissões concedidas ao bot</h3><div class="resource-list">'+Object.entries(g.bot.permissions||{}).map(([key,value])=>'<div class="detail-line"><span>'+escapeHtml(permissionLabels[key]||key)+'</span><b class="'+(value?"state-good":"state-muted")+'">'+(value?"● Permitido":"○ Não concedido")+'</b></div>').join("")+'</div></article><article class="panel detail-panel"><h3>Configurações do servidor</h3><p class="detail-note">Nesta primeira versão, as configurações são somente leitura. Ainda não há preferências específicas persistidas por servidor conectadas à API, então nenhum valor será inventado.</p><div class="detail-line"><span>Leitura de canais e cargos</span><b class="state-good">● Ativa</b></div><div class="detail-line"><span>Alteração remota</span><b class="state-muted">○ Ainda não habilitada</b></div><div class="detail-line"><span>Logs e eventos</span><b class="state-muted">○ Próxima integração</b></div></article></div>';
   }
 }
 function escapeHtml(value){
