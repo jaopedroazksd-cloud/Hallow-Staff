@@ -1,6 +1,6 @@
 const pages=[...document.querySelectorAll(".page")];const links=[...document.querySelectorAll(".nav-link")];const crumb=document.getElementById("crumb");const sidebar=document.getElementById("sidebar");const toast=document.getElementById("toast");
 function notify(message){toast.textContent=message;toast.classList.add("show");clearTimeout(notify.timer);notify.timer=setTimeout(()=>toast.classList.remove("show"),2600)}
-function openPage(name){const target=document.getElementById("page-"+name);if(!target)return;pages.forEach(p=>p.classList.toggle("active",p===target));links.forEach(l=>l.classList.toggle("active",l.dataset.page===name));const active=links.find(l=>l.dataset.page===name);crumb.textContent=active?active.textContent.trim():name;sidebar.classList.remove("open");window.scrollTo({top:0,behavior:"smooth"});if(name==="live")startLiveMonitor();else stopLiveMonitor();if(name==="logs")loadCentralLogs();if(name==="security")loadAccessServers();if(name==="commands"){if(!hallowGuilds.length)loadHallowServers().then(loadCommandWorkspace);else loadCommandWorkspace();}if(name==="flows"){if(!hallowGuilds.length)loadHallowServers().then(loadFlowWorkspace);else loadFlowWorkspace();}}
+function openPage(name){const target=document.getElementById("page-"+name);if(!target)return;pages.forEach(p=>p.classList.toggle("active",p===target));links.forEach(l=>l.classList.toggle("active",l.dataset.page===name));const active=links.find(l=>l.dataset.page===name);crumb.textContent=active?active.textContent.trim():name;sidebar.classList.remove("open");window.scrollTo({top:0,behavior:"smooth"});if(name==="live")startLiveMonitor();else stopLiveMonitor();if(name==="logs")loadCentralLogs();if(name==="infrastructure")loadInfrastructure();if(name==="security")loadAccessServers();if(name==="commands"){if(!hallowGuilds.length)loadHallowServers().then(loadCommandWorkspace);else loadCommandWorkspace();}if(name==="flows"){if(!hallowGuilds.length)loadHallowServers().then(loadFlowWorkspace);else loadFlowWorkspace();}}
 links.forEach(link=>link.addEventListener("click",()=>{openPage(link.dataset.page);if(link.dataset.page==="servers")loadHallowServers();}));
 document.querySelectorAll("[data-go]").forEach(button=>button.addEventListener("click",()=>openPage(button.dataset.go)));
 document.getElementById("menuToggle").addEventListener("click",()=>sidebar.classList.toggle("open"));
@@ -380,6 +380,45 @@ document.getElementById("testFlow")?.addEventListener("click",async()=>{
     result.innerHTML='<b>Simulação concluída — nenhuma mensagem enviada.</b>'+data.preview.map(p=>'<p>'+escapeHtml(p.preview)+'</p>').join("");
   }catch(error){result.textContent=error.message;}
 });
+
+async function loadInfrastructure(){
+  const status=document.getElementById("infraStatus"),services=document.getElementById("infraServices");
+  if(!status||!services)return;
+  status.textContent="CONSULTANDO API E BANCO...";
+  services.innerHTML='<div class="empty-state"><b>Verificando componentes...</b></div>';
+  try{
+    const response=await fetch("/api/bot/events",{credentials:"same-origin",cache:"no-store"});
+    const data=await response.json();
+    if(!response.ok)throw new Error(data.error||"A API não respondeu.");
+    const s=data.status||{};
+    const online=Boolean(s.connected);
+    const fmt=n=>Number(n||0).toLocaleString("pt-BR");
+    const duration=seconds=>{seconds=Math.max(0,Number(seconds)||0);const d=Math.floor(seconds/86400),h=Math.floor(seconds%86400/3600),m=Math.floor(seconds%3600/60);return (d?d+"d ":"")+h+"h "+m+"min";};
+    document.getElementById("infraMetrics").innerHTML=
+      '<article class="metric-card"><div class="metric-top"><span>Discord Gateway</span><span class="metric-icon violet">◈</span></div><strong>'+(online?"Online":"Offline")+'</strong><div class="metric-foot"><span class="'+(online?"state-good":"state-muted")+'">'+(online?"● Conectado":"● Desconectado")+'</span><small>Conexão do bot</small></div></article>'+
+      '<article class="metric-card"><div class="metric-top"><span>Latência</span><span class="metric-icon blue">⌁</span></div><strong>'+(s.latency_ms==null?"—":fmt(s.latency_ms)+" ms")+'</strong><div class="metric-foot"><span class="neutral-tag">Gateway</span><small>Tempo de resposta</small></div></article>'+
+      '<article class="metric-card"><div class="metric-top"><span>Disponibilidade</span><span class="metric-icon amber">◷</span></div><strong>'+duration(s.uptime_seconds)+'</strong><div class="metric-foot"><span class="neutral-tag">Tempo ativo</span><small>Desde a inicialização</small></div></article>'+
+      '<article class="metric-card"><div class="metric-top"><span>Servidores</span><span class="metric-icon violet">▦</span></div><strong>'+fmt(s.guild_count)+'</strong><div class="metric-foot"><span class="neutral-tag">Conectados</span><small>Rede Discord</small></div></article>';
+    const rows=[
+      ["Hallow Staff API","Respondendo","A consulta autenticada foi concluída",true],
+      ["Discord Gateway",online?"Conectado":"Desconectado",s.bot_user||"Estado reportado pelo bot",online],
+      ["Banco SQLite","Respondendo","A API consultou os registros persistidos",true],
+      ["Coletor de eventos","Ativo",fmt(s.events_24h)+" eventos nas últimas 24h",true],
+      ["Provedor de IA","Sem telemetria","Estado do provedor ainda não é verificado",null]
+    ];
+    services.innerHTML=rows.map(r=>'<div class="service-row"><span class="service-symbol">⌬</span><span><b>'+escapeHtml(r[0])+'</b><small>'+escapeHtml(r[2])+'</small></span><em class="'+(r[3]===true?"state-good":r[3]===false?"state-muted":"waiting")+'">'+escapeHtml(r[1])+'</em></div>').join("");
+    document.getElementById("infraMembers").textContent=fmt(s.member_count);
+    document.getElementById("infraEvents").textContent=fmt(s.events_24h);
+    document.getElementById("infraLastEvent").textContent=s.last_event_at?new Date(s.last_event_at).toLocaleString("pt-BR"):"Nenhum evento";
+    document.getElementById("infraBotUser").textContent=s.bot_user||"—";
+    document.getElementById("infraCheckedAt").textContent="ATUALIZADO "+new Date(s.checked_at||Date.now()).toLocaleTimeString("pt-BR");
+    status.textContent=online?"● INFRAESTRUTURA OPERACIONAL":"● BOT DESCONECTADO";
+  }catch(error){
+    status.textContent="● FALHA NA VERIFICAÇÃO";
+    services.innerHTML='<div class="empty-state"><b>Não foi possível consultar a infraestrutura</b><small>'+escapeHtml(error.message)+'</small></div>';
+  }
+}
+document.getElementById("refreshInfrastructure")?.addEventListener("click",loadInfrastructure);
 
 let liveTimer=null;
 async function loadGlobalEvents(){
