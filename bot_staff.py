@@ -56,9 +56,15 @@ def nome_base(nome):
 
 
 async def registrar_log(guild, content=None, embed=None):
-    if not CANAL_LOGS:
+    configuracao = q(
+        'SELECT logs_channel_id FROM hallow_server_settings WHERE guild_id = ?',
+        (str(guild.id),),
+        fetch=True,
+    )
+    canal_id = int(configuracao[0][0]) if configuracao and configuracao[0][0] else CANAL_LOGS
+    if not canal_id:
         return False
-    canal = guild.get_channel(CANAL_LOGS)
+    canal = guild.get_channel(canal_id)
     if canal is None:
         return False
     try:
