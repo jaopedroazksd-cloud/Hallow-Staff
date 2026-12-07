@@ -5,9 +5,9 @@ Assim, canais privados não são incluídos e novos canais públicos aparecem au
 """
 
 CANAIS_FIXOS = {
+    1545214557348429955: "Atendimento",
+    1545214586808963234: "Denúncias",
     1545214581725470900: "Trocas",
-    1545214586808963234: "Atendimento",
-    1545214557348429955: "Denúncias",
 }
 
 TAGS = [
