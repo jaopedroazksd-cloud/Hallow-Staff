@@ -1,13 +1,56 @@
 const pages=[...document.querySelectorAll(".page")];const links=[...document.querySelectorAll(".nav-link")];const crumb=document.getElementById("crumb");const sidebar=document.getElementById("sidebar");const toast=document.getElementById("toast");
 function notify(message){toast.textContent=message;toast.classList.add("show");clearTimeout(notify.timer);notify.timer=setTimeout(()=>toast.classList.remove("show"),2600)}
-function openPage(name){const target=document.getElementById("page-"+name);if(!target)return;pages.forEach(p=>p.classList.toggle("active",p===target));links.forEach(l=>l.classList.toggle("active",l.dataset.page===name));const active=links.find(l=>l.dataset.page===name);crumb.textContent=active?active.textContent.trim():name;sidebar.classList.remove("open");window.scrollTo({top:0,behavior:"smooth"});if(name==="live")startLiveMonitor();else stopLiveMonitor();}
+function openPage(name){const target=document.getElementById("page-"+name);if(!target)return;pages.forEach(p=>p.classList.toggle("active",p===target));links.forEach(l=>l.classList.toggle("active",l.dataset.page===name));const active=links.find(l=>l.dataset.page===name);crumb.textContent=active?active.textContent.trim():name;sidebar.classList.remove("open");window.scrollTo({top:0,behavior:"smooth"});if(name==="live")startLiveMonitor();else stopLiveMonitor();if(name==="logs")loadCentralLogs();}
 links.forEach(link=>link.addEventListener("click",()=>{openPage(link.dataset.page);if(link.dataset.page==="servers")loadHallowServers();}));
 document.querySelectorAll("[data-go]").forEach(button=>button.addEventListener("click",()=>openPage(button.dataset.go)));
 document.getElementById("menuToggle").addEventListener("click",()=>sidebar.classList.toggle("open"));
 document.getElementById("refreshButton").addEventListener("click",()=>notify("A integração do bot ainda não está conectada."));
 document.getElementById("alertButton").addEventListener("click",()=>notify("Central de alertas: aguardando conexão com os serviços."));
 document.getElementById("newCommand").addEventListener("click",()=>notify("O construtor será habilitado após a conexão com a API."));
-const logSearch=document.getElementById("logSearch");if(logSearch)logSearch.addEventListener("input",()=>{if(logSearch.value.trim())notify("A busca será aplicada quando houver logs reais.");});
+const logSearch=document.getElementById("logSearch");
+const logLevel=document.getElementById("logLevel");
+const logModule=document.getElementById("logModule");
+let centralLogs=[];
+async function loadCentralLogs(){
+  const box=document.getElementById("logResults");if(!box)return;
+  box.innerHTML='<div class="empty-state"><b>Carregando histórico</b><small>Buscando registros salvos no banco do bot.</small></div>';
+  try{
+    const level=logLevel?.value||"all";
+    const response=await fetch("/api/bot/logs?limit=500&level="+encodeURIComponent(level),{credentials:"same-origin",cache:"no-store"});
+    const data=await response.json();
+    if(!response.ok)throw new Error(data.error||"Falha ao consultar logs");
+    centralLogs=data.logs||[];
+    renderCentralLogs();
+  }catch(error){
+    box.innerHTML='<div class="empty-state"><b>Não foi possível carregar os logs</b><small>'+escapeHtml(error.message)+'</small></div>';
+  }
+}
+function renderCentralLogs(){
+  const box=document.getElementById("logResults");if(!box)return;
+  const query=(logSearch?.value||"").trim().toLocaleLowerCase("pt-BR");
+  const module=logModule?.value||"all";
+  const filtered=centralLogs.filter(item=>{
+    const hay=(item.detail+" "+item.guild_name+" "+item.guild_id+" "+item.type).toLocaleLowerCase("pt-BR");
+    const matchesQuery=!query||hay.includes(query);
+    const matchesModule=module==="all"||(module==="discord"&&["member_join","member_leave","command"].includes(item.type))||(module==="api"&&["error","warning","api"].includes(item.type))||(module==="hallow"&&item.type==="hallow_ai");
+    return matchesQuery&&matchesModule;
+  });
+  if(!filtered.length){box.innerHTML='<div class="empty-state"><span>≋</span><b>Nenhum registro encontrado</b><small>Os novos eventos serão salvos automaticamente.</small></div>';return;}
+  const typeNames={member_join:"Membro entrou",member_leave:"Membro saiu",command:"Comando utilizado",error:"Erro",warning:"Atenção",hallow_ai:"Hallow AI"};
+  box.innerHTML='<div class="resource-list log-results-list">'+filtered.map(item=>{
+    const level=item.type==="error"?"error":item.type==="warning"?"warning":"info";
+    return '<div class="resource-row log-row"><span class="resource-kind">'+(item.type==="member_join"?"↗":item.type==="member_leave"?"↙":item.type==="command"?"⌘":"≋")+'</span><span><b>'+escapeHtml(typeNames[item.type]||item.type)+'</b><small>'+escapeHtml(item.detail)+' · '+escapeHtml(item.guild_name)+'</small></span><em>'+new Date(item.at).toLocaleString("pt-BR")+'</em><span class="log-level '+level+'">'+level.toUpperCase()+'</span></div>';
+  }).join("")+'</div>';
+}
+if(logSearch)logSearch.addEventListener("input",renderCentralLogs);
+if(logModule)logModule.addEventListener("change",renderCentralLogs);
+if(logLevel)logLevel.addEventListener("change",loadCentralLogs);
+document.getElementById("exportLogs")?.addEventListener("click",()=>{
+  const rows=[["tipo","servidor","servidor_id","evento","data_utc"],...centralLogs.map(e=>[e.type,e.guild_name,e.guild_id,e.detail,e.at])];
+  const csv=rows.map(row=>row.map(value=>'"'+String(value??"").replace(/"/g,'""')+'"').join(",")).join("\\r\\n");
+  const url=URL.createObjectURL(new Blob(["\\uFEFF"+csv],{type:"text/csv;charset=utf-8"}));
+  const a=document.createElement("a");a.href=url;a.download="hallow-control-logs.csv";a.click();URL.revokeObjectURL(url);
+});
 document.addEventListener("keydown",event=>{if(event.key==="Escape")sidebar.classList.remove("open");if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==="k"){event.preventDefault();const search=document.querySelector(".page.active .search-box input");if(search)search.focus();}});
 document.querySelectorAll("button:disabled").forEach(button=>button.addEventListener("click",()=>notify("Este recurso será ativado em uma próxima etapa.")));
 
