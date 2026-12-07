@@ -14,7 +14,9 @@ function cookie(req, name) {
   return item ? decodeURIComponent(item.slice(name.length + 1)) : "";
 }
 function setCookie(res, name, value, maxAge) {
-  const current = res.getHeader("Set-Cookie");\n  const next = name + "=" + encodeURIComponent(value) + "; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=" + maxAge;\n  res.setHeader("Set-Cookie", current ? (Array.isArray(current) ? [...current, next] : [current, next]) : next);
+  const current = res.getHeader("Set-Cookie");
+  const next = name + "=" + encodeURIComponent(value) + "; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=" + maxAge;
+  res.setHeader("Set-Cookie", current ? (Array.isArray(current) ? [...current, next] : [current, next]) : next);
 }
 function clearCookie(res, name) {
   res.setHeader("Set-Cookie", name + "=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0");
@@ -27,7 +29,11 @@ function readSession(req) {
   try {
     const token = cookie(req, "hallow_session");
     const [payload, signature] = token.split(".");
-    if (!payload || !signature || !crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(sign(payload)))) return null;
+    if (!payload || !signature) return null;
+    const expected = sign(payload);
+    const actualBuffer = Buffer.from(signature);
+    const expectedBuffer = Buffer.from(expected);
+    if (actualBuffer.length !== expectedBuffer.length || !crypto.timingSafeEqual(actualBuffer, expectedBuffer)) return null;
     const data = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
     if (!data.exp || data.exp < Date.now()) return null;
     return data.user || null;
