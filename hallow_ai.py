@@ -8,7 +8,7 @@ import discord
 from util import q
 
 ROTEIA_API_KEY = os.getenv("ROTEIA_API_KEY")
-ROTEIA_MODEL = os.getenv("ROTEIA_MODEL", "deepseek/deepseek-v4-flash")
+ROTEIA_MODEL = os.getenv("ROTEIA_MODEL", "anthropic/claude-opus-5.5")
 ROTEIA_URL = "https://api.roteia.ai/v1/chat/completions"
 SYSTEM_PROMPT = (
     "Você é Hallow, uma IA do servidor Discord. "
