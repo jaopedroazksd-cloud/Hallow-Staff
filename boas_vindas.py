@@ -20,7 +20,7 @@ async def enviar_boas_vindas(membro: discord.Member):
         return
 
     embed = discord.Embed(
-        title="<:bloodmoon:1532518526227579152>  BEM-VINDO À HORIZON TRADES! :raiopxstore:",
+        title="<:emoji_149:1579516176369852538>  BEM-VINDO À HORIZON TRADES! <:P_basic:1543787859016945747>",
         description=(
             f"Olá, {membro.mention}! Seja muito bem-vindo(a) à nossa comunidade!\n\n"
             "Esperamos que você encontre boas oportunidades, faça novas amizades "
