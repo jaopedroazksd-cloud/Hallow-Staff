@@ -508,7 +508,7 @@ async def _access_middleware(request, handler):
         if guild is None:
             return web.json_response({"error": "server_not_found"}, status=404)
         if len(parts) == 4 and parts[3] == "access":
-            if not (_is_global_owner(user_id) or str(guild.owner_id) == user_id):
+            if not (_is_global_owner(user_id, request) or str(guild.owner_id) == user_id):
                 return web.json_response({"error": "owner_only"}, status=403)
         else:
             permission = "view_servers"
