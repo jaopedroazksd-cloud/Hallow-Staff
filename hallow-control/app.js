@@ -299,9 +299,14 @@ async function loadFlowsForGuild(id){
   try{
     const response=await fetch("/api/bot/flows?id="+encodeURIComponent(id),{credentials:"same-origin",cache:"no-store"});
     const data=await response.json();if(!response.ok)throw new Error(data.error||"Falha ao carregar fluxos.");
-    flowCatalog=data.flows||[];renderFlowCatalog();
+    flowCatalog=data.flows||[];renderFlowCatalog();renderFlowHistory(data.history||[]);
     if(!document.getElementById("flowActions").children.length)resetFlowForm();
   }catch(error){box.innerHTML='<div class="empty-state"><b>Não foi possível carregar os fluxos</b><small>'+escapeHtml(error.message)+'</small></div>';}
+}
+function renderFlowHistory(history){
+  const box=document.getElementById("flowHistory");if(!box)return;
+  if(!history.length){box.innerHTML='<div class="empty-state"><b>Nenhuma execução registrada</b><small>As execuções aparecerão aqui quando os gatilhos acontecerem.</small></div>';return;}
+  box.innerHTML='<div class="resource-list">'+history.map(item=>'<div class="resource-row"><span class="resource-kind">⌁</span><span><b>'+escapeHtml(item.detail)+'</b><small>'+escapeHtml(item.guild_name)+'</small></span><em>'+new Date(item.at).toLocaleString("pt-BR")+'</em></div>').join("")+'</div>';
 }
 function renderFlowCatalog(){
   const box=document.getElementById("flowResults");if(!box)return;
