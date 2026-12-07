@@ -3,7 +3,8 @@ const { readSession } = require("../_lib/session");
 module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   if (req.method !== "GET") { res.status(405).json({ error: "Method not allowed" }); return; }
-  if (!readSession(req)) { res.status(401).json({ error: "Unauthorized" }); return; }
+  const user = readSession(req);
+  if (!user) { res.status(401).json({ error: "Unauthorized" }); return; }
   const base = (process.env.HALLOW_BOT_API_URL || "").replace(/\/+$/, "");
   const secret = process.env.HALLOW_BOT_API_SECRET;
   if (!base || !secret) { res.status(503).json({ error: "Bot API not configured" }); return; }
@@ -12,7 +13,7 @@ module.exports = async (req, res) => {
     if (req.query.level) query.set("level", String(req.query.level));
     if (req.query.limit) query.set("limit", String(req.query.limit));
     const response = await fetch(base + "/api/logs?" + query.toString(), {
-      headers: { Authorization: "Bearer " + secret },
+      headers: { Authorization: "Bearer " + secret, "X-Hallow-User-Id": String(user.id) },
       signal: AbortSignal.timeout(10000)
     });
     const body = await response.text();
