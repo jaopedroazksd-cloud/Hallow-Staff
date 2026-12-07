@@ -178,9 +178,9 @@ async def finalizar(interaction, respostas2):
 class BotaoResponder(discord.ui.Button):
     def __init__(self, aberto=True):
         super().__init__(
-            style=discord.ButtonStyle.success if aberto else discord.ButtonStyle.secondary,
+            style=discord.ButtonStyle.primary if aberto else discord.ButtonStyle.secondary,
             label='Responder formulário' if aberto else 'Formulário fechado',
-            emoji='📝' if aberto else '🔒',
+            emoji=discord.PartialEmoji(name='emoji_148', id=1579508355666550794) if aberto else '🔒',
             custom_id='form_responder',
             disabled=not aberto,
         )
