@@ -20,7 +20,7 @@ module.exports = async (req, res) => {
   }
 
   try {
-    const response = await fetch(base + "/api/events", {
+    const analytics = req.query.analytics === "1";\n    const days = Math.min(90, Math.max(7, Number.parseInt(req.query.days || "30", 10) || 30));\n    const response = await fetch(base + (analytics ? "/api/analytics?days=" + days : "/api/events"), {
       headers: { Authorization: "Bearer " + secret, "X-Hallow-User-Id": String(user.id), "X-Hallow-Global-Owner": allowed(String(user.id)) ? "1" : "0" },
       signal: AbortSignal.timeout(10000)
     });
