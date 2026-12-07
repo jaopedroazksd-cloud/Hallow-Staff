@@ -14,7 +14,7 @@ function cookie(req, name) {
   return item ? decodeURIComponent(item.slice(name.length + 1)) : "";
 }
 function setCookie(res, name, value, maxAge) {
-  res.setHeader("Set-Cookie", name + "=" + encodeURIComponent(value) + "; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=" + maxAge);
+  const current = res.getHeader("Set-Cookie");\n  const next = name + "=" + encodeURIComponent(value) + "; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=" + maxAge;\n  res.setHeader("Set-Cookie", current ? (Array.isArray(current) ? [...current, next] : [current, next]) : next);
 }
 function clearCookie(res, name) {
   res.setHeader("Set-Cookie", name + "=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0");
