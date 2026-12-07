@@ -162,7 +162,7 @@ async def finalizar(interaction, respostas2):
     embed.set_thumbnail(url=usuario.display_avatar.url)
     for (_, pergunta, _, _), resposta in zip(PERGUNTAS, respostas):
         embed.add_field(name=pergunta[:256], value=resposta[:1024] or '—', inline=False)
-    embed.set_footer(text=f'ID: {usuario.id}')
+    embed.set_footer(text=f'{RODAPE} • ID: {usuario.id}')
     try:
         msg = await canal.send(embed=embed, view=RevisaoView())
     except discord.HTTPException:
