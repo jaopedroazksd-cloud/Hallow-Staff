@@ -88,7 +88,7 @@ def montar_conhecimento(guild):
         categoria = getattr(getattr(canal, "category", None), "name", None) or "Sem categoria"
         tipo = canal.__class__.__name__.replace("Channel", "").lower()
         topico = getattr(canal, "topic", None)
-        linha = f"- {categoria} / {_nome_canal(canal)} | tipo: {tipo} | ID: {canal.id}"
+        linha = f"- {categoria} / {_nome_canal(canal)} | menção clicável: <#{canal.id}> | tipo: {tipo} | ID: {canal.id}"
         if topico:
             linha += f" | descrição: {topico[:180]}"
         canais.append((categoria.casefold(), getattr(canal, "position", 0), linha))
@@ -132,6 +132,8 @@ def montar_conhecimento(guild):
     linhas.extend([
         "",
         "COMO RESPONDER:",
+        "- Ao indicar um canal, SEMPRE use a menção nativa do Discord no formato <#ID> (exemplo: <#1545214586808963234>) para que fique clicável; não escreva apenas o nome ou o ID.",
+        "- Para canais Atendimento, Denúncias e Trocas, use exatamente as menções dos respectivos IDs listados acima.",
         "- Use os dados acima para responder sobre canais, cargos, tags e funcionamento da staff.",
         "- Os IDs e nomes dos canais públicos vêm do estado atual do Discord; podem mudar se a equipe alterar o servidor.",
         "- Nunca invente nomes, IDs, regras ou permissões.",
