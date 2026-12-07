@@ -12,7 +12,17 @@
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <div class="app-shell">
+  <section class="login-gate" id="loginGate">
+    <div class="login-card">
+      <div class="brand-mark login-mark"><span>H</span><i></i></div>
+      <div class="login-eyebrow">GLOBAL OPERATIONS</div>
+      <h1>HALLOW<span>CONTROL</span></h1>
+      <p id="loginMessage">Entre com sua conta Discord autorizada para acessar a central.</p>
+      <button class="discord-login" id="discordLogin"><span>◉</span> Continuar com Discord</button>
+      <small id="loginHint">Acesso restrito a usuários autorizados.</small>
+    </div>
+  </section>
+  <div class="app-shell" id="appShell" hidden>
     <aside class="sidebar" id="sidebar">
       <a class="brand" href="#" aria-label="Hallow Control início">
         <span class="brand-mark"><span>H</span><i></i></span>
@@ -51,7 +61,7 @@
       </nav>
       <div class="sidebar-bottom">
         <div class="connection-card"><span class="pulse"></span><span><b>Interface demonstrativa</b><small>Integrações ainda não conectadas</small></span></div>
-        <div class="profile"><div class="avatar">O</div><span><b>Proprietário</b><small>Controle total · previsto</small></span><button class="more-btn" aria-label="Mais opções">•••</button></div>
+        <div class="profile"><img class="avatar" id="profileAvatar" alt="" hidden><div class="avatar" id="profileFallback">H</div><span><b id="profileName">Conta Discord</b><small id="profileRole">Sessão autorizada</small></span><button class="more-btn" id="logoutButton" aria-label="Sair da conta" title="Sair">↪</button></div>
       </div>
     </aside>
 
