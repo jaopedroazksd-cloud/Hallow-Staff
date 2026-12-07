@@ -8,6 +8,7 @@ from discord import app_commands
 from extras import COMANDOS_EXTRAS, VIEWS_EXTRAS
 from textos import CENTRAL, HIERARQUIA, SUPERIORES, TAGS, TEXTO_CENTRAL, TITULO_CENTRAL
 from util import DB_PATH, eh_staff, eh_superior, iniciar_db, q, tem_cargo
+from boas_vindas import enviar_boas_vindas
 
 TOKEN = os.getenv('DISCORD_TOKEN')  # o token vem de variável de ambiente
 COR = 0x5865F2
@@ -497,6 +498,9 @@ class Bot(discord.Client):
         # limpa o registro global antigo para não duplicar comandos
         self.tree.clear_commands(guild=None)
         await self.tree.sync()
+
+    async def on_member_join(self, member: discord.Member):
+        await enviar_boas_vindas(member)
 
     async def on_guild_join(self, guild: discord.Guild):
         await self.sincronizar_servidor(guild)
