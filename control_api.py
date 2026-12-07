@@ -1,5 +1,7 @@
 import hmac
 import os
+from collections import deque
+from datetime import datetime, timezone
 
 from aiohttp import web
 import discord
@@ -12,6 +14,29 @@ def _authorized(request):
         return False
     return hmac.compare_digest(supplied[7:], expected)
 
+
+EVENTS = deque(maxlen=300)
+
+def _event(kind, guild, detail):
+    EVENTS.appendleft({
+        "type": kind,
+        "guild_id": str(guild.id),
+        "guild_name": guild.name,
+        "detail": detail,
+        "at": datetime.now(timezone.utc).isoformat()
+    })
+
+async def on_member_join(member):
+    _event("member_join", member.guild, f"{member.display_name} entrou no servidor")
+
+async def on_member_remove(member):
+    _event("member_leave", member.guild, f"{member.display_name} saiu do servidor")
+
+async def on_app_command(interaction):
+    if interaction.guild:
+        command = getattr(interaction, "command", None)
+        name = getattr(command, "name", "comando")
+        _event("command", interaction.guild, f"Comando /{name} utilizado")
 
 async def health(request):
     return web.json_response({"ok": True, "service": "hallow-staff-api"})
@@ -90,6 +115,7 @@ async def server_detail(request):
         },
         "channels": channels,
         "roles": roles,
+        "events": [event for event in EVENTS if event["guild_id"] == str(guild.id)][:100],
         "features": {
             "channels_and_roles": True,
             "editable_settings": False,
@@ -105,6 +131,9 @@ async def iniciar_api(bot):
     app.router.add_get("/health", health)
     app.router.add_get("/api/servers", servers)
     app.router.add_get("/api/servers/{guild_id}", server_detail)
+    bot.add_listener(on_member_join, "on_member_join")
+    bot.add_listener(on_member_remove, "on_member_remove")
+    bot.add_listener(on_app_command, "on_app_command_completion")
     runner = web.AppRunner(app, access_log=None)
     await runner.setup()
     port = int(os.getenv("PORT", "8080"))
