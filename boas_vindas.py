@@ -15,7 +15,15 @@ def imagem_configurada():
 
 
 async def enviar_boas_vindas(membro: discord.Member):
-    canal = membro.guild.get_channel(CANAL_BOAS_VINDAS)
+    configuracao = q(
+        'SELECT welcome_enabled, welcome_channel_id FROM hallow_server_settings WHERE guild_id = ?',
+        (str(membro.guild.id),),
+        fetch=True,
+    )
+    if configuracao and not configuracao[0][0]:
+        return
+    canal_id = int(configuracao[0][1]) if configuracao and configuracao[0][1] else CANAL_BOAS_VINDAS
+    canal = membro.guild.get_channel(canal_id)
     if canal is None:
         return
 
