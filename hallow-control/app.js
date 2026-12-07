@@ -260,19 +260,26 @@ function addFlowAction(action={}){
   const box=document.getElementById("flowActions");if(!box||box.children.length>=5){notify("Cada fluxo aceita até 5 ações.");return;}
   const channels=(flowGuildDetails?.channels||[]).filter(c=>c.type==="text");
   const card=document.createElement("div");card.className="flow-action-card";card.dataset.flowAction="";
-  card.innerHTML='<div class="flow-grid"><div><label>Tipo de ação</label><select class="control-select flow-action-type"><option value="send_message">Enviar mensagem</option><option value="send_log">Registrar no canal de logs</option></select></div><div class="flow-action-channel-wrap"><label>Canal de destino</label><select class="control-select flow-action-channel">'+channels.map(c=>'<option value="'+escapeHtml(c.id)+'">#'+escapeHtml(c.name)+'</option>').join("")+'</select></div></div><label>Conteúdo da ação</label><textarea class="control-select flow-action-content" rows="3" maxlength="1800" placeholder="Variáveis: {user}, {mention}, {server}, {channel}" required></textarea><button type="button" class="outline-btn flow-remove-action">Remover ação</button>';
+  card.innerHTML='<div class="flow-grid"><div><label>Tipo de ação</label><select class="control-select flow-action-type"><option value="send_message">Enviar mensagem</option><option value="send_log">Registrar no canal de logs</option><option value="wait">Aguardar um tempo</option></select></div><div class="flow-action-channel-wrap"><label>Canal de destino</label><select class="control-select flow-action-channel">'+channels.map(c=>'<option value="'+escapeHtml(c.id)+'">#'+escapeHtml(c.name)+'</option>').join("")+'</select></div><div class="flow-action-seconds-wrap" hidden><label>Tempo de espera (segundos)</label><input class="control-select flow-action-seconds" type="number" min="1" max="300" value="5"></div></div><div class="flow-action-content-wrap"><label>Conteúdo da ação</label><textarea class="control-select flow-action-content" rows="3" maxlength="1800" placeholder="Variáveis: {user}, {mention}, {server}, {channel}" required></textarea></div><button type="button" class="outline-btn flow-remove-action">Remover ação</button>';
   box.appendChild(card);
   card.querySelector(".flow-action-type").value=action.type||"send_message";
   card.querySelector(".flow-action-content").value=action.content||"";
+  card.querySelector(".flow-action-seconds").value=action.seconds||5;
   if(action.channel_id)card.querySelector(".flow-action-channel").value=String(action.channel_id);
-  const wrap=card.querySelector(".flow-action-channel-wrap");
-  const sync=()=>wrap.hidden=card.querySelector(".flow-action-type").value==="send_log";
+  const channelWrap=card.querySelector(".flow-action-channel-wrap"),secondsWrap=card.querySelector(".flow-action-seconds-wrap"),contentWrap=card.querySelector(".flow-action-content-wrap");
+  const sync=()=>{
+    const type=card.querySelector(".flow-action-type").value;
+    channelWrap.hidden=type!=="send_message";
+    secondsWrap.hidden=type!=="wait";
+    contentWrap.hidden=type==="wait";
+  };
   card.querySelector(".flow-action-type").addEventListener("change",sync);sync();
   card.querySelector(".flow-remove-action").addEventListener("click",()=>card.remove());
 }
 function readFlowActions(){
   return [...document.querySelectorAll("[data-flow-action]")].map(card=>{
     const type=card.querySelector(".flow-action-type").value;
+    if(type==="wait")return {type,seconds:Number(card.querySelector(".flow-action-seconds").value)};
     const action={type,content:card.querySelector(".flow-action-content").value.trim()};
     if(type==="send_message")action.channel_id=card.querySelector(".flow-action-channel").value;
     return action;
@@ -311,7 +318,7 @@ function renderFlowHistory(history){
 function renderFlowCatalog(){
   const box=document.getElementById("flowResults");if(!box)return;
   if(!flowCatalog.length){box.innerHTML='<div class="empty-state"><b>Nenhum fluxo criado</b><small>Configure seu primeiro gatilho, condição e ação acima.</small></div>';return;}
-  const triggerNames={member_join:"Entrada de membro",member_leave:"Saída de membro",message_contains:"Mensagem contém texto"};
+  const triggerNames={member_join:"Entrada de membro",member_leave:"Saída de membro",message_contains:"Mensagem contém texto",command_used:"Comando slash utilizado"};
   box.innerHTML='<div class="resource-list">'+flowCatalog.map(flow=>'<div class="flow-list-item"><div><b>'+escapeHtml(flow.name)+'</b><small>'+escapeHtml(triggerNames[flow.trigger_type]||flow.trigger_type)+(flow.trigger_value?' · '+escapeHtml(flow.trigger_value):'')+' · '+(flow.actions||[]).length+' ação(ões)</small></div><em class="'+(flow.enabled?'state-good':'state-muted')+'">'+(flow.enabled?'Ativo':'Pausado')+'</em><button class="outline-btn flow-edit" data-id="'+flow.id+'">Editar</button><button class="outline-btn flow-toggle" data-id="'+flow.id+'" data-enabled="'+(!flow.enabled)+'">'+(flow.enabled?'Pausar':'Ativar')+'</button><button class="outline-btn flow-delete" data-id="'+flow.id+'">Excluir</button></div>').join("")+'</div>';
   box.querySelectorAll(".flow-edit").forEach(btn=>btn.addEventListener("click",()=>editFlow(Number(btn.dataset.id))));
   box.querySelectorAll(".flow-toggle").forEach(btn=>btn.addEventListener("click",async()=>{
@@ -332,8 +339,10 @@ function editFlow(id){
   document.getElementById("flowName").value=flow.name;
   document.getElementById("flowTrigger").value=flow.trigger_type;
   document.getElementById("flowTriggerValue").value=flow.trigger_value||"";
-  document.getElementById("flowTriggerValueWrap").hidden=flow.trigger_type!=="message_contains";
-  document.getElementById("flowConditionChannelWrap").hidden=flow.trigger_type!=="message_contains";
+  const needsValue=["message_contains","command_used"].includes(flow.trigger_type);
+  document.getElementById("flowTriggerValueWrap").hidden=!needsValue;
+  document.getElementById("flowConditionChannelWrap").hidden=!needsValue;
+  document.getElementById("flowTriggerValueLabel").textContent=flow.trigger_type==="command_used"?"Comando (sem a barra /)":"Texto a detectar";
   document.getElementById("flowConditionChannel").value=flow.conditions?.channel_id||"";
   document.getElementById("flowConditionRole").value=flow.conditions?.role_id||"";
   document.getElementById("flowActions").innerHTML="";
@@ -352,7 +361,7 @@ async function saveFlowPayload(payload){
 document.getElementById("flowServer")?.addEventListener("change",event=>{loadFlowGuild(event.target.value).then(resetFlowForm);});
 document.getElementById("refreshFlows")?.addEventListener("click",()=>loadFlowGuild(document.getElementById("flowServer").value));
 document.getElementById("addFlowAction")?.addEventListener("click",()=>addFlowAction());
-document.getElementById("flowTrigger")?.addEventListener("change",event=>{const isMessage=event.target.value==="message_contains";document.getElementById("flowTriggerValueWrap").hidden=!isMessage;document.getElementById("flowConditionChannelWrap").hidden=!isMessage;});
+document.getElementById("flowTrigger")?.addEventListener("change",event=>{const trigger=event.target.value,needsValue=["message_contains","command_used"].includes(trigger);document.getElementById("flowTriggerValueWrap").hidden=!needsValue;document.getElementById("flowConditionChannelWrap").hidden=!needsValue;document.getElementById("flowTriggerValueLabel").textContent=trigger==="command_used"?"Comando (sem a barra /)":"Texto a detectar";document.getElementById("flowTriggerValue").placeholder=trigger==="command_used"?"Ex.: regras":"Ex.: suporte";});
 document.getElementById("cancelFlowEdit")?.addEventListener("click",resetFlowForm);
 document.getElementById("flowForm")?.addEventListener("submit",async event=>{
   event.preventDefault();
