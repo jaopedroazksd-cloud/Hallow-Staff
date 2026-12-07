@@ -247,6 +247,75 @@ async def _send_discord_alert(guild, message):
     return False
 
 
+async def analytics(request):
+    if not _authorized(request):
+        return web.json_response({"error": "unauthorized"}, status=401)
+    bot = request.app["discord_bot"]
+    if not bot.is_ready():
+        return web.json_response({"error": "bot_offline"}, status=503)
+    try:
+        days = int(request.query.get("days", "30"))
+    except (TypeError, ValueError):
+        days = 30
+    days = min(max(days, 7), 90)
+    user_id = request.headers.get("X-Hallow-User-Id", "")
+    if _is_global_owner(user_id, request):
+        guild_ids = [str(g.id) for g in bot.guilds]
+    else:
+        guild_ids = []
+        for guild in bot.guilds:
+            if await _resolve_access(request, guild, "view_logs"):
+                guild_ids.append(str(guild.id))
+    start = datetime.now(timezone.utc) - timedelta(days=days - 1)
+    start = start.replace(hour=0, minute=0, second=0, microsecond=0)
+    rows = []
+    if guild_ids:
+        placeholders = ",".join("?" for _ in guild_ids)
+        with sqlite3.connect(DB_PATH, timeout=8) as con:
+            con.row_factory = sqlite3.Row
+            rows = [dict(row) for row in con.execute(
+                f"SELECT type, guild_id, guild_name, at FROM hallow_control_events WHERE guild_id IN ({placeholders}) AND at >= ? ORDER BY at ASC",
+                (*guild_ids, start.isoformat())
+            ).fetchall()]
+    daily = {}
+    types = {}
+    guilds = {}
+    for offset in range(days):
+        day = (start + timedelta(days=offset)).date().isoformat()
+        daily[day] = {"date": day, "total": 0, "joins": 0, "leaves": 0, "commands": 0}
+    for row in rows:
+        at = str(row.get("at") or "")
+        day = at[:10]
+        if day not in daily:
+            continue
+        kind = str(row.get("type") or "other")
+        daily[day]["total"] += 1
+        if kind == "member_join":
+            daily[day]["joins"] += 1
+        elif kind == "member_leave":
+            daily[day]["leaves"] += 1
+        elif kind == "command":
+            daily[day]["commands"] += 1
+        types[kind] = types.get(kind, 0) + 1
+        gid = str(row.get("guild_id") or "")
+        item = guilds.setdefault(gid, {"guild_id": gid, "guild_name": row.get("guild_name") or "Servidor", "events": 0})
+        item["events"] += 1
+    total = len(rows)
+    joins = sum(1 for row in rows if row.get("type") == "member_join")
+    leaves = sum(1 for row in rows if row.get("type") == "member_leave")
+    commands = sum(1 for row in rows if row.get("type") == "command")
+    return web.json_response({
+        "days": days,
+        "since": start.isoformat(),
+        "until": datetime.now(timezone.utc).isoformat(),
+        "scope": "global" if _is_global_owner(user_id, request) else "authorized_servers",
+        "summary": {"total_events": total, "joins": joins, "leaves": leaves, "commands": commands, "active_servers": len(guilds)},
+        "daily": list(daily.values()),
+        "event_types": [{"type": key, "count": value} for key, value in sorted(types.items(), key=lambda item: item[1], reverse=True)],
+        "top_servers": sorted(guilds.values(), key=lambda item: item["events"], reverse=True)[:8]
+    })
+
+
 async def recent_events(request):
     if not _authorized(request):
         return web.json_response({"error": "unauthorized"}, status=401)
