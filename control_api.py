@@ -461,6 +461,24 @@ async def delete_custom_command(request):
     return web.json_response({"ok": True})
 
 
+def _render_template(template, guild, user=None, channel=None, message=None):
+    import re
+    content = message.content if message else ""
+    args = content.split()[1:] if content else []
+    values = {
+        "user": getattr(user, "display_name", "membro"),
+        "mention": getattr(user, "mention", ""),
+        "server": guild.name,
+        "channel": getattr(channel, "name", "canal"),
+        "args": " ".join(args),
+        "date": datetime.now().astimezone().strftime("%d/%m/%Y"),
+        "time": datetime.now().astimezone().strftime("%H:%M")
+    }
+    for index, value in enumerate(args[:10], 1):
+        values[f"arg{index}"] = value
+    return re.sub(r"\\{([a-zA-Z0-9_]+)\\}", lambda match: str(values.get(match.group(1), match.group(0))), str(template))
+
+
 async def executar_comando_personalizado(message):
     if message.guild is None or message.author.bot:
         return False
@@ -470,13 +488,192 @@ async def executar_comando_personalizado(message):
         return False
     with sqlite3.connect(DB_PATH, timeout=5) as con:
         row = con.execute(
-            "SELECT response FROM hallow_custom_commands WHERE guild_id = ? AND trigger = ? AND enabled = 1",
+            "SELECT response, role_ids FROM hallow_custom_commands WHERE guild_id = ? AND trigger = ? AND enabled = 1",
             (str(message.guild.id), trigger)
         ).fetchone()
     if not row:
         return False
-    await message.channel.send(row[0], allowed_mentions=discord.AllowedMentions.none())
+    import json
+    try:
+        allowed_roles = set(json.loads(row[1] or "[]"))
+    except (TypeError, ValueError):
+        allowed_roles = set()
+    member_roles = {str(role.id) for role in getattr(message.author, "roles", [])}
+    if allowed_roles and not allowed_roles.intersection(member_roles):
+        return False
+    response = _render_template(row[0], message.guild, message.author, message.channel, message)
+    await message.channel.send(response[:1900], allowed_mentions=discord.AllowedMentions.none())
+    _event("command", message.guild, f"Comando personalizado {trigger} executado por {message.author.display_name}")
     return True
+
+
+def _get_flows(guild_id):
+    import json
+    with sqlite3.connect(DB_PATH, timeout=5) as con:
+        con.row_factory = sqlite3.Row
+        rows = con.execute("SELECT * FROM hallow_flows WHERE guild_id = ? ORDER BY id DESC", (str(guild_id),)).fetchall()
+    result = []
+    for row in rows:
+        item = dict(row)
+        item["enabled"] = bool(item["enabled"])
+        for field in ("conditions", "actions"):
+            try:
+                item[field] = json.loads(item[field])
+            except (TypeError, ValueError):
+                item[field] = {} if field == "conditions" else []
+        result.append(item)
+    return result
+
+
+async def _run_flows(guild, trigger_type, subject):
+    flows = [flow for flow in _get_flows(guild.id) if flow["enabled"] and flow["trigger_type"] == trigger_type]
+    for flow in flows:
+        conditions = flow.get("conditions") or {}
+        if trigger_type == "message_contains":
+            if not getattr(subject, "content", "").strip() or getattr(subject.author, "bot", False):
+                continue
+            if flow.get("trigger_value", "").casefold() not in subject.content.casefold():
+                continue
+            channel_id = conditions.get("channel_id")
+            if channel_id and str(subject.channel.id) != str(channel_id):
+                continue
+            user, channel = subject.author, subject.channel
+        else:
+            user, channel = subject, None
+            role_id = conditions.get("role_id")
+            if role_id and not any(str(role.id) == str(role_id) for role in getattr(user, "roles", [])):
+                continue
+        for action in flow.get("actions", []):
+            if action.get("type") == "send_message":
+                try:
+                    target = guild.get_channel(int(action.get("channel_id", 0)))
+                except (TypeError, ValueError):
+                    target = None
+                if isinstance(target, discord.TextChannel):
+                    rendered = _render_template(action.get("content", ""), guild, user, channel or target, subject if hasattr(subject, "content") else None)
+                    try:
+                        await target.send(rendered[:1900], allowed_mentions=discord.AllowedMentions.none())
+                    except discord.HTTPException as error:
+                        print(f"[Hallow Flow] Falha ao executar fluxo {flow['id']}: {error}")
+            elif action.get("type") == "send_log":
+                rendered = _render_template(action.get("content", "Fluxo executado."), guild, user, channel)
+                await _send_discord_alert(guild, "⚙️ **Flow Studio · " + flow["name"] + "**\\n" + rendered)
+
+
+async def server_flows(request):
+    if not _authorized(request):
+        return web.json_response({"error": "unauthorized"}, status=401)
+    bot = request.app["discord_bot"]
+    try:
+        guild_id = int(request.match_info["guild_id"])
+    except (TypeError, ValueError):
+        return web.json_response({"error": "invalid_server_id"}, status=400)
+    guild = bot.get_guild(guild_id)
+    if guild is None:
+        return web.json_response({"error": "server_not_found"}, status=404)
+    if request.method == "GET":
+        return web.json_response({"flows": _get_flows(guild_id)})
+    try:
+        body = await request.json()
+    except Exception:
+        return web.json_response({"error": "invalid_json"}, status=400)
+    name = str(body.get("name", "")).strip()[:80]
+    trigger_type = str(body.get("trigger_type", ""))
+    trigger_value = str(body.get("trigger_value", "")).strip()[:100]
+    conditions, actions = body.get("conditions", {}), body.get("actions", [])
+    if not name or trigger_type not in ("member_join", "member_leave", "message_contains"):
+        return web.json_response({"error": "invalid_flow_name_or_trigger"}, status=400)
+    if trigger_type == "message_contains" and not trigger_value:
+        return web.json_response({"error": "message_trigger_value_required"}, status=400)
+    if not isinstance(conditions, dict) or not isinstance(actions, list) or not 1 <= len(actions) <= 5:
+        return web.json_response({"error": "flow_requires_one_to_five_actions"}, status=400)
+    clean_conditions = {}
+    for key in ("channel_id", "role_id"):
+        value = conditions.get(key)
+        if value:
+            if not str(value).isdigit():
+                return web.json_response({"error": "invalid_flow_condition"}, status=400)
+            if key == "channel_id" and not isinstance(guild.get_channel(int(value)), discord.TextChannel):
+                return web.json_response({"error": "condition_channel_not_found"}, status=400)
+            if key == "role_id" and guild.get_role(int(value)) is None:
+                return web.json_response({"error": "condition_role_not_found"}, status=400)
+            clean_conditions[key] = str(value)
+    clean_actions = []
+    for action in actions:
+        if not isinstance(action, dict) or action.get("type") not in ("send_message", "send_log"):
+            return web.json_response({"error": "unsupported_flow_action"}, status=400)
+        content = str(action.get("content", "")).strip()
+        if not content or len(content) > 1800:
+            return web.json_response({"error": "flow_action_content_invalid"}, status=400)
+        item = {"type": action["type"], "content": content}
+        if action["type"] == "send_message":
+            try:
+                target = guild.get_channel(int(action.get("channel_id", 0)))
+            except (TypeError, ValueError):
+                target = None
+            if not isinstance(target, discord.TextChannel):
+                return web.json_response({"error": "flow_action_channel_invalid"}, status=400)
+            item["channel_id"] = str(target.id)
+        clean_actions.append(item)
+    import json
+    enabled = body.get("enabled", True)
+    if not isinstance(enabled, bool):
+        return web.json_response({"error": "enabled_must_be_boolean"}, status=400)
+    now = datetime.now(timezone.utc).isoformat()
+    flow_id = body.get("id")
+    with sqlite3.connect(DB_PATH, timeout=5) as con:
+        if flow_id:
+            if not str(flow_id).isdigit():
+                return web.json_response({"error": "invalid_flow_id"}, status=400)
+            cur = con.execute("UPDATE hallow_flows SET name=?, trigger_type=?, trigger_value=?, conditions=?, actions=?, enabled=?, updated_at=? WHERE id=? AND guild_id=?",
+                (name, trigger_type, trigger_value, json.dumps(clean_conditions), json.dumps(clean_actions), int(enabled), now, int(flow_id), str(guild_id)))
+            if cur.rowcount == 0:
+                return web.json_response({"error": "flow_not_found"}, status=404)
+        else:
+            con.execute("INSERT INTO hallow_flows (guild_id,name,trigger_type,trigger_value,conditions,actions,enabled,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)",
+                (str(guild_id), name, trigger_type, trigger_value, json.dumps(clean_conditions), json.dumps(clean_actions), int(enabled), now, now))
+    _event("flow_config", guild, f"Fluxo '{name}' salvo")
+    return web.json_response({"ok": True, "flows": _get_flows(guild_id)})
+
+
+async def delete_server_flow(request):
+    if not _authorized(request):
+        return web.json_response({"error": "unauthorized"}, status=401)
+    try:
+        guild_id, flow_id = int(request.match_info["guild_id"]), int(request.match_info["flow_id"])
+    except (TypeError, ValueError):
+        return web.json_response({"error": "invalid_id"}, status=400)
+    guild = request.app["discord_bot"].get_guild(guild_id)
+    if guild is None:
+        return web.json_response({"error": "server_not_found"}, status=404)
+    with sqlite3.connect(DB_PATH, timeout=5) as con:
+        cur = con.execute("DELETE FROM hallow_flows WHERE id=? AND guild_id=?", (flow_id, str(guild_id)))
+    if cur.rowcount == 0:
+        return web.json_response({"error": "flow_not_found"}, status=404)
+    _event("flow_config", guild, "Fluxo removido")
+    return web.json_response({"ok": True})
+
+
+async def test_server_flow(request):
+    if not _authorized(request):
+        return web.json_response({"error": "unauthorized"}, status=401)
+    try:
+        guild_id = int(request.match_info["guild_id"])
+        body = await request.json()
+    except Exception:
+        return web.json_response({"error": "invalid_request"}, status=400)
+    guild = request.app["discord_bot"].get_guild(guild_id)
+    if guild is None:
+        return web.json_response({"error": "server_not_found"}, status=404)
+    actions = body.get("actions", [])
+    if not isinstance(actions, list) or not actions:
+        return web.json_response({"error": "no_actions_to_test"}, status=400)
+    previews = []
+    for action in actions[:5]:
+        if action.get("type") not in ("send_message", "send_log"):
+            return web.json_response({"error": "unsupported_flow_action"}, status=400)
+        previews.append({"type": action["type"], "preview": _render_template(action.get("content", ""), guild)})
+    return web.json_response({"ok": True, "dry_run": True, "preview": previews, "note": "Simulação concluída. Nenhuma mensagem foi enviada."})
 
 
 
@@ -592,6 +789,8 @@ async def _access_middleware(request, handler):
                 permission = "manage_settings" if request.method == "PUT" else "view_servers"
             elif len(parts) >= 4 and parts[3] == "commands":
                 permission = "manage_commands" if request.method in ("POST", "DELETE") else "view_commands"
+            elif len(parts) >= 4 and parts[3] == "flows":
+                permission = "manage_flows" if request.method in ("POST", "PUT", "DELETE") else "view_flows"
             if not await _resolve_access(request, guild, permission):
                 return web.json_response({"error": "forbidden"}, status=403)
     elif path in ("/api/events", "/api/logs"):
@@ -617,6 +816,10 @@ async def iniciar_api(bot):
     app.router.add_get("/api/servers/{guild_id}/commands", server_commands)
     app.router.add_post("/api/servers/{guild_id}/commands", save_custom_command)
     app.router.add_delete("/api/servers/{guild_id}/commands/{command_id}", delete_custom_command)
+    app.router.add_get("/api/servers/{guild_id}/flows", server_flows)
+    app.router.add_post("/api/servers/{guild_id}/flows", server_flows)
+    app.router.add_delete("/api/servers/{guild_id}/flows/{flow_id}", delete_server_flow)
+    app.router.add_post("/api/servers/{guild_id}/flows/test", test_server_flow)
     app.router.add_get("/api/events", recent_events)
     app.router.add_get("/api/logs", recent_logs)
     bot._hc_started_at = time.time()
@@ -671,6 +874,13 @@ async def iniciar_api(bot):
 
     bot.on_member_remove = on_member_remove
     bot.on_app_command_completion = on_app_command_completion
+    previous_message_handler = getattr(bot, "on_message", None)
+    async def combined_message(message):
+        if previous_message_handler:
+            await previous_message_handler(message)
+        if message.guild and not message.author.bot:
+            await _run_flows(message.guild, "message_contains", message)
+    bot.on_message = combined_message
     runner = web.AppRunner(app, access_log=None)
     await runner.setup()
     port = int(os.getenv("PORT", "8080"))
