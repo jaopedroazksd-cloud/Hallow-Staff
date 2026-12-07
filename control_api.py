@@ -605,19 +605,21 @@ async def iniciar_api(bot):
         await previous_ready_handler()
     bot.on_ready = combined_ready
 
-    previous_disconnect_handler = bot.on_disconnect
+    previous_disconnect_handler = getattr(bot, "on_disconnect", None)
     async def combined_disconnect():
         for guild in bot.guilds:
             _event("bot_disconnected", guild, "Hallow Staff perdeu a conexão com o Discord")
-        await previous_disconnect_handler()
+        if previous_disconnect_handler:
+            await previous_disconnect_handler()
     bot.on_disconnect = combined_disconnect
 
-    previous_resumed_handler = bot.on_resumed
+    previous_resumed_handler = getattr(bot, "on_resumed", None)
     async def combined_resumed():
         for guild in bot.guilds:
             _event("bot_reconnected", guild, "Sessão do Discord retomada com sucesso")
             await _send_discord_alert(guild, "🟢 **Hallow Staff reconectado**\\nA sessão do Discord foi retomada.")
-        await previous_resumed_handler()
+        if previous_resumed_handler:
+            await previous_resumed_handler()
     bot.on_resumed = combined_resumed
 
     previous_guild_join_handler = bot.on_guild_join
