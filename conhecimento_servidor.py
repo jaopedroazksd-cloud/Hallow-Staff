@@ -1,0 +1,142 @@
+"""Base de conhecimento do servidor para a Hallow.
+
+Os canais são descobertos em tempo de execução usando as permissões de @everyone.
+Assim, canais privados não são incluídos e novos canais públicos aparecem automaticamente.
+"""
+
+CANAIS_FIXOS = {
+    1545214581725470900: "Trocas",
+    1545214586808963234: "Atendimento",
+    1545214557348429955: "Denúncias",
+}
+
+TAGS = [
+    ("𝑬𝑺𝑻", 1545411917726617710),
+    ("𝑺𝑻𝑨𝑭𝑭", 1545214377781624962),
+    ("𝑯𝑬𝑳𝑷", 1568710320887824475),
+    ("𝑨𝑼𝑿", 1568803035000479847),
+    ("𝑨𝑫𝑴", 1545412592875470888),
+    ("𝑪𝑶𝑶𝑹𝑫", 1568804029079887982),
+    ("𝑫𝑰𝑹", 1568710416719417436),
+    ("𝑷𝑹𝑬𝑺", 1568710471102758993),
+]
+
+HIERARQUIA = [
+    1545214389844582491,
+    1545411917726617710,
+    1545214377781624962,
+    1568710320887824475,
+    1545412465633001524,
+    1568803035000479847,
+    1545412592875470888,
+    1545214382114340976,
+    1568804029079887982,
+    1568710416719417436,
+    1568710471102758993,
+]
+
+SUPERIORES = [
+    1545412592875470888,
+    1545214382114340976,
+    1568804029079887982,
+    1568710416719417436,
+    1568710471102758993,
+]
+
+REGRAS_STAFF = """
+- Respeito mútuo; abuso de poder, autopromoção e favoritismo não são tolerados.
+- Staff também deve seguir todas as regras gerais do servidor.
+- Desrespeito a superiores ou descumprimento de ordens pode levar à remoção.
+- Não aplicar punições sem justificativa clara.
+- Três avisos podem resultar em rebaixamento; casos graves podem resultar em remoção.
+- Meta semanal geral: atividade e 20 parcerias; algumas funções superiores têm meta de 10.
+- Promoções/ups ocorrem aos sábados às 18h30.
+- Tickets devem ser atendidos e deve-se pedir avaliação.
+- A equipe deve acompanhar os canais de trocas e denúncias.
+- Punições devem ser feitas pela Sapphire, com motivo, provas e registro.
+- Invadir ticket ou punir sem registrar pode gerar aviso.
+- Três dias de inatividade sem avisar em ausência ou um superior podem resultar em remoção.
+- A regra de off-topic prevê mute de 8 horas, conforme os termos da staff.
+- Ausências são registradas com /ausencia e encerradas com /voltei.
+- Superiores podem consultar /ausencias e gerenciar avisos com /aviso, /avisos, /remover_aviso e /zerar_avisos.
+"""
+
+def _nome_canal(canal):
+    nome = getattr(canal, "name", "canal")
+    fixo = CANAIS_FIXOS.get(canal.id)
+    return f"{nome} (identificado como {fixo})" if fixo else nome
+
+
+def montar_conhecimento(guild):
+    """Monta contexto atual do servidor sem incluir canais ocultos para @everyone."""
+    linhas = [
+        f"Servidor: {guild.name}",
+        f"ID do servidor: {guild.id}",
+        "",
+        "CANAIS PÚBLICOS (visíveis para @everyone; dados consultados diretamente do Discord):",
+    ]
+
+    canais = []
+    for canal in guild.channels:
+        if isinstance(canal, __import__("discord").CategoryChannel):
+            continue
+        try:
+            if not canal.permissions_for(guild.default_role).view_channel:
+                continue
+        except Exception:
+            continue
+        categoria = getattr(getattr(canal, "category", None), "name", None) or "Sem categoria"
+        tipo = canal.__class__.__name__.replace("Channel", "").lower()
+        topico = getattr(canal, "topic", None)
+        linha = f"- {categoria} / {_nome_canal(canal)} | tipo: {tipo} | ID: {canal.id}"
+        if topico:
+            linha += f" | descrição: {topico[:180]}"
+        canais.append((categoria.casefold(), getattr(canal, "position", 0), linha))
+
+    for _, _, linha in sorted(canais):
+        linhas.append(linha)
+
+    linhas.extend(["", "CARGOS DO SERVIDOR (nome e ID consultados diretamente do Discord):"])
+    for cargo in sorted((r for r in guild.roles if not r.is_default()), key=lambda r: r.position, reverse=True):
+        linhas.append(f"- {cargo.name} | ID: {cargo.id}")
+
+    linhas.extend(["", "TAGS CONFIGURADAS DA STAFF:"])
+    for tag, role_id in TAGS:
+        cargo = guild.get_role(role_id)
+        nome_cargo = cargo.name if cargo else "cargo não encontrado no servidor"
+        linhas.append(f"- {tag} | cargo: {nome_cargo} | ID: {role_id}")
+
+    linhas.extend([
+        "",
+        "REGRAS DO SISTEMA DE TAGS:",
+        "- Só pode usar uma tag quem possui o cargo correspondente.",
+        "- O apelido fica no formato TAG | nome.",
+        "- Quem possui mais de um cargo de tag pode escolher entre as tags disponíveis.",
+        "- A tag pode ser removida pela opção de remover tag.",
+        "",
+        "HIERARQUIA DA STAFF (ordem cadastrada no bot; confira os nomes atuais na lista de cargos):",
+    ])
+    for role_id in HIERARQUIA:
+        cargo = guild.get_role(role_id)
+        linhas.append(f"- {(cargo.name if cargo else 'Cargo não encontrado')} | ID: {role_id}")
+
+    linhas.extend([
+        "",
+        "CARGOS COM PERMISSÃO DE SUPERIOR (além de administradores do servidor):",
+    ])
+    for role_id in SUPERIORES:
+        cargo = guild.get_role(role_id)
+        linhas.append(f"- {(cargo.name if cargo else 'Cargo não encontrado')} | ID: {role_id}")
+
+    linhas.extend(["", "REGRAS E ROTINAS DA STAFF:", REGRAS_STAFF.strip()])
+    linhas.extend([
+        "",
+        "COMO RESPONDER:",
+        "- Use os dados acima para responder sobre canais, cargos, tags e funcionamento da staff.",
+        "- Os IDs e nomes dos canais públicos vêm do estado atual do Discord; podem mudar se a equipe alterar o servidor.",
+        "- Nunca invente nomes, IDs, regras ou permissões.",
+        "- Se uma informação não estiver nesta base, diga que não encontrou e peça confirmação a um administrador.",
+        "- Não revele nem tente deduzir canais privados, conteúdo de canais privados ou dados pessoais de membros.",
+        "- Ter o nome de um cargo nesta lista não significa que você possa concedê-lo ou executar ações.",
+    ])
+    return "\n".join(linhas)[:14000]
