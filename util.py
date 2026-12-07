@@ -25,6 +25,8 @@ def iniciar_db():
     q('CREATE TABLE IF NOT EXISTS avisos (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, autor_id INTEGER NOT NULL, motivo TEXT NOT NULL, prova TEXT, ts INTEGER NOT NULL)')
     q('CREATE TABLE IF NOT EXISTS config (chave TEXT PRIMARY KEY, valor TEXT NOT NULL)')
     q('CREATE TABLE IF NOT EXISTS candidaturas (msg_id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, status TEXT NOT NULL, ts INTEGER NOT NULL)')
+    q('CREATE TABLE IF NOT EXISTS hallow_memoria (id INTEGER PRIMARY KEY AUTOINCREMENT, guild_id INTEGER NOT NULL, user_id INTEGER NOT NULL, role TEXT NOT NULL, content TEXT NOT NULL, ts INTEGER NOT NULL)')
+    q('CREATE INDEX IF NOT EXISTS idx_hallow_memoria_user ON hallow_memoria (guild_id, user_id, id)')
 
 
 # ============================================================
