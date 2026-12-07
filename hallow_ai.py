@@ -76,7 +76,7 @@ async def responder_hallow(message, bot_user):
     async with _lock:
         salvar_mensagem(message.guild.id, message.author.id, "user", texto)
         contexto_servidor = montar_conhecimento(message.guild)
-        mensagens = [{"role": "system", "content": SYSTEM_PROMPT + "\\n\\nBASE DE CONHECIMENTO DO SERVIDOR:\\n" + contexto_servidor}]
+        mensagens = [{"role": "system", "content": SYSTEM_PROMPT + "\n\nBASE DE CONHECIMENTO DO SERVIDOR:\n" + contexto_servidor}]
         mensagens.extend(carregar_historico(message.guild.id, message.author.id))
 
         payload = {
