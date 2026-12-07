@@ -1,6 +1,6 @@
 const pages=[...document.querySelectorAll(".page")];const links=[...document.querySelectorAll(".nav-link")];const crumb=document.getElementById("crumb");const sidebar=document.getElementById("sidebar");const toast=document.getElementById("toast");
 function notify(message){toast.textContent=message;toast.classList.add("show");clearTimeout(notify.timer);notify.timer=setTimeout(()=>toast.classList.remove("show"),2600)}
-function openPage(name){const target=document.getElementById("page-"+name);if(!target)return;pages.forEach(p=>p.classList.toggle("active",p===target));links.forEach(l=>l.classList.toggle("active",l.dataset.page===name));const active=links.find(l=>l.dataset.page===name);crumb.textContent=active?active.textContent.trim():name;sidebar.classList.remove("open");window.scrollTo({top:0,behavior:"smooth"});if(name==="live")startLiveMonitor();else stopLiveMonitor();if(name==="logs")loadCentralLogs();if(name==="security")loadAccessServers();if(name==="commands"){if(!hallowGuilds.length)loadHallowServers().then(loadCommandWorkspace);else loadCommandWorkspace();}}
+function openPage(name){const target=document.getElementById("page-"+name);if(!target)return;pages.forEach(p=>p.classList.toggle("active",p===target));links.forEach(l=>l.classList.toggle("active",l.dataset.page===name));const active=links.find(l=>l.dataset.page===name);crumb.textContent=active?active.textContent.trim():name;sidebar.classList.remove("open");window.scrollTo({top:0,behavior:"smooth"});if(name==="live")startLiveMonitor();else stopLiveMonitor();if(name==="logs")loadCentralLogs();if(name==="security")loadAccessServers();if(name==="commands"){if(!hallowGuilds.length)loadHallowServers().then(loadCommandWorkspace);else loadCommandWorkspace();}if(name==="flows"){if(!hallowGuilds.length)loadHallowServers().then(loadFlowWorkspace);else loadFlowWorkspace();}}
 links.forEach(link=>link.addEventListener("click",()=>{openPage(link.dataset.page);if(link.dataset.page==="servers")loadHallowServers();}));
 document.querySelectorAll("[data-go]").forEach(button=>button.addEventListener("click",()=>openPage(button.dataset.go)));
 document.getElementById("menuToggle").addEventListener("click",()=>sidebar.classList.toggle("open"));
@@ -167,19 +167,19 @@ async function loadCommandsForGuild(id){
   try{
     const response=await fetch("/api/bot/commands?id="+encodeURIComponent(id),{credentials:"same-origin",cache:"no-store"});
     const data=await response.json();if(!response.ok)throw new Error(data.error||"Falha ao carregar comandos");
-    commandCatalog=data;renderCommandCatalog();
+    commandCatalog=data;renderCommandCatalog();await loadCommandRolePicker(id);
   }catch(error){box.innerHTML='<div class="empty-state"><b>Não foi possível carregar os comandos</b><small>'+escapeHtml(error.message)+'</small></div>';}
 }
 function renderCommandCatalog(){
   const box=document.getElementById("commandResults");if(!box)return;
   const native=commandCatalog.native||[],custom=commandCatalog.custom||[];
   const nativeHtml=native.length?native.map(c=>'<div class="resource-row"><span class="resource-kind">/</span><span><b>/'+escapeHtml(c.name)+'</b><small>'+escapeHtml(c.description)+'</small></span><em class="state-good">Nativo · Ativo</em></div>').join(""):'<p class="detail-note">Nenhum comando nativo retornado.</p>';
-  const customHtml=custom.length?custom.map(c=>'<div class="resource-row"><span class="resource-kind">!</span><span><b>'+escapeHtml(c.trigger)+'</b><small>'+escapeHtml(c.response)+'</small></span><em class="'+(c.enabled?"state-good":"state-muted")+'">'+(c.enabled?"Ativo":"Desativado")+'</em><button class="outline-btn command-toggle" data-command-id="'+c.id+'" data-enabled="'+(!c.enabled)+'">'+(c.enabled?"Desativar":"Ativar")+'</button><button class="outline-btn command-delete" data-command-id="'+c.id+'">Excluir</button></div>').join(""):'<div class="empty-state"><b>Nenhum comando personalizado</b><small>Crie o primeiro usando o formulário acima.</small></div>';
+  const customHtml=custom.length?custom.map(c=>'<div class="resource-row"><span class="resource-kind">!</span><span><b>'+escapeHtml(c.trigger)+'</b><small>'+escapeHtml(c.response)+'</small><small>Variáveis: {user}, {mention}, {server}, {args}, {arg1} · Cargos: '+((c.role_ids||[]).length?escapeHtml((c.role_ids||[]).join(", ")):"Todos")+'</small></span><em class="'+(c.enabled?"state-good":"state-muted")+'">'+(c.enabled?"Ativo":"Desativado")+'</em><button class="outline-btn command-toggle" data-command-id="'+c.id+'" data-enabled="'+(!c.enabled)+'">'+(c.enabled?"Desativar":"Ativar")+'</button><button class="outline-btn command-delete" data-command-id="'+c.id+'">Excluir</button></div>').join(""):'<div class="empty-state"><b>Nenhum comando personalizado</b><small>Crie o primeiro usando o formulário acima.</small></div>';
   box.innerHTML='<h3>Comandos nativos <small>('+native.length+')</small></h3><div class="resource-list">'+nativeHtml+'</div><h3 class="command-section-title">Comandos personalizados <small>('+custom.length+')</small></h3><div class="resource-list">'+customHtml+'</div>';
   box.querySelectorAll(".command-toggle").forEach(button=>button.addEventListener("click",async()=>{
     const id=document.getElementById("commandServer").value;
     const item=commandCatalog.custom.find(c=>String(c.id)===button.dataset.commandId);if(!item)return;
-    const response=await fetch("/api/bot/commands?id="+encodeURIComponent(id),{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({trigger:item.trigger,response:item.response,enabled:button.dataset.enabled==="true"})});
+    const response=await fetch("/api/bot/commands?id="+encodeURIComponent(id),{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({trigger:item.trigger,response:item.response,enabled:button.dataset.enabled==="true",role_ids:item.role_ids||[]})});
     const data=await response.json();if(!response.ok){notify(data.error||"Falha ao atualizar");return;}
     notify("Estado do comando atualizado.");loadCommandsForGuild(id);
   }));
@@ -198,17 +198,29 @@ document.getElementById("customCommandForm")?.addEventListener("submit",async ev
   const server=document.getElementById("commandServer").value;
   const trigger=document.getElementById("commandTrigger").value.trim();
   const responseText=document.getElementById("commandResponse").value.trim();
+  const roleIds=[...document.querySelectorAll("[data-command-role]:checked")].map(input=>input.value);
   const status=document.getElementById("commandFormStatus");
   if(!server){status.textContent="Selecione um servidor.";return;}
   status.textContent="Salvando...";
   try{
-    const response=await fetch("/api/bot/commands?id="+encodeURIComponent(server),{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({trigger,response:responseText,enabled:true})});
+    const response=await fetch("/api/bot/commands?id="+encodeURIComponent(server),{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({trigger,response:responseText,enabled:true,role_ids:roleIds})});
     const data=await response.json();if(!response.ok)throw new Error(data.error||"Falha ao salvar comando");
     status.textContent="Comando salvo. Use "+data.trigger+" no Discord.";
     document.getElementById("commandResponse").value="";
     await loadCommandsForGuild(server);notify("Comando personalizado salvo.");
   }catch(error){status.textContent=error.message;}
 });
+
+async function loadCommandRolePicker(guildId, selected = []) {
+  const box=document.getElementById("commandRolePicker");if(!box)return;
+  try{
+    const response=await fetch("/api/bot/server?id="+encodeURIComponent(guildId),{credentials:"same-origin",cache:"no-store"});
+    const data=await response.json();if(!response.ok)throw new Error(data.error||"Não foi possível carregar cargos.");
+    const chosen=new Set((selected||[]).map(String));
+    const roles=(data.roles||[]).filter(role=>!role.managed);
+    box.innerHTML=roles.length?roles.map(role=>'<label class="role-option"><input type="checkbox" data-command-role value="'+escapeHtml(role.id)+'"'+(chosen.has(String(role.id))?" checked":"")+'><span>'+escapeHtml(role.name)+'</span></label>').join(""):'<small>Nenhum cargo disponível.</small>';
+  }catch(error){box.innerHTML='<small>'+escapeHtml(error.message)+'</small>';}
+}
 
 let liveTimer=null;
 async function loadGlobalEvents(){
@@ -245,7 +257,9 @@ const accessPermissionNames = {
   view_logs: "Consultar logs e eventos",
   view_commands: "Visualizar comandos",
   manage_commands: "Criar, editar e excluir comandos",
-  manage_settings: "Alterar boas-vindas e configurações"
+  manage_settings: "Alterar boas-vindas e configurações",
+  view_flows: "Visualizar automações",
+  manage_flows: "Criar, editar e executar automações"
 };
 async function loadAccessEditor(guildId) {
   const box = document.getElementById("accessEditor");
