@@ -561,6 +561,15 @@ async def _run_flows(guild, trigger_type, subject):
             elif action.get("type") == "send_log":
                 rendered = _render_template(action.get("content", "Fluxo executado."), guild, user, channel)
                 await _send_discord_alert(guild, "⚙️ **Flow Studio · " + flow["name"] + "**\\n" + rendered)
+        _event("flow_execution", guild, f"Fluxo '{flow['name']}' executado pelo gatilho {trigger_type}")
+
+
+def _get_flow_history(guild_id, limit=100):
+    with sqlite3.connect(DB_PATH, timeout=5) as con:
+        con.row_factory = sqlite3.Row
+        rows = con.execute("SELECT type, guild_id, guild_name, detail, at FROM hallow_control_events WHERE guild_id = ? AND type = 'flow_execution' ORDER BY id DESC LIMIT ?",
+                           (str(guild_id), min(max(int(limit), 1), 200))).fetchall()
+    return [dict(row) for row in rows]
 
 
 async def server_flows(request):
@@ -575,7 +584,7 @@ async def server_flows(request):
     if guild is None:
         return web.json_response({"error": "server_not_found"}, status=404)
     if request.method == "GET":
-        return web.json_response({"flows": _get_flows(guild_id)})
+        return web.json_response({"flows": _get_flows(guild_id), "history": _get_flow_history(guild_id)})
     try:
         body = await request.json()
     except Exception:
