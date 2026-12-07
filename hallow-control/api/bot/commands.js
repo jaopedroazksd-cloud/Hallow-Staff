@@ -1,0 +1,30 @@
+const { readSession } = require("../_lib/session");
+
+module.exports = async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  if (!["GET", "POST", "DELETE"].includes(req.method)) { res.status(405).json({ error: "Method not allowed" }); return; }
+  if (!readSession(req)) { res.status(401).json({ error: "Unauthorized" }); return; }
+  const id = String(req.query.id || "");
+  if (!/^\d{15,22}$/.test(id)) { res.status(400).json({ error: "Invalid server ID" }); return; }
+  const base = (process.env.HALLOW_BOT_API_URL || "").replace(/\/+$/, "");
+  const secret = process.env.HALLOW_BOT_API_SECRET;
+  if (!base || !secret) { res.status(503).json({ error: "Bot API not configured" }); return; }
+  try {
+    let path = "/api/servers/" + id + "/commands";
+    if (req.method === "DELETE") {
+      const commandId = String(req.query.command_id || "");
+      if (!/^\d+$/.test(commandId)) { res.status(400).json({ error: "Invalid command ID" }); return; }
+      path += "/" + commandId;
+    }
+    const response = await fetch(base + path, {
+      method: req.method,
+      headers: { Authorization: "Bearer " + secret, ...(req.method === "POST" ? { "Content-Type": "application/json" } : {}) },
+      ...(req.method === "POST" ? { body: JSON.stringify(req.body || {}) } : {}),
+      signal: AbortSignal.timeout(10000)
+    });
+    const body = await response.text();
+    let data;
+    try { data = JSON.parse(body); } catch (_) { res.status(502).json({ error: "Hallow Staff returned an invalid response" }); return; }
+    res.status(response.status).json(data);
+  } catch (_) { res.status(502).json({ error: "Could not reach Hallow Staff" }); }
+};
