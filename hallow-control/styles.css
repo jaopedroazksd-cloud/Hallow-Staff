@@ -47,3 +47,30 @@
 .resource-kind{width:24px;text-align:center;color:#b9a5f2;font-size:14px}
 .role-dot{width:9px;height:9px;border-radius:50%;flex:0 0 auto}
 @media(max-width:760px){.server-grid,.detail-columns{grid-template-columns:1fr}.server-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.server-detail-hero{align-items:flex-start;flex-wrap:wrap}.online-chip{margin-left:auto}}
+
+
+/* Server configuration and command workspace */
+.control-select,.command-form input,.command-form textarea{width:100%;background:#12141d;border:1px solid #292c3b;border-radius:8px;color:#e8e8f2;padding:11px 12px;font:inherit;font-size:11px;outline:none}
+.control-select:focus,.command-form input:focus,.command-form textarea:focus{border-color:#8069c1}
+.guild-settings-form,.command-form{display:grid;gap:11px;max-width:760px}
+.guild-settings-form label,.command-form label,.toolbar label{font-size:10px;color:#aeb0bf;font-weight:600}
+.guild-settings-form .control-select{margin-bottom:8px}
+.setting-toggle{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:13px 0;border-bottom:1px solid #252838}
+.setting-toggle span{display:grid;gap:5px}
+.setting-toggle b{font-size:11px;color:#e5e5ef}
+.setting-toggle small,#commandFormStatus{font-size:9px;color:#81869a}
+.setting-toggle input{width:18px;height:18px;accent-color:#a78bfa}
+.command-workspace{margin-bottom:14px}
+.command-workspace .toolbar{justify-content:flex-start;max-width:500px}
+.command-workspace .toolbar select{flex:1}
+.command-form{border-top:1px solid #292c3b;padding-top:17px;margin-top:12px}
+.command-form h3,.command-section-title{font:600 13px var(--display);margin:0}
+.command-form .detail-note{margin:0}
+.command-form textarea{resize:vertical;min-height:100px;line-height:1.55}
+.command-form .primary-btn{justify-self:start}
+.command-section-title{margin-top:24px!important}
+.command-delete{padding:6px 9px;font-size:8px}
+#commandResults h3{font:600 13px var(--display);margin:3px 0 12px}
+#commandResults .resource-row{align-items:flex-start}
+#commandResults .resource-row>span:nth-child(2){overflow-wrap:anywhere}
+@media(max-width:760px){.command-workspace .toolbar{flex-direction:column;align-items:stretch}.command-form .primary-btn{width:100%}}
