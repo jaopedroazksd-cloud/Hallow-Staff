@@ -8,6 +8,7 @@ from util import eh_staff, eh_superior, q
 
 CANAL_FORMULARIO = 1545214539954659410  # canal onde o painel do formulário é enviado
 CANAL_RESPOSTAS = 1569100409098739762  # canal onde chegam as respostas
+CARGO_TESTE_FORMULARIO = 1577141998450647101  # cargo autorizado a preencher para testes
 CARGOS_APROVADO = [
     1545411917726617710,  # estagiário
     1545214389844582491,  # equipe staff
@@ -189,7 +190,8 @@ class BotaoResponder(discord.ui.Button):
         if not formulario_aberto():
             await interaction.response.send_message('🔒 O formulário está fechado no momento.', ephemeral=True)
             return
-        if eh_staff(interaction.user):
+        tem_cargo_teste = any(role.id == CARGO_TESTE_FORMULARIO for role in getattr(interaction.user, 'roles', []))
+        if eh_staff(interaction.user) and not tem_cargo_teste:
             await interaction.response.send_message('Você já faz parte da staff.', ephemeral=True)
             return
         pendente = q(
