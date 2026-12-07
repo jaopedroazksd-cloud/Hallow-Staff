@@ -282,6 +282,7 @@ function resetFlowForm(){
   document.getElementById("flowFormStatus").textContent="";
   document.getElementById("flowTestResult").textContent="";
   document.getElementById("flowTriggerValueWrap").hidden=true;
+  document.getElementById("flowConditionChannelWrap").hidden=true;
   addFlowAction();
 }
 async function loadFlowsForGuild(id){
@@ -319,6 +320,7 @@ function editFlow(id){
   document.getElementById("flowTrigger").value=flow.trigger_type;
   document.getElementById("flowTriggerValue").value=flow.trigger_value||"";
   document.getElementById("flowTriggerValueWrap").hidden=flow.trigger_type!=="message_contains";
+  document.getElementById("flowConditionChannelWrap").hidden=flow.trigger_type!=="message_contains";
   document.getElementById("flowConditionChannel").value=flow.conditions?.channel_id||"";
   document.getElementById("flowConditionRole").value=flow.conditions?.role_id||"";
   document.getElementById("flowActions").innerHTML="";
@@ -334,10 +336,10 @@ async function saveFlowPayload(payload){
   const data=await response.json();if(!response.ok)throw new Error(data.error||"Não foi possível salvar o fluxo.");
   return data;
 }
-document.getElementById("flowServer")?.addEventListener("change",event=>{resetFlowForm();loadFlowGuild(event.target.value);});
+document.getElementById("flowServer")?.addEventListener("change",event=>{loadFlowGuild(event.target.value).then(resetFlowForm);});
 document.getElementById("refreshFlows")?.addEventListener("click",()=>loadFlowGuild(document.getElementById("flowServer").value));
 document.getElementById("addFlowAction")?.addEventListener("click",()=>addFlowAction());
-document.getElementById("flowTrigger")?.addEventListener("change",event=>{document.getElementById("flowTriggerValueWrap").hidden=event.target.value!=="message_contains";});
+document.getElementById("flowTrigger")?.addEventListener("change",event=>{const isMessage=event.target.value==="message_contains";document.getElementById("flowTriggerValueWrap").hidden=!isMessage;document.getElementById("flowConditionChannelWrap").hidden=!isMessage;});
 document.getElementById("cancelFlowEdit")?.addEventListener("click",resetFlowForm);
 document.getElementById("flowForm")?.addEventListener("submit",async event=>{
   event.preventDefault();
