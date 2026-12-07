@@ -78,6 +78,7 @@ async def server_detail(request):
     return web.json_response({
         "id": str(guild.id),
         "name": guild.name,
+        "icon": str(guild.icon.url) if guild.icon else None,
         "owner_id": str(guild.owner_id) if guild.owner_id else None,
         "member_count": guild.member_count,
         "created_at": guild.created_at.isoformat(),
