@@ -1,6 +1,6 @@
 const pages=[...document.querySelectorAll(".page")];const links=[...document.querySelectorAll(".nav-link")];const crumb=document.getElementById("crumb");const sidebar=document.getElementById("sidebar");const toast=document.getElementById("toast");
 function notify(message){toast.textContent=message;toast.classList.add("show");clearTimeout(notify.timer);notify.timer=setTimeout(()=>toast.classList.remove("show"),2600)}
-function openPage(name){const target=document.getElementById("page-"+name);if(!target)return;pages.forEach(p=>p.classList.toggle("active",p===target));links.forEach(l=>l.classList.toggle("active",l.dataset.page===name));const active=links.find(l=>l.dataset.page===name);crumb.textContent=active?active.textContent.trim():name;sidebar.classList.remove("open");window.scrollTo({top:0,behavior:"smooth"});if(name==="live")startLiveMonitor();else stopLiveMonitor();if(name==="logs")loadCentralLogs();if(name==="commands"){if(!hallowGuilds.length)loadHallowServers().then(loadCommandWorkspace);else loadCommandWorkspace();}}
+function openPage(name){const target=document.getElementById("page-"+name);if(!target)return;pages.forEach(p=>p.classList.toggle("active",p===target));links.forEach(l=>l.classList.toggle("active",l.dataset.page===name));const active=links.find(l=>l.dataset.page===name);crumb.textContent=active?active.textContent.trim():name;sidebar.classList.remove("open");window.scrollTo({top:0,behavior:"smooth"});if(name==="live")startLiveMonitor();else stopLiveMonitor();if(name==="logs")loadCentralLogs();if(name==="security")loadAccessServers();if(name==="commands"){if(!hallowGuilds.length)loadHallowServers().then(loadCommandWorkspace);else loadCommandWorkspace();}}
 links.forEach(link=>link.addEventListener("click",()=>{openPage(link.dataset.page);if(link.dataset.page==="servers")loadHallowServers();}));
 document.querySelectorAll("[data-go]").forEach(button=>button.addEventListener("click",()=>openPage(button.dataset.go)));
 document.getElementById("menuToggle").addEventListener("click",()=>sidebar.classList.toggle("open"));
@@ -286,14 +286,32 @@ async function loadAccessEditor(guildId) {
   }
 }
 document.getElementById("accessServer")?.addEventListener("change", event => loadAccessEditor(event.target.value));
-const accessServerSelect = document.getElementById("accessServer");
-if (accessServerSelect) {
-  const populateAccessServers = () => {
-    accessServerSelect.innerHTML = '<option value="">Selecione um servidor...</option>' + hallowGuilds.map(guild => '<option value="' + escapeHtml(guild.id) + '">' + escapeHtml(guild.name) + '</option>').join("");
-  };
-  if (hallowGuilds.length) populateAccessServers();
-  else {
-    const previousLoad = loadHallowServers;
-    loadHallowServers = async function() { await previousLoad(); populateAccessServers(); };
+async function loadAccessServers() {
+  const select = document.getElementById("accessServer");
+  const box = document.getElementById("accessEditor");
+  if (!select || !box) return;
+  select.innerHTML = '<option value="">Carregando servidores...</option>';
+  box.innerHTML = '<div class="empty-state"><b>Buscando servidores conectados</b><small>Consultando os servidores que sua conta pode administrar.</small></div>';
+  try {
+    const response = await fetch("/api/bot/servers", { credentials: "same-origin", cache: "no-store" });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Não foi possível consultar os servidores.");
+    hallowGuilds = Array.isArray(data.guilds) ? data.guilds : [];
+    if (!hallowGuilds.length) {
+      select.innerHTML = '<option value="">Nenhum servidor disponível</option>';
+      box.innerHTML = '<div class="empty-state"><b>Nenhum servidor disponível</b><small>Confirme se o bot está online e se sua conta é proprietária do servidor ou possui um cargo autorizado.</small></div>';
+      return;
+    }
+    select.innerHTML = '<option value="">Selecione um servidor...</option>' + hallowGuilds.map(guild => '<option value="' + escapeHtml(guild.id) + '">' + escapeHtml(guild.name) + '</option>').join("");
+    if (hallowGuilds.length === 1) {
+      select.value = hallowGuilds[0].id;
+      await loadAccessEditor(select.value);
+    } else {
+      box.innerHTML = '<div class="empty-state"><b>Escolha um servidor</b><small>Selecione acima para configurar os cargos e as permissões.</small></div>';
+    }
+  } catch (error) {
+    select.innerHTML = '<option value="">Falha ao carregar</option>';
+    box.innerHTML = '<div class="empty-state"><b>Falha ao carregar servidores</b><small>' + escapeHtml(error.message) + '</small><button class="outline-btn" id="retryAccessServers">Tentar novamente</button></div>';
+    document.getElementById("retryAccessServers")?.addEventListener("click", loadAccessServers);
   }
 }
