@@ -21,6 +21,7 @@ const authResult=new URLSearchParams(window.location.search).get("auth");if(auth
 checkSession().then(()=>{if(!document.getElementById("appShell").hidden)loadHallowServers();});
 
 let hallowGuilds=[];
+const permissionLabels={administrator:"Administrador",manage_guild:"Gerenciar servidor",manage_roles:"Gerenciar cargos",manage_channels:"Gerenciar canais",manage_messages:"Gerenciar mensagens",kick_members:"Expulsar membros",ban_members:"Banir membros",moderate_members:"Moderar membros",view_audit_log:"Ver registro de auditoria",send_messages:"Enviar mensagens",read_message_history:"Ler histórico"};
 async function loadHallowServers(){
   const target=document.getElementById("serverResults");
   const label=document.getElementById("serverCountLabel");
@@ -66,7 +67,6 @@ async function openGuildDetails(id){
 function renderGuildDetails(g){
   const target=document.getElementById("serverResults");
   const perms=Object.entries(g.bot.permissions||{});
-  const permissionLabels={administrator:"Administrador",manage_guild:"Gerenciar servidor",manage_roles:"Gerenciar cargos",manage_channels:"Gerenciar canais",manage_messages:"Gerenciar mensagens",kick_members:"Expulsar membros",ban_members:"Banir membros",moderate_members:"Moderar membros",view_audit_log:"Ver registro de auditoria",send_messages:"Enviar mensagens",read_message_history:"Ler histórico"};
   target.innerHTML='<div class="server-detail"><button class="back-link" id="backToServers">← Todos os servidores</button><div class="server-detail-hero"><div class="server-avatar large">'+escapeHtml(g.name.slice(0,1).toUpperCase())+'</div><div class="server-detail-title"><div class="eyebrow">PAINEL DO SERVIDOR</div><h2>'+escapeHtml(g.name)+'</h2><p>ID '+escapeHtml(g.id)+'</p></div><span class="online-chip"><i></i> BOT ONLINE</span></div><div class="server-tabs"><button class="server-tab active" data-server-tab="overview">Visão geral</button><button class="server-tab" data-server-tab="channels">Canais <b>'+g.channels.length+'</b></button><button class="server-tab" data-server-tab="roles">Cargos <b>'+g.roles.length+'</b></button><button class="server-tab" data-server-tab="settings">Configurações</button></div><div id="serverTabContent"></div></div>';
   document.getElementById("backToServers").addEventListener("click",()=>renderGuildCards(hallowGuilds));
   target.querySelectorAll("[data-server-tab]").forEach(btn=>btn.addEventListener("click",()=>{target.querySelectorAll(".server-tab").forEach(t=>t.classList.toggle("active",t===btn));renderGuildTab(g,btn.dataset.serverTab);}));
