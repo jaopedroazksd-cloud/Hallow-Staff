@@ -133,16 +133,36 @@ class Bot(discord.Client):
     def __init__(self):
         super().__init__(intents=discord.Intents.default())
         self.tree = app_commands.CommandTree(self)
+        self._sincronizado = False
 
     async def setup_hook(self):
         self.add_view(CentralView())
+
+    async def sincronizar_servidor(self, guild: discord.Guild):
+        # registra o /staff direto no servidor (aparece na hora)
+        self.tree.add_command(staff, guild=guild, override=True)
+        await self.tree.sync(guild=guild)
+        print(f"/staff sincronizado em: {guild.name}")
+
+    async def on_ready(self):
+        print(f"Online como {self.user}")
+        if self._sincronizado:
+            return
+        self._sincronizado = True
+        for guild in self.guilds:
+            await self.sincronizar_servidor(guild)
+        # limpa o registro global antigo para não duplicar o comando
+        self.tree.clear_commands(guild=None)
         await self.tree.sync()
+
+    async def on_guild_join(self, guild: discord.Guild):
+        await self.sincronizar_servidor(guild)
 
 
 bot = Bot()
 
 
-@bot.tree.command(name="staff", description="Envia a Central da Staff neste canal")
+@app_commands.command(name="staff", description="Envia a Central da Staff neste canal")
 @app_commands.default_permissions(administrator=True)
 async def staff(interaction: discord.Interaction):
     embed = discord.Embed(
