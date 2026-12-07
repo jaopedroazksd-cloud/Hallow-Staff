@@ -626,7 +626,7 @@ async def iniciar_api(bot):
         _event("server_join", guild, "Hallow Staff foi adicionado ao servidor")
     bot.on_guild_join = combined_guild_join
 
-    def combined_guild_remove(guild):
+    async def combined_guild_remove(guild):
         _event("server_leave", guild, "Hallow Staff foi removido do servidor")
     bot.on_guild_remove = combined_guild_remove
 
