@@ -10,7 +10,7 @@ from textos import CENTRAL, HIERARQUIA, SUPERIORES, TAGS, TEXTO_CENTRAL, TITULO_
 from util import DB_PATH, eh_staff, eh_superior, iniciar_db, q, tem_cargo
 from boas_vindas import enviar_boas_vindas
 from hallow_ai import responder_hallow
-from control_api import iniciar_api
+from control_api import iniciar_api, executar_comando_personalizado
 
 TOKEN = os.getenv('DISCORD_TOKEN')  # o token vem de variável de ambiente
 COR = 0x5865F2
@@ -504,11 +504,12 @@ class Bot(discord.Client):
         await self.tree.sync()
 
     async def on_message(self, message: discord.Message):
-        if message.author.bot or self.user is None or self.user not in message.mentions:
+        if message.author.bot or message.guild is None:
             return
-        if message.guild is None:
+        if await executar_comando_personalizado(message):
             return
-        await responder_hallow(message, self.user)
+        if self.user is not None and self.user in message.mentions:
+            await responder_hallow(message, self.user)
 
     async def on_member_join(self, member: discord.Member):
         await enviar_boas_vindas(member)
