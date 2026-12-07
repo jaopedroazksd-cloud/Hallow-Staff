@@ -1,0 +1,374 @@
+import time
+from typing import Optional
+
+import discord
+from discord import app_commands
+
+from util import eh_staff, eh_superior, q
+
+CANAL_FORMULARIO = 1545214539954659410  # canal onde o painel do formulário é enviado
+CANAL_RESPOSTAS = 1569100409098739762  # canal onde chegam as respostas
+CARGOS_APROVADO = [
+    1545411917726617710,  # estagiário
+    1545214389844582491,  # equipe staff
+]
+
+COR_FORM = 0x9B59B6
+COR_OK = 0x57F287
+COR_NO = 0xED4245
+RODAPE = 'made by Aeth'
+NEGADO = '❌ Você não tem permissão para usar isto.'
+
+# (rótulo curto do campo [máx. 45], pergunta completa, limite de caracteres, resposta longa?)
+PERGUNTAS = [
+    ('1. Nome completo e idade', 'Qual é seu nome completo e idade?', 100, False),
+    ('2. Cidade e estado', 'Em qual cidade e estado você mora?', 100, False),
+    ('3. Experiência como staff', 'Você já teve experiência como staff em algum servidor? Se sim, informe o servidor e cargo.', 300, True),
+    ('4. Dias e horários disponíveis', 'Quais dias e horários você costuma estar disponível?', 300, True),
+    ('5. Por que quer ser staff?', 'Por que você deseja entrar para a equipe de staff?', 500, True),
+    ('6. Discussão entre membros', 'Como você resolveria uma discussão entre membros do servidor?', 500, True),
+    ('7. Amigo quebrou uma regra', 'Se um amigo seu quebrar uma regra, qual seria sua atitude?', 500, True),
+    ('8. Abuso de poder ou erro de staff', 'Se perceber um abuso de poder ou erro de outro staff, o que você faria?', 500, True),
+    ('9. Crescimento e organização', 'Como você ajudaria no crescimento e organização do servidor?', 500, True),
+    ('10. Punição errada', 'Se aplicar uma punição errada, como você resolveria a situação?', 500, True),
+]
+
+# respostas da parte 1 enquanto a pessoa responde a parte 2
+PARCIAIS: dict[int, list[str]] = {}
+
+
+# ============================================================
+# Estado do formulário (aberto/fechado) e painel
+# ============================================================
+def get_config(chave):
+    rows = q('SELECT valor FROM config WHERE chave = ?', (chave,), fetch=True)
+    return rows[0][0] if rows else None
+
+
+def set_config(chave, valor):
+    q('INSERT OR REPLACE INTO config (chave, valor) VALUES (?, ?)', (chave, valor))
+
+
+def formulario_aberto():
+    return get_config('form_aberto') != '0'  # aberto por padrão
+
+
+def texto_painel():
+    linhas = ['# FORMULÁRIO STAFF', '']
+    for i, (_, pergunta, _, _) in enumerate(PERGUNTAS, 1):
+        linhas.append(f'{i}﹒{pergunta}')
+        linhas.append('R﹕')
+        linhas.append('')
+    linhas.append('-# Clique no botão abaixo para responder o formulário.')
+    return '\n'.join(linhas)
+
+
+async def atualizar_painel(guild, aberto):
+    canal_id = get_config('form_canal')
+    msg_id = get_config('form_msg')
+    if not canal_id or not msg_id:
+        return False
+    canal = guild.get_channel(int(canal_id))
+    if canal is None:
+        return False
+    try:
+        msg = await canal.fetch_message(int(msg_id))
+        await msg.edit(view=FormularioView(aberto))
+        return True
+    except discord.HTTPException:
+        return False
+
+
+async def avisar_respostas(guild, texto):
+    canal = guild.get_channel(CANAL_RESPOSTAS)
+    if canal is not None:
+        try:
+            await canal.send(texto, allowed_mentions=discord.AllowedMentions.none())
+        except discord.HTTPException:
+            pass
+
+
+# ============================================================
+# Painel: botão que abre o formulário (2 partes, pois o Discord limita 5 campos por janela)
+# ============================================================
+class ParteModal(discord.ui.Modal):
+    def __init__(self, parte):
+        super().__init__(title=f'Formulário Staff ({parte}/2)')
+        self.parte = parte
+        inicio = 0 if parte == 1 else 5
+        self.campos = []
+        for rotulo, pergunta, limite, longo in PERGUNTAS[inicio:inicio + 5]:
+            campo = discord.ui.TextInput(
+                label=rotulo,
+                placeholder=pergunta[:100],
+                style=discord.TextStyle.paragraph if longo else discord.TextStyle.short,
+                max_length=limite,
+                required=True,
+            )
+            self.campos.append(campo)
+            self.add_item(campo)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        respostas = [c.value.strip() for c in self.campos]
+        if self.parte == 1:
+            PARCIAIS[interaction.user.id] = respostas
+            await interaction.response.send_message(
+                '✅ Parte 1 salva! Clique no botão abaixo para responder a parte 2.',
+                view=ContinuarView(),
+                ephemeral=True,
+            )
+        else:
+            await finalizar(interaction, respostas)
+
+
+class ContinuarView(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=900)
+
+    @discord.ui.button(label='Continuar (2/2)', style=discord.ButtonStyle.primary, emoji='➡️')
+    async def continuar(self, interaction: discord.Interaction, botao: discord.ui.Button):
+        if interaction.user.id not in PARCIAIS:
+            await interaction.response.send_message(
+                '⏳ Sua sessão expirou. Clique em **Responder formulário** e comece de novo.',
+                ephemeral=True,
+            )
+            return
+        await interaction.response.send_modal(ParteModal(2))
+
+
+async def finalizar(interaction, respostas2):
+    await interaction.response.defer(ephemeral=True)
+    usuario = interaction.user
+    respostas1 = PARCIAIS.pop(usuario.id, None)
+    if respostas1 is None:
+        await interaction.followup.send(
+            '⏳ Sua sessão expirou. Clique em **Responder formulário** e comece de novo.', ephemeral=True
+        )
+        return
+    if not formulario_aberto():
+        await interaction.followup.send('🔒 O formulário foi fechado enquanto você respondia.', ephemeral=True)
+        return
+    canal = interaction.guild.get_channel(CANAL_RESPOSTAS)
+    if canal is None:
+        await interaction.followup.send('❌ Não consegui enviar suas respostas. Avise a equipe.', ephemeral=True)
+        return
+
+    respostas = respostas1 + respostas2
+    embed = discord.Embed(
+        title='📋 Nova candidatura — Formulário Staff',
+        description=f'Candidato: {usuario.mention} (`{usuario.id}`)',
+        color=COR_FORM,
+    )
+    embed.set_thumbnail(url=usuario.display_avatar.url)
+    for (_, pergunta, _, _), resposta in zip(PERGUNTAS, respostas):
+        embed.add_field(name=pergunta[:256], value=resposta[:1024] or '—', inline=False)
+    embed.set_footer(text=f'ID: {usuario.id}')
+    try:
+        msg = await canal.send(embed=embed, view=RevisaoView())
+    except discord.HTTPException:
+        await interaction.followup.send('❌ Não consegui enviar suas respostas. Avise a equipe.', ephemeral=True)
+        return
+    q(
+        'INSERT INTO candidaturas (msg_id, user_id, status, ts) VALUES (?, ?, ?, ?)',
+        (msg.id, usuario.id, 'pendente', int(time.time())),
+    )
+    await interaction.followup.send('✅ Formulário enviado! Aguarde a análise da equipe.', ephemeral=True)
+
+
+class BotaoResponder(discord.ui.Button):
+    def __init__(self, aberto=True):
+        super().__init__(
+            style=discord.ButtonStyle.success if aberto else discord.ButtonStyle.secondary,
+            label='Responder formulário' if aberto else 'Formulário fechado',
+            emoji='📝' if aberto else '🔒',
+            custom_id='form_responder',
+            disabled=not aberto,
+        )
+
+    async def callback(self, interaction: discord.Interaction):
+        if not formulario_aberto():
+            await interaction.response.send_message('🔒 O formulário está fechado no momento.', ephemeral=True)
+            return
+        if eh_staff(interaction.user):
+            await interaction.response.send_message('Você já faz parte da staff.', ephemeral=True)
+            return
+        pendente = q(
+            'SELECT 1 FROM candidaturas WHERE user_id = ? AND status = ?',
+            (interaction.user.id, 'pendente'),
+            fetch=True,
+        )
+        if pendente:
+            await interaction.response.send_message('⏳ Você já tem um formulário em análise.', ephemeral=True)
+            return
+        await interaction.response.send_modal(ParteModal(1))
+
+
+class FormularioView(discord.ui.View):
+    def __init__(self, aberto=True):
+        super().__init__(timeout=None)
+        self.add_item(BotaoResponder(aberto))
+
+
+# ============================================================
+# Análise: aprovar / reprovar
+# ============================================================
+def buscar_candidatura(msg_id):
+    rows = q('SELECT user_id, status FROM candidaturas WHERE msg_id = ?', (msg_id,), fetch=True)
+    return rows[0] if rows else None
+
+
+async def obter_membro(guild, uid):
+    membro = guild.get_member(uid)
+    if membro is None:
+        try:
+            membro = await guild.fetch_member(uid)
+        except discord.HTTPException:
+            return None
+    return membro
+
+
+class BotaoAprovar(discord.ui.Button):
+    def __init__(self):
+        super().__init__(style=discord.ButtonStyle.success, label='Aprovar', emoji='✅', custom_id='form_aprovar')
+
+    async def callback(self, interaction: discord.Interaction):
+        if not eh_superior(interaction.user):
+            await interaction.response.send_message(NEGADO, ephemeral=True)
+            return
+        await interaction.response.defer(ephemeral=True)
+        cand = buscar_candidatura(interaction.message.id)
+        if cand is None or cand[1] != 'pendente':
+            await interaction.followup.send('Essa candidatura já foi analisada.', ephemeral=True)
+            return
+        membro = await obter_membro(interaction.guild, cand[0])
+        if membro is None:
+            await interaction.followup.send('❌ Não encontrei essa pessoa no servidor (ela pode ter saído).', ephemeral=True)
+            return
+        cargos = [interaction.guild.get_role(rid) for rid in CARGOS_APROVADO]
+        cargos = [c for c in cargos if c is not None]
+        try:
+            await membro.add_roles(*cargos, reason='Formulário staff aprovado')
+        except discord.HTTPException:
+            await interaction.followup.send(
+                '❌ Não consegui dar os cargos. Confira se tenho **Gerenciar Cargos** e se o meu cargo está acima dos cargos da staff.',
+                ephemeral=True,
+            )
+            return
+        q('UPDATE candidaturas SET status = ? WHERE msg_id = ?', ('aprovado', interaction.message.id))
+        embed = interaction.message.embeds[0]
+        embed.color = COR_OK
+        embed.add_field(name='✅ Aprovado por', value=interaction.user.mention, inline=False)
+        await interaction.message.edit(embed=embed, view=None)
+        await interaction.followup.send(f'✅ {membro.mention} aprovado e cargos entregues.', ephemeral=True)
+
+
+class BotaoReprovar(discord.ui.Button):
+    def __init__(self):
+        super().__init__(style=discord.ButtonStyle.danger, label='Reprovar', emoji='❌', custom_id='form_reprovar')
+
+    async def callback(self, interaction: discord.Interaction):
+        if not eh_superior(interaction.user):
+            await interaction.response.send_message(NEGADO, ephemeral=True)
+            return
+        await interaction.response.defer(ephemeral=True)
+        cand = buscar_candidatura(interaction.message.id)
+        if cand is None or cand[1] != 'pendente':
+            await interaction.followup.send('Essa candidatura já foi analisada.', ephemeral=True)
+            return
+        q('UPDATE candidaturas SET status = ? WHERE msg_id = ?', ('reprovado', interaction.message.id))
+
+        aviso = discord.Embed(
+            title='❌ Formulário reprovado',
+            description='Você foi reprovado, boa sorte na próxima!',
+            color=COR_NO,
+        )
+        aviso.set_footer(text=RODAPE)
+        enviado = True
+        try:
+            usuario = await interaction.client.fetch_user(cand[0])
+            await usuario.send(embed=aviso)
+        except discord.HTTPException:
+            enviado = False
+
+        embed = interaction.message.embeds[0]
+        embed.color = COR_NO
+        embed.add_field(name='❌ Reprovado por', value=interaction.user.mention, inline=False)
+        await interaction.message.edit(embed=embed, view=None)
+        if enviado:
+            await interaction.followup.send('❌ Candidatura reprovada e a pessoa foi avisada.', ephemeral=True)
+        else:
+            await interaction.followup.send(
+                '❌ Candidatura reprovada, mas não consegui avisar a pessoa (DM fechada).', ephemeral=True
+            )
+
+
+class RevisaoView(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=None)
+        self.add_item(BotaoAprovar())
+        self.add_item(BotaoReprovar())
+
+
+# ============================================================
+# Comandos
+# ============================================================
+@app_commands.command(name='formulario', description='Envia o formulário staff no canal de formulário')
+@app_commands.describe(imagem='Imagem Seja Staff que aparece embaixo do formulário')
+async def formulario(interaction: discord.Interaction, imagem: Optional[discord.Attachment] = None):
+    if not eh_superior(interaction.user):
+        await interaction.response.send_message(NEGADO, ephemeral=True)
+        return
+    await interaction.response.defer(ephemeral=True)
+    canal = interaction.guild.get_channel(CANAL_FORMULARIO)
+    if canal is None:
+        await interaction.followup.send('❌ Não encontrei o canal do formulário.', ephemeral=True)
+        return
+    embed = discord.Embed(description=texto_painel(), color=COR_FORM)
+    embed.set_footer(text=RODAPE)
+    arquivo = None
+    if imagem is not None:
+        if not (imagem.content_type or '').startswith('image'):
+            await interaction.followup.send('❌ O arquivo anexado precisa ser uma imagem.', ephemeral=True)
+            return
+        extensao = imagem.filename.rsplit('.', 1)[-1] if '.' in imagem.filename else 'png'
+        nome = f'seja_staff.{extensao}'
+        arquivo = await imagem.to_file(filename=nome)
+        embed.set_image(url=f'attachment://{nome}')
+    set_config('form_aberto', '1')
+    try:
+        msg = await canal.send(embed=embed, file=arquivo, view=FormularioView(True))
+    except discord.HTTPException:
+        await interaction.followup.send(
+            '❌ Não consegui enviar. Confira se tenho permissão de ver o canal, enviar mensagens, anexar arquivos e inserir links/embeds nele.',
+            ephemeral=True,
+        )
+        return
+    set_config('form_canal', str(canal.id))
+    set_config('form_msg', str(msg.id))
+    await interaction.followup.send(f'✅ Formulário enviado em {canal.mention} e aberto para respostas.', ephemeral=True)
+
+
+@app_commands.command(name='formulario_abrir', description='Abre o formulário staff para receber respostas')
+async def formulario_abrir(interaction: discord.Interaction):
+    if not eh_superior(interaction.user):
+        await interaction.response.send_message(NEGADO, ephemeral=True)
+        return
+    await interaction.response.defer(ephemeral=True)
+    set_config('form_aberto', '1')
+    atualizado = await atualizar_painel(interaction.guild, True)
+    await avisar_respostas(interaction.guild, f'🔓 Formulário **aberto** por {interaction.user.mention}.')
+    extra = '' if atualizado else ' (não achei o painel, envie-o com /formulario)'
+    await interaction.followup.send(f'✅ Formulário aberto para respostas.{extra}', ephemeral=True)
+
+
+@app_commands.command(name='formulario_fechar', description='Fecha o formulário staff (não recebe mais respostas)')
+async def formulario_fechar(interaction: discord.Interaction):
+    if not eh_superior(interaction.user):
+        await interaction.response.send_message(NEGADO, ephemeral=True)
+        return
+    await interaction.response.defer(ephemeral=True)
+    set_config('form_aberto', '0')
+    atualizado = await atualizar_painel(interaction.guild, False)
+    await avisar_respostas(interaction.guild, f'🔒 Formulário **fechado** por {interaction.user.mention}.')
+    extra = '' if atualizado else ' (não achei o painel, envie-o com /formulario)'
+    await interaction.followup.send(f'🔒 Formulário fechado.{extra}', ephemeral=True)

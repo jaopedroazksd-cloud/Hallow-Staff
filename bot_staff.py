@@ -1,13 +1,13 @@
 import os
-import sqlite3
 import time
 from typing import Optional
 
 import discord
 from discord import app_commands
 
-from extras import COMANDOS_EXTRAS
+from extras import COMANDOS_EXTRAS, VIEWS_EXTRAS
 from textos import CENTRAL, HIERARQUIA, SUPERIORES, TAGS, TEXTO_CENTRAL, TITULO_CENTRAL
+from util import DB_PATH, eh_staff, eh_superior, iniciar_db, q, tem_cargo
 
 TOKEN = os.getenv('DISCORD_TOKEN')  # o token vem de variável de ambiente
 COR = 0x5865F2
@@ -21,46 +21,14 @@ NEGADO = '❌ Você não tem permissão para usar este comando.'
 # CANAL_LOGS=<id>  -> canal onde o bot registra ausências e avisos
 INTENT_MEMBROS = os.getenv('INTENT_MEMBROS') == '1'
 CANAL_LOGS = int(os.getenv('CANAL_LOGS') or 0) or None
-DB_PATH = os.path.join(os.getenv('RAILWAY_VOLUME_MOUNT_PATH', '.'), 'staff.db')
 
 # tópico aberto de cada pessoa por opção: (id do usuário, opção) -> id do tópico
 ABERTOS: dict[tuple[int, str], int] = {}
 
 
 # ============================================================
-# Banco de dados (SQLite)
-# ============================================================
-def q(sql, params=(), fetch=False):
-    con = sqlite3.connect(DB_PATH)
-    try:
-        cur = con.execute(sql, params)
-        linhas = cur.fetchall() if fetch else None
-        con.commit()
-        return linhas if fetch else cur.lastrowid
-    finally:
-        con.close()
-
-
-def iniciar_db():
-    q('CREATE TABLE IF NOT EXISTS ausencias (user_id INTEGER PRIMARY KEY, ate INTEGER NOT NULL, motivo TEXT NOT NULL, desde INTEGER NOT NULL)')
-    q('CREATE TABLE IF NOT EXISTS avisos (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, autor_id INTEGER NOT NULL, motivo TEXT NOT NULL, prova TEXT, ts INTEGER NOT NULL)')
-
-
-# ============================================================
 # Funções auxiliares
 # ============================================================
-def tem_cargo(membro, rid):
-    return any(r.id == rid for r in membro.roles)
-
-
-def eh_staff(membro):
-    return any(tem_cargo(membro, rid) for _, rid in TAGS)
-
-
-def eh_superior(membro):
-    return membro.guild_permissions.administrator or any(tem_cargo(membro, rid) for rid in SUPERIORES)
-
-
 def tags_do_membro(membro):
     return [i for i, (_, rid) in enumerate(TAGS) if tem_cargo(membro, rid)]
 
@@ -509,6 +477,8 @@ class Bot(discord.Client):
         self.add_view(TopicoView())
         self.add_view(TopicoView(modo='tags'))
         self.add_view(TopicoView(modo='hierarquia'))
+        for criar in VIEWS_EXTRAS:
+            self.add_view(criar())
 
     async def sincronizar_servidor(self, guild: discord.Guild):
         # registra os comandos direto no servidor (aparecem na hora)
