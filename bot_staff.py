@@ -6,6 +6,7 @@ from typing import Optional
 import discord
 from discord import app_commands
 
+from booster import booster
 from textos import CENTRAL, HIERARQUIA, SUPERIORES, TAGS, TEXTO_CENTRAL, TITULO_CENTRAL
 
 TOKEN = os.getenv('DISCORD_TOKEN')  # o token vem de variável de ambiente
@@ -489,7 +490,7 @@ async def zerar_avisos(interaction: discord.Interaction, membro: discord.Member)
     await registrar_log(interaction.guild, content=f'🧼 {interaction.user.mention} zerou os avisos de {membro.mention}.')
 
 
-COMANDOS = [staff, ausencia, voltei, ausencias, aviso, avisos, remover_aviso, zerar_avisos]
+COMANDOS = [staff, ausencia, voltei, ausencias, aviso, avisos, remover_aviso, zerar_avisos, booster]
 
 
 # ============================================================
