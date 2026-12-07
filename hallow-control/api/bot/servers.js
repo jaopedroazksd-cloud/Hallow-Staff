@@ -10,7 +10,7 @@ module.exports = async (req, res) => {
   if (!base || !secret) { res.status(503).json({ error: "Bot API not configured" }); return; }
   try {
     const response = await fetch(base + "/api/servers", {
-      headers: { Authorization: "Bearer " + secret },
+      headers: { Authorization: "Bearer " + secret, "X-Hallow-User-Id": String(user.id) },
       signal: AbortSignal.timeout(10000)
     });
     const data = await response.json();
