@@ -416,7 +416,8 @@ async def aviso(
         embed.add_field(name='Prova', value=f'[ver anexo]({prova.url})', inline=False)
         if (prova.content_type or '').startswith('image'):
             embed.set_image(url=prova.url)
-    await interaction.response.send_message(embed=embed, ephemeral=True)
+    # aviso visível para todos no canal (não é ephemeral)
+    await interaction.response.send_message(embed=embed)
     await registrar_log(interaction.guild, embed=embed)
 
     if total >= LIMITE_AVISOS:
