@@ -6,7 +6,8 @@ module.exports = async (req, res) => {
     res.status(405).json({ error: "Method not allowed" });
     return;
   }
-  if (!readSession(req)) {
+  const user = readSession(req);
+  if (!user) {
     res.status(401).json({ error: "Unauthorized" });
     return;
   }
@@ -20,7 +21,7 @@ module.exports = async (req, res) => {
 
   try {
     const response = await fetch(base + "/api/events", {
-      headers: { Authorization: "Bearer " + secret },
+      headers: { Authorization: "Bearer " + secret, "X-Hallow-User-Id": String(user.id) },
       signal: AbortSignal.timeout(10000)
     });
     const body = await response.text();
