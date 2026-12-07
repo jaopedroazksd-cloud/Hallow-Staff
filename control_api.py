@@ -941,6 +941,7 @@ async def iniciar_api(bot):
     app.router.add_delete("/api/servers/{guild_id}/flows/{flow_id}", delete_server_flow)
     app.router.add_post("/api/servers/{guild_id}/flows/test", test_server_flow)
     app.router.add_get("/api/events", recent_events)
+    app.router.add_get("/api/analytics", analytics)
     app.router.add_get("/api/logs", recent_logs)
     bot._hc_started_at = time.time()
     bot._hc_has_connected = False
