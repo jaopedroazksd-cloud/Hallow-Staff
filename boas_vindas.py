@@ -1,0 +1,72 @@
+import discord
+from discord import app_commands
+from typing import Optional
+
+from util import q
+
+CANAL_BOAS_VINDAS = 1545214505221361764
+COR_BOAS_VINDAS = 0x5865F2
+LINK_REGRAS = "https://discord.com/channels/1444433317125558294/1545214518936731698"
+
+
+def imagem_configurada():
+    rows = q('SELECT valor FROM config WHERE chave = ?', ('boas_vindas_imagem',), fetch=True)
+    return rows[0][0] if rows else None
+
+
+async def enviar_boas_vindas(membro: discord.Member):
+    canal = membro.guild.get_channel(CANAL_BOAS_VINDAS)
+    if canal is None:
+        return
+
+    embed = discord.Embed(
+        title="<:bloodmoon:1532518526227579152>  BEM-VINDO À HORIZON TRADES! :raiopxstore:",
+        description=(
+            f"Olá, {membro.mention}! Seja muito bem-vindo(a) à nossa comunidade!\n\n"
+            "Esperamos que você encontre boas oportunidades, faça novas amizades "
+            "e aproveite tudo o que temos a oferecer!\n\n"
+            f"📜 **Comece por aqui:** [Leia nossos termos e regras]({LINK_REGRAS})\n\n"
+            "<a:srdark_c_vermelhorosaflor:1504305469303296192>  "
+            "**Aproveite sua estadia e faça parte da Horizon Trades!**"
+        ),
+        color=COR_BOAS_VINDAS,
+    )
+    embed.set_thumbnail(url=membro.display_avatar.url)
+    banner = imagem_configurada()
+    if banner:
+        embed.set_image(url=banner)
+    embed.set_footer(text=f"Horizon Trades • Membro #{membro.guild.member_count or '—'}")
+
+    try:
+        await canal.send(
+            content=f"🌙 {membro.mention}",
+            embed=embed,
+            allowed_mentions=discord.AllowedMentions(users=[membro]),
+        )
+    except discord.HTTPException as erro:
+        print(f"Falha ao enviar boas-vindas: {erro}")
+
+
+@app_commands.command(name='boas_vindas', description='Configura o banner das mensagens automáticas de boas-vindas')
+@app_commands.describe(imagem='Imagem/banner que aparecerá nas boas-vindas (opcional)')
+async def boas_vindas(interaction: discord.Interaction, imagem: Optional[discord.Attachment] = None):
+    if not interaction.user.guild_permissions.administrator:
+        await interaction.response.send_message('❌ Apenas administradores podem configurar as boas-vindas.', ephemeral=True)
+        return
+
+    if imagem is not None:
+        if not (imagem.content_type or '').startswith('image/'):
+            await interaction.response.send_message('❌ O anexo precisa ser uma imagem.', ephemeral=True)
+            return
+        q('INSERT OR REPLACE INTO config (chave, valor) VALUES (?, ?)', ('boas_vindas_imagem', imagem.url))
+        await interaction.response.send_message(
+            '✅ Banner salvo! Ele será usado nas próximas boas-vindas automáticas.',
+            ephemeral=True,
+        )
+    else:
+        atual = imagem_configurada()
+        estado = 'Um banner já está configurado.' if atual else 'Nenhum banner configurado ainda.'
+        await interaction.response.send_message(
+            f'✅ Sistema de boas-vindas ativo no canal <#​{CANAL_BOAS_VINDAS}>. {estado} Use `/boas_vindas imagem:` para adicionar ou trocar o banner.',
+            ephemeral=True,
+        )
