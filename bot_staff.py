@@ -24,6 +24,18 @@ TEXTO_TAGS = '\n\n'.join(f'`{tag} ` <@&{rid}>' for tag, rid in TAGS)
 # ============================================================
 # TEXTOS (edite aqui)
 # ============================================================
+TITULO_CENTRAL = '<:suporte:1543822871229370378> Central da Staff'
+
+TEXTO_CENTRAL = '''Bem-vindo(a) à **Central da Staff**!
+Aqui você encontra tudo o que precisa para atuar na equipe, organizado em um só lugar.
+
+> 👑 **Hierarquia** — conheça os cargos da equipe
+> 📖 **Termos** — regras e termos da staff
+> 📌 **Funções** — requisitos e responsabilidades de cada cargo
+> 🏷️ **Tags** — escolha e copie a tag do seu cargo
+
+-# Selecione uma opção no menu abaixo para ver o conteúdo.'''
+
 TEXTO_TERMOS = '''# <a:B_livro:1504305500911567031>  : | REGRAS STAFF |<a:B_livro:1504305500911567031>  : 
 **regras gerais;**
 
@@ -244,11 +256,7 @@ bot = Bot()
 @app_commands.command(name='staff', description='Envia a Central da Staff neste canal')
 @app_commands.default_permissions(administrator=True)
 async def staff(interaction: discord.Interaction):
-    embed = discord.Embed(
-        title='🛡️ Central da Staff',
-        description='Tudo o que a equipe precisa em um só lugar.\nSelecione uma opção no menu abaixo.',
-        color=COR,
-    )
+    embed = discord.Embed(title=TITULO_CENTRAL, description=TEXTO_CENTRAL, color=COR)
     await interaction.response.send_message(embed=embed, view=CentralView())
 
 
