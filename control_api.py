@@ -717,7 +717,14 @@ async def _resolve_access(request, guild, permission):
     member_roles = {str(role.id) for role in member.roles}
     if not member_roles.intersection(config["role_ids"]):
         return False
-    return bool(config["permissions"].get(permission, False))
+    permissions = config["permissions"]
+    if permission == "view_servers":
+        return bool(permissions.get("view_servers") or any(permissions.get(key) for key in ("view_logs", "view_commands", "manage_commands", "manage_settings", "view_flows", "manage_flows")))
+    if permission == "view_commands" and permissions.get("manage_commands"):
+        return True
+    if permission == "view_flows" and permissions.get("manage_flows"):
+        return True
+    return bool(permissions.get(permission, False))
 
 async def access_config(request):
     if not _authorized(request):
