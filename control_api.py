@@ -34,6 +34,27 @@ def _init_event_storage():
         """)
         con.execute("CREATE INDEX IF NOT EXISTS idx_hc_events_guild_id ON hallow_control_events (guild_id, id DESC)")
         con.execute("CREATE INDEX IF NOT EXISTS idx_hc_events_type_id ON hallow_control_events (type, id DESC)")
+        con.execute("""
+            CREATE TABLE IF NOT EXISTS hallow_server_settings (
+                guild_id TEXT PRIMARY KEY,
+                welcome_enabled INTEGER NOT NULL DEFAULT 1,
+                welcome_channel_id TEXT,
+                logs_channel_id TEXT,
+                updated_at TEXT NOT NULL
+            )
+        """)
+        con.execute("""
+            CREATE TABLE IF NOT EXISTS hallow_custom_commands (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                guild_id TEXT NOT NULL,
+                trigger TEXT NOT NULL,
+                response TEXT NOT NULL,
+                enabled INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL,
+                UNIQUE(guild_id, trigger)
+            )
+        """)
+        con.execute("CREATE INDEX IF NOT EXISTS idx_hc_custom_commands_guild ON hallow_custom_commands (guild_id, enabled)")
 
 
 def _event(kind, guild, detail):
@@ -107,6 +128,7 @@ async def server_detail(request):
         return web.json_response({"error": "server_not_found"}, status=404)
     me = guild.me
     permissions = me.guild_permissions if me else None
+    settings = _get_server_settings(guild.id)
     channels = []
     for channel in sorted(guild.channels, key=lambda item: (0 if isinstance(item, discord.CategoryChannel) else 1, item.position)):
         kind = "category" if isinstance(channel, discord.CategoryChannel) else "text" if isinstance(channel, discord.TextChannel) else "voice" if isinstance(channel, discord.VoiceChannel) else "forum" if isinstance(channel, discord.ForumChannel) else "other"
@@ -142,10 +164,11 @@ async def server_detail(request):
         },
         "channels": channels,
         "roles": roles,
+        "settings": settings,
         "events": _get_events(guild_id=str(guild.id), limit=100),
         "features": {
             "channels_and_roles": True,
-            "editable_settings": False,
+            "editable_settings": True,
             "activity_logs": True,
             "live_events": False
         }
@@ -197,6 +220,165 @@ async def recent_logs(request):
     return web.json_response({"logs": events, "count": len(events)})
 
 
+
+def _get_server_settings(guild_id):
+    with sqlite3.connect(DB_PATH, timeout=5) as con:
+        con.row_factory = sqlite3.Row
+        row = con.execute(
+            "SELECT guild_id, welcome_enabled, welcome_channel_id, logs_channel_id, updated_at FROM hallow_server_settings WHERE guild_id = ?",
+            (str(guild_id),)
+        ).fetchone()
+    if row:
+        data = dict(row)
+        data["welcome_enabled"] = bool(data["welcome_enabled"])
+        return data
+    return {"guild_id": str(guild_id), "welcome_enabled": True, "welcome_channel_id": None, "logs_channel_id": None, "updated_at": None}
+
+
+async def update_server_settings(request):
+    if not _authorized(request):
+        return web.json_response({"error": "unauthorized"}, status=401)
+    bot = request.app["discord_bot"]
+    try:
+        guild_id = int(request.match_info["guild_id"])
+    except (TypeError, ValueError):
+        return web.json_response({"error": "invalid_server_id"}, status=400)
+    guild = bot.get_guild(guild_id)
+    if guild is None:
+        return web.json_response({"error": "server_not_found"}, status=404)
+    try:
+        body = await request.json()
+    except Exception:
+        return web.json_response({"error": "invalid_json"}, status=400)
+    current = _get_server_settings(guild_id)
+    welcome_enabled = body.get("welcome_enabled", current["welcome_enabled"])
+    if not isinstance(welcome_enabled, bool):
+        return web.json_response({"error": "welcome_enabled_must_be_boolean"}, status=400)
+    values = {}
+    for field in ("welcome_channel_id", "logs_channel_id"):
+        value = body.get(field, current[field])
+        if value in ("", None):
+            values[field] = None
+            continue
+        try:
+            channel = guild.get_channel(int(value))
+        except (TypeError, ValueError):
+            channel = None
+        if not isinstance(channel, discord.TextChannel):
+            return web.json_response({"error": field + "_must_be_text_channel"}, status=400)
+        values[field] = str(channel.id)
+    updated_at = datetime.now(timezone.utc).isoformat()
+    with sqlite3.connect(DB_PATH, timeout=5) as con:
+        con.execute("""
+            INSERT INTO hallow_server_settings
+            (guild_id, welcome_enabled, welcome_channel_id, logs_channel_id, updated_at)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(guild_id) DO UPDATE SET
+              welcome_enabled=excluded.welcome_enabled,
+              welcome_channel_id=excluded.welcome_channel_id,
+              logs_channel_id=excluded.logs_channel_id,
+              updated_at=excluded.updated_at
+        """, (str(guild_id), int(welcome_enabled), values["welcome_channel_id"], values["logs_channel_id"], updated_at))
+    _event("settings_update", guild, "Configurações do servidor atualizadas pela Hallow Control")
+    return web.json_response({"ok": True, "settings": _get_server_settings(guild_id)})
+
+
+async def server_commands(request):
+    if not _authorized(request):
+        return web.json_response({"error": "unauthorized"}, status=401)
+    bot = request.app["discord_bot"]
+    try:
+        guild_id = int(request.match_info["guild_id"])
+    except (TypeError, ValueError):
+        return web.json_response({"error": "invalid_server_id"}, status=400)
+    guild = bot.get_guild(guild_id)
+    if guild is None:
+        return web.json_response({"error": "server_not_found"}, status=404)
+    native = [{"name": command.name, "description": command.description or "Comando nativo", "kind": "native", "enabled": True} for command in bot.tree.get_commands(guild=guild)]
+    with sqlite3.connect(DB_PATH, timeout=5) as con:
+        con.row_factory = sqlite3.Row
+        custom = [dict(row) for row in con.execute(
+            "SELECT id, trigger, response, enabled, created_at FROM hallow_custom_commands WHERE guild_id = ? ORDER BY trigger",
+            (str(guild_id),)
+        ).fetchall()]
+    for item in custom:
+        item["enabled"] = bool(item["enabled"])
+        item["kind"] = "custom"
+    return web.json_response({"native": native, "custom": custom})
+
+
+async def save_custom_command(request):
+    if not _authorized(request):
+        return web.json_response({"error": "unauthorized"}, status=401)
+    bot = request.app["discord_bot"]
+    try:
+        guild_id = int(request.match_info["guild_id"])
+    except (TypeError, ValueError):
+        return web.json_response({"error": "invalid_server_id"}, status=400)
+    guild = bot.get_guild(guild_id)
+    if guild is None:
+        return web.json_response({"error": "server_not_found"}, status=404)
+    try:
+        body = await request.json()
+    except Exception:
+        return web.json_response({"error": "invalid_json"}, status=400)
+    trigger = str(body.get("trigger", "")).strip().lower()
+    response = str(body.get("response", "")).strip()
+    if not (2 <= len(trigger) <= 32 and trigger.startswith("!") and " " not in trigger and trigger[1:].replace("_", "").isalnum()):
+        return web.json_response({"error": "trigger_invalid_use_prefix_and_letters"}, status=400)
+    if not response or len(response) > 1800:
+        return web.json_response({"error": "response_must_be_1_to_1800_chars"}, status=400)
+    enabled = body.get("enabled", True)
+    if not isinstance(enabled, bool):
+        return web.json_response({"error": "enabled_must_be_boolean"}, status=400)
+    with sqlite3.connect(DB_PATH, timeout=5) as con:
+        con.execute("""
+            INSERT INTO hallow_custom_commands (guild_id, trigger, response, enabled, created_at)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(guild_id, trigger) DO UPDATE SET response=excluded.response, enabled=excluded.enabled
+        """, (str(guild_id), trigger, response, int(enabled), datetime.now(timezone.utc).isoformat()))
+    _event("command_config", guild, "Comando personalizado " + trigger + " salvo")
+    return web.json_response({"ok": True, "trigger": trigger})
+
+
+async def delete_custom_command(request):
+    if not _authorized(request):
+        return web.json_response({"error": "unauthorized"}, status=401)
+    bot = request.app["discord_bot"]
+    try:
+        guild_id = int(request.match_info["guild_id"])
+        command_id = int(request.match_info["command_id"])
+    except (TypeError, ValueError):
+        return web.json_response({"error": "invalid_id"}, status=400)
+    guild = bot.get_guild(guild_id)
+    if guild is None:
+        return web.json_response({"error": "server_not_found"}, status=404)
+    with sqlite3.connect(DB_PATH, timeout=5) as con:
+        cur = con.execute("DELETE FROM hallow_custom_commands WHERE id = ? AND guild_id = ?", (command_id, str(guild_id)))
+    if cur.rowcount == 0:
+        return web.json_response({"error": "command_not_found"}, status=404)
+    _event("command_config", guild, "Comando personalizado removido")
+    return web.json_response({"ok": True})
+
+
+async def executar_comando_personalizado(message):
+    if message.guild is None or message.author.bot:
+        return False
+    content = message.content.strip()
+    trigger = content.split(maxsplit=1)[0].lower() if content else ""
+    if not trigger.startswith("!"):
+        return False
+    with sqlite3.connect(DB_PATH, timeout=5) as con:
+        row = con.execute(
+            "SELECT response FROM hallow_custom_commands WHERE guild_id = ? AND trigger = ? AND enabled = 1",
+            (str(message.guild.id), trigger)
+        ).fetchone()
+    if not row:
+        return False
+    await message.channel.send(row[0], allowed_mentions=discord.AllowedMentions.none())
+    return True
+
+
 async def iniciar_api(bot):
     _init_event_storage()
     app = web.Application()
@@ -204,6 +386,10 @@ async def iniciar_api(bot):
     app.router.add_get("/health", health)
     app.router.add_get("/api/servers", servers)
     app.router.add_get("/api/servers/{guild_id}", server_detail)
+    app.router.add_put("/api/servers/{guild_id}/settings", update_server_settings)
+    app.router.add_get("/api/servers/{guild_id}/commands", server_commands)
+    app.router.add_post("/api/servers/{guild_id}/commands", save_custom_command)
+    app.router.add_delete("/api/servers/{guild_id}/commands/{command_id}", delete_custom_command)
     app.router.add_get("/api/events", recent_events)
     app.router.add_get("/api/logs", recent_logs)
     # Chain the existing welcome handler with the activity collector.
