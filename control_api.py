@@ -476,7 +476,7 @@ def _render_template(template, guild, user=None, channel=None, message=None):
     }
     for index, value in enumerate(args[:10], 1):
         values[f"arg{index}"] = value
-    return re.sub(r"\\{([a-zA-Z0-9_]+)\\}", lambda match: str(values.get(match.group(1), match.group(0))), str(template))
+    return re.sub(r"\{([a-zA-Z0-9_]+)\}", lambda match: str(values.get(match.group(1), match.group(0))), str(template))
 
 
 async def executar_comando_personalizado(message):
@@ -536,6 +536,9 @@ async def _run_flows(guild, trigger_type, subject):
                 continue
             channel_id = conditions.get("channel_id")
             if channel_id and str(subject.channel.id) != str(channel_id):
+                continue
+            role_id = conditions.get("role_id")
+            if role_id and not any(str(role.id) == str(role_id) for role in getattr(subject.author, "roles", [])):
                 continue
             user, channel = subject.author, subject.channel
         else:
