@@ -1,4 +1,4 @@
-const { readSession } = require("../../_lib/session");
+const { readSession } = require("../_lib/session");
 
 module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
