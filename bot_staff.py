@@ -1,195 +1,223 @@
 import os
+import sqlite3
+import time
+from typing import Optional
+
 import discord
 from discord import app_commands
 
+from textos import CENTRAL, HIERARQUIA, SUPERIORES, TAGS, TEXTO_CENTRAL, TITULO_CENTRAL
+
 TOKEN = os.getenv('DISCORD_TOKEN')  # o token vem de variável de ambiente
 COR = 0x5865F2
+COR_AVISO = 0xED4245
 EMOJI_SETA = discord.PartialEmoji.from_str('<:setabranca:1550059933582499913>')
+LIMITE_AVISOS = 3
+NEGADO = '❌ Você não tem permissão para usar este comando.'
 
-# guarda o tópico aberto de cada pessoa por opção: (id do usuário, opção) -> id do tópico
+# Variáveis opcionais (configure no Railway):
+# INTENT_MEMBROS=1 -> a Hierarquia mostra quem está em cada cargo (ative o "Server Members Intent" no portal)
+# CANAL_LOGS=<id>  -> canal onde o bot registra ausências e avisos
+INTENT_MEMBROS = os.getenv('INTENT_MEMBROS') == '1'
+CANAL_LOGS = int(os.getenv('CANAL_LOGS') or 0) or None
+DB_PATH = os.path.join(os.getenv('RAILWAY_VOLUME_MOUNT_PATH', '.'), 'staff.db')
+
+# tópico aberto de cada pessoa por opção: (id do usuário, opção) -> id do tópico
 ABERTOS: dict[tuple[int, str], int] = {}
 
-# ============================================================
-# TAGS: (tag, ID do cargo)
-# ============================================================
-TAGS = [
-    ('𝑬𝑺𝑻', 1545411917726617710),
-    ('𝑺𝑻𝑨𝑭𝑭', 1545214377781624962),
-    ('𝑯𝑬𝑳𝑷', 1568710320887824475),
-    ('𝑨𝑼𝑿', 1568803035000479847),
-    ('𝑨𝑫𝑴', 1545412592875470888),
-    ('𝑪𝑶𝑶𝑹𝑫', 1568804029079887982),
-    ('𝑫𝑰𝑹', 1568710416719417436),
-    ('𝑷𝑹𝑬𝑺', 1568710471102758993),
-]
-
-TEXTO_TAGS = '\n\n'.join(f'`{tag} ` <@&{rid}>' for tag, rid in TAGS)
 
 # ============================================================
-# TEXTOS (edite aqui)
+# Banco de dados (SQLite)
 # ============================================================
-TITULO_CENTRAL = '<:suporte:1543822871229370378> Central da Staff'
+def q(sql, params=(), fetch=False):
+    con = sqlite3.connect(DB_PATH)
+    try:
+        cur = con.execute(sql, params)
+        linhas = cur.fetchall() if fetch else None
+        con.commit()
+        return linhas if fetch else cur.lastrowid
+    finally:
+        con.close()
 
-TEXTO_CENTRAL = '''Bem-vindo(a) à **Central da Staff**!
-Aqui você encontra tudo o que precisa para atuar na equipe, organizado em um só lugar.
 
-> 👑 **Hierarquia** — conheça os cargos da equipe
-> 📖 **Termos** — regras e termos da staff
-> 📌 **Funções** — requisitos e responsabilidades de cada cargo
-> 🏷️ **Tags** — escolha e copie a tag do seu cargo
+def iniciar_db():
+    q('CREATE TABLE IF NOT EXISTS ausencias (user_id INTEGER PRIMARY KEY, ate INTEGER NOT NULL, motivo TEXT NOT NULL, desde INTEGER NOT NULL)')
+    q('CREATE TABLE IF NOT EXISTS avisos (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, autor_id INTEGER NOT NULL, motivo TEXT NOT NULL, prova TEXT, ts INTEGER NOT NULL)')
 
--# Selecione uma opção no menu abaixo. Um tópico privado será criado só para você e você pode excluí-lo quando quiser.'''
 
-TEXTO_TERMOS = '''# <a:B_livro:1504305500911567031>  : | REGRAS STAFF |<a:B_livro:1504305500911567031>  : 
-**regras gerais;**
-
-Regra N1° - **Respeito Mútuo.**
-__O respeito entre todos os membros da equipe staff é uma coisa muito importante para todos da equipe, A quebra desse termo pode causar punição ao usuário.__
-
-Regra N2° - **Abuso de Poder.**
-__O abuso de poder em nossa equipe staff não é nunca será tolerado em nossa equipe, pois com isso pode destruir a reputação de nossa staff em nossa comunidade, é acabar gerando muitas discussões na parte dos membros.__
-
-Regra N3° - **Auto Promoção.**
-__O sujeito que fica querendo se auto promover em nosso servidor será devidamente punido, pois isso nunca será tolerado por nossos superiores.__
-
-Regra N4° - **Favoritismo.**
-__Superiores que praticam Favoritismo para alguns staffs ou ficam praticando a este meio, será devidamente punido por ser errado é por sem bem injusto com outros staffs da mesma equipe.__
-
-Regra N5° - **Quebra de Regras do Servidor em Geral.**
-__Mesmo sendo staff em nosso servidor deve tomar cuidado com oque faz, pois se quebrar alguma regra em geral de nosso servidor mesmo sendo staff será punido, Não terá 2° chance só por que e staff.__
-
-Regra N6° - **Retiramento da Equipe Staff.**
-__O staff que ficar se retirando de nossa equipe staff toda hora será punido, pois do mesmo jeito que quer entrar tem que terminar oque prometeu após entrar, ninguém ficará entrando é saindo na hora e voltando toda hora em nossa equipe como se fosse um loop.__
-
-Regra N7° - **Desrespeito com Superiores & Descumprimento de Ordens.**
-__O staff que não respeita superiores em nossa staff, é só fica Desrespeitando eles poderá ser retirado automaticamente de nossa equipe staff, tenha cuidado.__
-
-Regra N8° - **Punições.**
-__É proíbido aplicar punições sem justificativa como mutar ou banir sem motivos claros.__
-
-Rgras N9° - **Advertências.**
-__Punições mediante a quebra de regra, será dado um aviso, em caso de 3/3 será rebaixado de cargo, mas dependendo da situação será expulso da equipe.__
-
-# REGRAS ADICIONAIS :b_excs: 
-
-**Meta Semanal** - __A meta semanal para se manter na equipe é, ser ativo, tanto em chats de conversa como em chats de denuncia e trocas, 20 parcerias semanais.__
-
-**OFF Topic** - __Qualquer off Topic que um staff ver ele deve aplicar mute de 8 horas como punição, Portanto fiquem ativos e prestem atenção.__
-
-**Punições** - __As punições devem ser feitas todas pela saphire, contendo motivo provas e após a punição registro__
-
-**Punições Staff** - __Os staffs devem seguir as regras e esses termos, caso não siga haverá punição, Exemplo, invadir ticket resultará em 1 aviso, punição sem registro resultará em 1 aviso, punição errada resultará em 1 ou mais avisos dependendo do que foi feito, e assim por diante, qualquer dúvida fale com um superior.__
-
-**Inatividade** - __O membro da equipe staff que ficar 3 dias off sem um aviso em ausência ou para um superior será removido da equipe sem um aviso prévio!__
-
--# essas são nossas regras, leiam com bastante atenção!'''
-
-TEXTO_FUNCOES = '''# FUNÇÕES DA HORIZON <a:Estrela_roxo:1550059937005174825>
-
-*Cumpra os requisitos de cada cargo para receber up!*
-
--# Observações: os ups acontecem apenas nos sabados as 18:30!
-> <@&1545411917726617710>
-> <@&1545214377781624962>
-> <@&1568803035000479847>
-> <@&1545412465633001524>
-> <@&1568710320887824475>
-
-**Requisitos**
-> - Necessario fazer 20 parcerias semana is
-> - Atender tickets (Semper pedir a avaliação) 
-> - Movimentar o chat
-> - olhar canal de trades e denuncias
-> <@&1545412592875470888>
-> <@&1545214382114340976>
-> <@&1568804029079887982>
-> <@&1568710416719417436>
-> <@&1568710471102758993>
-
-**Requisitos**
-> - Necessário fazer 10 parcerias semanais
-> - Atender tickets
-> - Movimentar chat
-> - olhar canal de denuncias e trades
-> <@&1568803216106463312>
-> <@&1545214373029613608>
-
-**Requisitos**
-> - Movimentar chat 
-> - Olhar canal de trades e denuncias
-> - Observar os staffs
-> - Responsaveis por Formulario staff e adm!'''
-
-TEXTO_HIERARQUIA = '''# Cargos
-* <@&1545214389844582491> 
-* <@&1545411917726617710>  
-* <@&1545214377781624962> 
-* <@&1568710320887824475> 
-* <@&1545412465633001524> 
-* <@&1568803035000479847> 
-* <@&1545412592875470888>
-
-# Cargos — Segunda hierarquia <a:fogo1_central_store:1440107779409969275> 
-
-* <@&1545214382114340976> 
-*  <@&1568804029079887982> 
-* <@&1568710416719417436> 
-* <@&1568710471102758993>'''
-
-CENTRAL = {
-    'hierarquia': {
-        'label': 'Staff Hierarquia',
-        'emoji': '👑',
-        'desc': 'Hierarquia completa da Staff',
-        'titulo': None,
-        'texto': TEXTO_HIERARQUIA,
-    },
-    'termos': {
-        'label': 'Staff Termos',
-        'emoji': '📖',
-        'desc': 'Regras e termos da equipe',
-        'titulo': None,
-        'texto': TEXTO_TERMOS,
-    },
-    'funcoes': {
-        'label': 'Staff Funções',
-        'emoji': '📌',
-        'desc': 'Funções e responsabilidades',
-        'titulo': None,
-        'texto': TEXTO_FUNCOES,
-    },
-    'tags': {
-        'label': 'Staff Tags',
-        'emoji': '🏷️',
-        'desc': 'Escolha e copie a sua tag',
-        'titulo': '🏷️ Staff Tags',
-        'texto': TEXTO_TAGS + '\n\nSelecione abaixo a tag desejada para copiar.',
-    },
-}
 # ============================================================
+# Funções auxiliares
+# ============================================================
+def tem_cargo(membro, rid):
+    return any(r.id == rid for r in membro.roles)
 
 
-def montar_embed(chave: str) -> discord.Embed:
+def eh_staff(membro):
+    return any(tem_cargo(membro, rid) for _, rid in TAGS)
+
+
+def eh_superior(membro):
+    return membro.guild_permissions.administrator or any(tem_cargo(membro, rid) for rid in SUPERIORES)
+
+
+def tags_do_membro(membro):
+    return [i for i, (_, rid) in enumerate(TAGS) if tem_cargo(membro, rid)]
+
+
+def tam(texto):
+    # tamanho como o Discord conta (UTF-16)
+    return len(texto.encode('utf-16-le')) // 2
+
+
+def cortar(texto, limite):
+    while tam(texto) > limite:
+        texto = texto[:-1]
+    return texto
+
+
+def nome_base(nome):
+    for tag, _ in TAGS:
+        prefixo = f'{tag} | '
+        if nome.startswith(prefixo):
+            return nome[len(prefixo):]
+    return nome
+
+
+async def registrar_log(guild, content=None, embed=None):
+    if not CANAL_LOGS:
+        return False
+    canal = guild.get_channel(CANAL_LOGS)
+    if canal is None:
+        return False
+    try:
+        await canal.send(
+            content=content,
+            embed=embed,
+            allowed_mentions=discord.AllowedMentions(roles=True, users=False),
+        )
+        return True
+    except discord.HTTPException:
+        return False
+
+
+def linhas_cargos(guild, ids):
+    linhas = []
+    for rid in ids:
+        role = guild.get_role(rid) if guild else None
+        if INTENT_MEMBROS and role is not None:
+            mencoes = [m.mention for m in role.members]
+            if mencoes:
+                texto = ' '.join(mencoes[:8])
+                if len(mencoes) > 8:
+                    texto += f' +{len(mencoes) - 8}'
+            else:
+                texto = '*vago*'
+            linhas.append(f'* <@&{rid}> — {texto}')
+        else:
+            linhas.append(f'* <@&{rid}>')
+    return '\n'.join(linhas)
+
+
+def embed_hierarquia(guild):
+    texto = (
+        '# Cargos\n'
+        + linhas_cargos(guild, HIERARQUIA[0])
+        + '\n\n# Cargos — Segunda hierarquia <a:fogo1_central_store:1440107779409969275>\n\n'
+        + linhas_cargos(guild, HIERARQUIA[1])
+    )
+    return discord.Embed(description=texto[:4096], color=COR)
+
+
+def montar_embed(chave, guild=None, membro=None):
+    if chave == 'hierarquia':
+        return embed_hierarquia(guild)
     d = CENTRAL[chave]
-    return discord.Embed(title=d['titulo'], description=d['texto'], color=COR)
+    texto = d['texto']
+    if chave == 'tags' and membro is not None and not tags_do_membro(membro):
+        texto += '\n\n⚠️ Você não possui nenhum cargo de tag, então não há tag disponível para você.'
+    return discord.Embed(title=d['titulo'], description=texto, color=COR)
+
+
+# ============================================================
+# Tag automática (muda o apelido para "TAG | nome")
+# ============================================================
+async def aplicar_tag(interaction, indice):
+    tag, rid = TAGS[indice]
+    membro = interaction.user
+    if not tem_cargo(membro, rid):
+        await interaction.response.send_message(
+            f'❌ Você não tem o cargo <@&{rid}>, então não pode usar a tag **{tag}**.',
+            ephemeral=True,
+        )
+        return
+    prefixo = f'{tag} | '
+    base = cortar(nome_base(membro.display_name), 32 - tam(prefixo))
+    novo = prefixo + base
+    try:
+        await membro.edit(nick=novo, reason='Tag da Staff')
+    except discord.HTTPException:
+        await interaction.response.send_message(
+            f'⚠️ Não consegui alterar seu apelido (dono do servidor ou cargo acima do meu). Copie e cole:\n```{novo}```',
+            ephemeral=True,
+        )
+        return
+    await interaction.response.send_message(f'✅ Apelido atualizado para **{novo}**', ephemeral=True)
 
 
 class TagsSelect(discord.ui.Select):
-    def __init__(self, guild: discord.Guild | None = None):
+    def __init__(self, guild=None, membro=None):
+        indices = range(len(TAGS)) if membro is None else tags_do_membro(membro)
         options = []
-        for i, (tag, rid) in enumerate(TAGS):
+        for i in indices:
+            tag, rid = TAGS[i]
             role = guild.get_role(rid) if guild else None
             options.append(
                 discord.SelectOption(label=tag, value=str(i), description=role.name[:100] if role else None)
             )
-        super().__init__(custom_id='staff_tags_select', placeholder='Escolha sua tag...', options=options)
+        super().__init__(custom_id='staff_tags_select', placeholder='Escolha a tag do seu cargo...', options=options)
 
     async def callback(self, interaction: discord.Interaction):
-        tag, _ = TAGS[int(self.values[0])]
-        await interaction.response.send_message(
-            f'Sua tag (toque e segure no bloco para copiar):\n```{tag}```',
-            ephemeral=True,
+        await aplicar_tag(interaction, int(self.values[0]))
+
+
+class BotaoRemoverTag(discord.ui.Button):
+    def __init__(self):
+        super().__init__(
+            style=discord.ButtonStyle.secondary,
+            label='Remover tag',
+            emoji='🧹',
+            custom_id='staff_remover_tag',
         )
+
+    async def callback(self, interaction: discord.Interaction):
+        membro = interaction.user
+        atual = membro.display_name
+        base = nome_base(atual)
+        if base == atual:
+            await interaction.response.send_message('Você não está usando nenhuma tag.', ephemeral=True)
+            return
+        try:
+            await membro.edit(nick=None if base == membro.name else base, reason='Remover tag da Staff')
+        except discord.HTTPException:
+            await interaction.response.send_message(
+                f'⚠️ Não consegui alterar seu apelido. Troque manualmente para:\n```{base}```',
+                ephemeral=True,
+            )
+            return
+        await interaction.response.send_message('✅ Tag removida do seu apelido.', ephemeral=True)
+
+
+class BotaoAtualizar(discord.ui.Button):
+    def __init__(self):
+        super().__init__(
+            style=discord.ButtonStyle.secondary,
+            label='Atualizar',
+            emoji='🔄',
+            custom_id='staff_atualizar_hierarquia',
+        )
+
+    async def callback(self, interaction: discord.Interaction):
+        await interaction.response.edit_message(embed=embed_hierarquia(interaction.guild))
 
 
 class BotaoExcluir(discord.ui.Button):
@@ -219,13 +247,21 @@ class BotaoExcluir(discord.ui.Button):
 
 class TopicoView(discord.ui.View):
     # view persistente dentro do tópico: funciona mesmo após reiniciar o bot
-    def __init__(self, guild: discord.Guild | None = None, tags: bool = False):
+    def __init__(self, guild=None, modo=None, membro=None):
         super().__init__(timeout=None)
-        if tags:
-            self.add_item(TagsSelect(guild))
+        if modo == 'tags':
+            seletor = TagsSelect(guild, membro)
+            if seletor.options:
+                self.add_item(seletor)
+            self.add_item(BotaoRemoverTag())
+        elif modo == 'hierarquia':
+            self.add_item(BotaoAtualizar())
         self.add_item(BotaoExcluir())
 
 
+# ============================================================
+# Painel da Central
+# ============================================================
 class CentralSelect(discord.ui.Select):
     def __init__(self):
         options = [
@@ -251,7 +287,8 @@ class CentralSelect(discord.ui.Select):
                 await interaction.followup.send('Use a central em um canal de texto.', ephemeral=True)
                 return
             emoji = d['emoji']
-            nome = f'{emoji} {d["label"]} | {usuario.display_name}'[:100]
+            rotulo = d['label']
+            nome = f'{emoji} {rotulo} | {usuario.display_name}'[:100]
             try:
                 topico = await canal.create_thread(
                     name=nome,
@@ -267,7 +304,11 @@ class CentralSelect(discord.ui.Select):
                 )
                 return
             ABERTOS[(usuario.id, chave)] = topico.id
-            await topico.send(embed=montar_embed(chave), view=TopicoView(guild, tags=(chave == 'tags')))
+            modo = chave if chave in ('tags', 'hierarquia') else None
+            await topico.send(
+                embed=montar_embed(chave, guild, usuario),
+                view=TopicoView(guild, modo, usuario),
+            )
 
         link = discord.ui.View(timeout=None)
         link.add_item(
@@ -287,41 +328,9 @@ class CentralView(discord.ui.View):
         self.add_item(CentralSelect())
 
 
-class Bot(discord.Client):
-    def __init__(self):
-        super().__init__(intents=discord.Intents.default())
-        self.tree = app_commands.CommandTree(self)
-        self._sincronizado = False
-
-    async def setup_hook(self):
-        self.add_view(CentralView())
-        self.add_view(TopicoView())
-        self.add_view(TopicoView(tags=True))
-
-    async def sincronizar_servidor(self, guild: discord.Guild):
-        # registra o /staff direto no servidor (aparece na hora)
-        self.tree.add_command(staff, guild=guild, override=True)
-        await self.tree.sync(guild=guild)
-        print(f'/staff sincronizado em: {guild.name}')
-
-    async def on_ready(self):
-        print(f'Online como {self.user}')
-        if self._sincronizado:
-            return
-        self._sincronizado = True
-        for guild in self.guilds:
-            await self.sincronizar_servidor(guild)
-        # limpa o registro global antigo para não duplicar o comando
-        self.tree.clear_commands(guild=None)
-        await self.tree.sync()
-
-    async def on_guild_join(self, guild: discord.Guild):
-        await self.sincronizar_servidor(guild)
-
-
-bot = Bot()
-
-
+# ============================================================
+# Comandos
+# ============================================================
 @app_commands.command(name='staff', description='Envia a Central da Staff neste canal')
 @app_commands.default_permissions(administrator=True)
 async def staff(interaction: discord.Interaction):
@@ -329,4 +338,198 @@ async def staff(interaction: discord.Interaction):
     await interaction.response.send_message(embed=embed, view=CentralView())
 
 
+@app_commands.command(name='ausencia', description='Avise que vai ficar ausente da staff')
+@app_commands.describe(dias='Quantos dias vai ficar ausente (1 a 30)', motivo='Motivo da ausência')
+async def ausencia(interaction: discord.Interaction, dias: app_commands.Range[int, 1, 30], motivo: str):
+    if not eh_staff(interaction.user):
+        await interaction.response.send_message('❌ Só membros da staff podem registrar ausência.', ephemeral=True)
+        return
+    agora = int(time.time())
+    ate = agora + dias * 86400
+    motivo = motivo[:300]
+    q(
+        'INSERT OR REPLACE INTO ausencias (user_id, ate, motivo, desde) VALUES (?, ?, ?, ?)',
+        (interaction.user.id, ate, motivo, agora),
+    )
+    embed = discord.Embed(title='🏖️ Ausência registrada', color=COR)
+    embed.add_field(name='Staff', value=interaction.user.mention)
+    embed.add_field(name='Volta', value=f'<t:{ate}:D> (<t:{ate}:R>)')
+    embed.add_field(name='Motivo', value=motivo, inline=False)
+    await interaction.response.send_message(embed=embed, ephemeral=True)
+    await registrar_log(interaction.guild, embed=embed)
+
+
+@app_commands.command(name='voltei', description='Encerra sua ausência da staff')
+async def voltei(interaction: discord.Interaction):
+    existe = q('SELECT 1 FROM ausencias WHERE user_id = ?', (interaction.user.id,), fetch=True)
+    if not existe:
+        await interaction.response.send_message('Você não tem ausência ativa.', ephemeral=True)
+        return
+    q('DELETE FROM ausencias WHERE user_id = ?', (interaction.user.id,))
+    await interaction.response.send_message('✅ Bem-vindo(a) de volta! Sua ausência foi encerrada.', ephemeral=True)
+    await registrar_log(interaction.guild, content=f'✅ {interaction.user.mention} voltou da ausência.')
+
+
+@app_commands.command(name='ausencias', description='Lista as ausências ativas da staff (superiores)')
+async def ausencias(interaction: discord.Interaction):
+    if not eh_superior(interaction.user):
+        await interaction.response.send_message(NEGADO, ephemeral=True)
+        return
+    agora = int(time.time())
+    q('DELETE FROM ausencias WHERE ate <= ?', (agora,))
+    rows = q('SELECT user_id, ate, motivo FROM ausencias ORDER BY ate', fetch=True)
+    if not rows:
+        await interaction.response.send_message('Nenhuma ausência ativa no momento.', ephemeral=True)
+        return
+    linhas = [f'<@{uid}> — volta <t:{ate}:D> (<t:{ate}:R>)\n> {motivo}' for uid, ate, motivo in rows]
+    embed = discord.Embed(title='🏖️ Ausências ativas', description='\n\n'.join(linhas)[:4096], color=COR)
+    await interaction.response.send_message(embed=embed, ephemeral=True)
+
+
+@app_commands.command(name='aviso', description='Aplica um aviso a um membro da staff (superiores)')
+@app_commands.describe(membro='Membro da staff', motivo='Motivo do aviso', prova='Print ou prova (opcional)')
+async def aviso(
+    interaction: discord.Interaction,
+    membro: discord.Member,
+    motivo: str,
+    prova: Optional[discord.Attachment] = None,
+):
+    if not eh_superior(interaction.user):
+        await interaction.response.send_message(NEGADO, ephemeral=True)
+        return
+    if membro.bot or membro.id == interaction.user.id:
+        await interaction.response.send_message('❌ Escolha outro membro.', ephemeral=True)
+        return
+    motivo = motivo[:500]
+    prova_url = prova.url if prova else None
+    q(
+        'INSERT INTO avisos (user_id, autor_id, motivo, prova, ts) VALUES (?, ?, ?, ?, ?)',
+        (membro.id, interaction.user.id, motivo, prova_url, int(time.time())),
+    )
+    total = q('SELECT COUNT(*) FROM avisos WHERE user_id = ?', (membro.id,), fetch=True)[0][0]
+
+    embed = discord.Embed(title=f'⚠️ Aviso {total}/{LIMITE_AVISOS}', color=COR_AVISO)
+    embed.add_field(name='Membro', value=membro.mention)
+    embed.add_field(name='Aplicado por', value=interaction.user.mention)
+    embed.add_field(name='Motivo', value=motivo, inline=False)
+    if prova:
+        embed.add_field(name='Prova', value=f'[ver anexo]({prova.url})', inline=False)
+        if (prova.content_type or '').startswith('image'):
+            embed.set_image(url=prova.url)
+    await interaction.response.send_message(embed=embed, ephemeral=True)
+    await registrar_log(interaction.guild, embed=embed)
+
+    if total >= LIMITE_AVISOS:
+        pings = ' '.join(f'<@&{rid}>' for rid in SUPERIORES)
+        alerta = f'🚨 {membro.mention} atingiu **{total}/{LIMITE_AVISOS}** avisos. {pings} avaliem o rebaixamento ou a expulsão.'
+        if not await registrar_log(interaction.guild, content=alerta):
+            try:
+                await interaction.channel.send(
+                    alerta, allowed_mentions=discord.AllowedMentions(roles=True, users=False)
+                )
+            except discord.HTTPException:
+                pass
+
+
+@app_commands.command(name='avisos', description='Mostra os avisos de um membro da staff')
+@app_commands.describe(membro='Membro (deixe vazio para ver os seus)')
+async def avisos(interaction: discord.Interaction, membro: Optional[discord.Member] = None):
+    alvo = membro or interaction.user
+    if alvo.id != interaction.user.id and not eh_superior(interaction.user):
+        await interaction.response.send_message(NEGADO, ephemeral=True)
+        return
+    total = q('SELECT COUNT(*) FROM avisos WHERE user_id = ?', (alvo.id,), fetch=True)[0][0]
+    if total == 0:
+        await interaction.response.send_message(f'{alvo.mention} não tem avisos.', ephemeral=True)
+        return
+    rows = q(
+        'SELECT id, autor_id, motivo, prova, ts FROM avisos WHERE user_id = ? ORDER BY id DESC LIMIT 15',
+        (alvo.id,),
+        fetch=True,
+    )
+    linhas = []
+    for aviso_id, autor_id, motivo, prova, ts in rows:
+        linha = f'`#{aviso_id}` <t:{ts}:d> — {motivo} (por <@{autor_id}>)'
+        if prova:
+            linha += f' [prova]({prova})'
+        linhas.append(linha)
+    embed = discord.Embed(
+        title=f'⚠️ Avisos de {alvo.display_name}: {total}/{LIMITE_AVISOS}',
+        description='\n'.join(linhas)[:4096],
+        color=COR_AVISO,
+    )
+    await interaction.response.send_message(embed=embed, ephemeral=True)
+
+
+@app_commands.command(name='remover_aviso', description='Remove um aviso pelo número (superiores)')
+@app_commands.describe(numero='Número do aviso (aparece em /avisos)')
+async def remover_aviso(interaction: discord.Interaction, numero: int):
+    if not eh_superior(interaction.user):
+        await interaction.response.send_message(NEGADO, ephemeral=True)
+        return
+    existe = q('SELECT user_id FROM avisos WHERE id = ?', (numero,), fetch=True)
+    if not existe:
+        await interaction.response.send_message('❌ Aviso não encontrado.', ephemeral=True)
+        return
+    q('DELETE FROM avisos WHERE id = ?', (numero,))
+    msg = f'🗑️ {interaction.user.mention} removeu o aviso `#{numero}` de <@{existe[0][0]}>.'
+    await interaction.response.send_message(f'✅ Aviso `#{numero}` removido.', ephemeral=True)
+    await registrar_log(interaction.guild, content=msg)
+
+
+@app_commands.command(name='zerar_avisos', description='Zera todos os avisos de um membro (superiores)')
+@app_commands.describe(membro='Membro que terá os avisos zerados')
+async def zerar_avisos(interaction: discord.Interaction, membro: discord.Member):
+    if not eh_superior(interaction.user):
+        await interaction.response.send_message(NEGADO, ephemeral=True)
+        return
+    q('DELETE FROM avisos WHERE user_id = ?', (membro.id,))
+    await interaction.response.send_message(f'✅ Avisos de {membro.mention} zerados.', ephemeral=True)
+    await registrar_log(interaction.guild, content=f'🧼 {interaction.user.mention} zerou os avisos de {membro.mention}.')
+
+
+COMANDOS = [staff, ausencia, voltei, ausencias, aviso, avisos, remover_aviso, zerar_avisos]
+
+
+# ============================================================
+# Bot
+# ============================================================
+class Bot(discord.Client):
+    def __init__(self):
+        intents = discord.Intents.default()
+        intents.members = INTENT_MEMBROS
+        super().__init__(intents=intents)
+        self.tree = app_commands.CommandTree(self)
+        self._sincronizado = False
+
+    async def setup_hook(self):
+        self.add_view(CentralView())
+        self.add_view(TopicoView())
+        self.add_view(TopicoView(modo='tags'))
+        self.add_view(TopicoView(modo='hierarquia'))
+
+    async def sincronizar_servidor(self, guild: discord.Guild):
+        # registra os comandos direto no servidor (aparecem na hora)
+        for cmd in COMANDOS:
+            self.tree.add_command(cmd, guild=guild, override=True)
+        await self.tree.sync(guild=guild)
+        print(f'Comandos sincronizados em: {guild.name}')
+
+    async def on_ready(self):
+        print(f'Online como {self.user} | banco: {DB_PATH} | membros: {INTENT_MEMBROS}')
+        if self._sincronizado:
+            return
+        self._sincronizado = True
+        for guild in self.guilds:
+            await self.sincronizar_servidor(guild)
+        # limpa o registro global antigo para não duplicar comandos
+        self.tree.clear_commands(guild=None)
+        await self.tree.sync()
+
+    async def on_guild_join(self, guild: discord.Guild):
+        await self.sincronizar_servidor(guild)
+
+
+iniciar_db()
+bot = Bot()
 bot.run(TOKEN)
