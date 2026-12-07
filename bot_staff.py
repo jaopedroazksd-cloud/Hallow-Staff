@@ -10,6 +10,7 @@ from textos import CENTRAL, HIERARQUIA, SUPERIORES, TAGS, TEXTO_CENTRAL, TITULO_
 from util import DB_PATH, eh_staff, eh_superior, iniciar_db, q, tem_cargo
 from boas_vindas import enviar_boas_vindas
 from hallow_ai import responder_hallow
+from control_api import iniciar_api
 
 TOKEN = os.getenv('DISCORD_TOKEN')  # o token vem de variável de ambiente
 COR = 0x5865F2
@@ -476,6 +477,7 @@ class Bot(discord.Client):
         self._sincronizado = False
 
     async def setup_hook(self):
+        self._control_api_runner = await iniciar_api(self)
         self.add_view(CentralView())
         self.add_view(TopicoView())
         self.add_view(TopicoView(modo='tags'))
