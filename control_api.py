@@ -913,7 +913,7 @@ async def _access_middleware(request, handler):
                 permission = "manage_flows" if request.method in ("POST", "PUT", "DELETE") else "view_flows"
             if not await _resolve_access(request, guild, permission):
                 return web.json_response({"error": "forbidden"}, status=403)
-    elif path in ("/api/events", "/api/logs"):
+    elif path in ("/api/events", "/api/logs", "/api/analytics"):
         allowed = False
         for guild in bot.guilds:
             if await _resolve_access(request, guild, "view_logs"):
