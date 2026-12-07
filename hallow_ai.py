@@ -7,9 +7,9 @@ import discord
 
 from util import q
 
-HF_TOKEN = os.getenv("HF_TOKEN")
-HF_MODEL = os.getenv("HF_MODEL", "Qwen/Qwen3-4B:fastest")
-HF_URL = "https://router.huggingface.co/v1/chat/completions"
+ROTEIA_API_KEY = os.getenv("ROTEIA_API_KEY")
+ROTEIA_MODEL = os.getenv("ROTEIA_MODEL", "deepseek/deepseek-v4-flash")
+ROTEIA_URL = "https://api.roteia.ai/v1/chat/completions"
 SYSTEM_PROMPT = (
     "Você é Hallow, uma IA do servidor Discord. "
     "Fale em português brasileiro, de forma natural, inteligente, descontraída e respeitosa. "
@@ -52,9 +52,9 @@ def carregar_historico(guild_id, user_id):
 
 
 async def responder_hallow(message, bot_user):
-    if not HF_TOKEN:
+    if not ROTEIA_API_KEY:
         await message.reply(
-            "⚠️ Minha API ainda não está configurada. O administrador precisa adicionar HF_TOKEN no Railway.",
+            "⚠️ Minha API ainda não está configurada. O administrador precisa adicionar ROTEIA_API_KEY no Railway.",
             mention_author=False,
             allowed_mentions=discord.AllowedMentions.none(),
         )
@@ -78,20 +78,20 @@ async def responder_hallow(message, bot_user):
         mensagens.extend(carregar_historico(message.guild.id, message.author.id))
 
         payload = {
-            "model": HF_MODEL,
+            "model": ROTEIA_MODEL,
             "messages": mensagens,
             "max_tokens": 450,
             "temperature": 0.7,
         }
-        headers = {"Authorization": f"Bearer {HF_TOKEN}", "Content-Type": "application/json"}
+        headers = {"Authorization": f"Bearer {ROTEIA_API_KEY}", "Content-Type": "application/json"}
         timeout = aiohttp.ClientTimeout(total=55)
         try:
             async with aiohttp.ClientSession(timeout=timeout) as session:
-                async with session.post(HF_URL, headers=headers, json=payload) as response:
+                async with session.post(ROTEIA_URL, headers=headers, json=payload) as response:
                     data = await response.json(content_type=None)
                     if response.status >= 400:
                         detalhe = data.get("error", data) if isinstance(data, dict) else data
-                        print(f"Hugging Face API HTTP {response.status}: {detalhe}")
+                        print(f"Roteia API HTTP {response.status}: {detalhe}")
                         resposta = "⚠️ Não consegui acessar o modelo agora. Tente novamente em instantes."
                     else:
                         resposta = (
@@ -103,7 +103,7 @@ async def responder_hallow(message, bot_user):
                         if not resposta:
                             resposta = "Não consegui formular uma resposta agora. Pode tentar novamente?"
         except (aiohttp.ClientError, asyncio.TimeoutError) as erro:
-            print(f"Falha na API Hugging Face: {erro}")
+            print(f"Falha na API Roteia: {erro}")
             resposta = "⚠️ A conexão com minha IA falhou. Tente novamente daqui a pouco."
 
         salvar_mensagem(message.guild.id, message.author.id, "assistant", resposta)
