@@ -6,6 +6,7 @@ import aiohttp
 import discord
 
 from util import q
+from conhecimento_servidor import montar_conhecimento
 
 ROTEIA_API_KEY = os.getenv("ROTEIA_API_KEY")
 ROTEIA_MODEL = os.getenv("ROTEIA_MODEL", "anthropic/claude-opus-5.5")
@@ -74,7 +75,8 @@ async def responder_hallow(message, bot_user):
 
     async with _lock:
         salvar_mensagem(message.guild.id, message.author.id, "user", texto)
-        mensagens = [{"role": "system", "content": SYSTEM_PROMPT}]
+        contexto_servidor = montar_conhecimento(message.guild)
+        mensagens = [{"role": "system", "content": SYSTEM_PROMPT + "\\n\\nBASE DE CONHECIMENTO DO SERVIDOR:\\n" + contexto_servidor}]
         mensagens.extend(carregar_historico(message.guild.id, message.author.id))
 
         payload = {
