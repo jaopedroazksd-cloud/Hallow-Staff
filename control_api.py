@@ -32,10 +32,9 @@ async def on_member_join(member):
 async def on_member_remove(member):
     _event("member_leave", member.guild, f"{member.display_name} saiu do servidor")
 
-async def on_app_command(interaction):
+async def on_app_command_completion(interaction, command):
     if interaction.guild:
-        command = getattr(interaction, "command", None)
-        name = getattr(command, "name", "comando")
+        name = getattr(command, "qualified_name", getattr(command, "name", "comando"))
         _event("command", interaction.guild, f"Comando /{name} utilizado")
 
 async def health(request):
@@ -119,7 +118,7 @@ async def server_detail(request):
         "features": {
             "channels_and_roles": True,
             "editable_settings": False,
-            "activity_logs": False,
+            "activity_logs": True,
             "live_events": False
         }
     })
@@ -133,6 +132,7 @@ async def iniciar_api(bot):
     app.router.add_get("/api/servers/{guild_id}", server_detail)
     bot.on_member_join = on_member_join
     bot.on_member_remove = on_member_remove
+    bot.on_app_command_completion = on_app_command_completion
     runner = web.AppRunner(app, access_log=None)
     await runner.setup()
     port = int(os.getenv("PORT", "8080"))
