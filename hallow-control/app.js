@@ -176,7 +176,14 @@ function renderCommandCatalog(){
   const nativeHtml=native.length?native.map(c=>'<div class="resource-row"><span class="resource-kind">/</span><span><b>/'+escapeHtml(c.name)+'</b><small>'+escapeHtml(c.description)+'</small></span><em class="state-good">Nativo · Ativo</em></div>').join(""):'<p class="detail-note">Nenhum comando nativo retornado.</p>';
   const customHtml=custom.length?custom.map(c=>'<div class="resource-row"><span class="resource-kind">!</span><span><b>'+escapeHtml(c.trigger)+'</b><small>'+escapeHtml(c.response)+'</small></span><em class="'+(c.enabled?"state-good":"state-muted")+'">'+(c.enabled?"Ativo":"Desativado")+'</em><button class="outline-btn command-delete" data-command-id="'+c.id+'">Excluir</button></div>').join(""):'<div class="empty-state"><b>Nenhum comando personalizado</b><small>Crie o primeiro usando o formulário acima.</small></div>';
   box.innerHTML='<h3>Comandos nativos <small>('+native.length+')</small></h3><div class="resource-list">'+nativeHtml+'</div><h3 class="command-section-title">Comandos personalizados <small>('+custom.length+')</small></h3><div class="resource-list">'+customHtml+'</div>';
-  box.querySelectorAll("[data-command-id]").forEach(button=>button.addEventListener("click",async()=>{
+  box.querySelectorAll(".command-toggle").forEach(button=>button.addEventListener("click",async()=>{
+    const id=document.getElementById("commandServer").value;
+    const item=commandCatalog.custom.find(c=>String(c.id)===button.dataset.commandId);if(!item)return;
+    const response=await fetch("/api/bot/commands?id="+encodeURIComponent(id),{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({trigger:item.trigger,response:item.response,enabled:button.dataset.enabled==="true"})});
+    const data=await response.json();if(!response.ok){notify(data.error||"Falha ao atualizar");return;}
+    notify("Estado do comando atualizado.");loadCommandsForGuild(id);
+  }));
+  box.querySelectorAll(".command-delete").forEach(button=>button.addEventListener("click",async()=>{
     if(!confirm("Excluir este comando personalizado?"))return;
     const id=document.getElementById("commandServer").value;
     const response=await fetch("/api/bot/commands?id="+encodeURIComponent(id)+"&command_id="+encodeURIComponent(button.dataset.commandId),{method:"DELETE",credentials:"same-origin"});
