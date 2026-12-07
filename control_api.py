@@ -56,6 +56,24 @@ def _init_event_storage():
             )
         """)
         con.execute("CREATE INDEX IF NOT EXISTS idx_hc_custom_commands_guild ON hallow_custom_commands (guild_id, enabled)")
+        command_columns = {row[1] for row in con.execute("PRAGMA table_info(hallow_custom_commands)")}
+        if "role_ids" not in command_columns:
+            con.execute("ALTER TABLE hallow_custom_commands ADD COLUMN role_ids TEXT NOT NULL DEFAULT '[]'")
+        con.execute("""
+            CREATE TABLE IF NOT EXISTS hallow_flows (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                guild_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                trigger_type TEXT NOT NULL,
+                trigger_value TEXT NOT NULL DEFAULT '',
+                conditions TEXT NOT NULL DEFAULT '{}',
+                actions TEXT NOT NULL,
+                enabled INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+        """)
+        con.execute("CREATE INDEX IF NOT EXISTS idx_hallow_flows_guild ON hallow_flows (guild_id, enabled)")
 
         con.execute("""
             CREATE TABLE IF NOT EXISTS hallow_access_roles (
@@ -87,9 +105,11 @@ def _event(kind, guild, detail):
 
 async def on_member_join(member):
     _event("member_join", member.guild, f"{member.display_name} entrou no servidor")
+    await _run_flows(member.guild, "member_join", member)
 
 async def on_member_remove(member):
     _event("member_leave", member.guild, f"{member.display_name} saiu do servidor")
+    await _run_flows(member.guild, "member_leave", member)
 
 async def on_app_command_completion(interaction, command):
     if interaction.guild:
@@ -361,11 +381,16 @@ async def server_commands(request):
     with sqlite3.connect(DB_PATH, timeout=5) as con:
         con.row_factory = sqlite3.Row
         custom = [dict(row) for row in con.execute(
-            "SELECT id, trigger, response, enabled, created_at FROM hallow_custom_commands WHERE guild_id = ? ORDER BY trigger",
+            "SELECT id, trigger, response, enabled, created_at, role_ids FROM hallow_custom_commands WHERE guild_id = ? ORDER BY trigger",
             (str(guild_id),)
         ).fetchall()]
+    import json
     for item in custom:
         item["enabled"] = bool(item["enabled"])
+        try:
+            item["role_ids"] = json.loads(item.get("role_ids") or "[]")
+        except (TypeError, ValueError):
+            item["role_ids"] = []
         item["kind"] = "custom"
     return web.json_response({"native": native, "custom": custom})
 
@@ -394,12 +419,24 @@ async def save_custom_command(request):
     enabled = body.get("enabled", True)
     if not isinstance(enabled, bool):
         return web.json_response({"error": "enabled_must_be_boolean"}, status=400)
+    role_ids = body.get("role_ids", [])
+    if not isinstance(role_ids, list) or len(role_ids) > 30:
+        return web.json_response({"error": "invalid_role_ids"}, status=400)
+    valid_role_ids = []
+    for role_id in role_ids:
+        if not str(role_id).isdigit():
+            return web.json_response({"error": "invalid_role_id"}, status=400)
+        role = guild.get_role(int(role_id))
+        if role is None or role.is_default() or role.managed:
+            return web.json_response({"error": "role_not_assignable"}, status=400)
+        valid_role_ids.append(str(role.id))
+    import json
     with sqlite3.connect(DB_PATH, timeout=5) as con:
         con.execute("""
-            INSERT INTO hallow_custom_commands (guild_id, trigger, response, enabled, created_at)
-            VALUES (?, ?, ?, ?, ?)
-            ON CONFLICT(guild_id, trigger) DO UPDATE SET response=excluded.response, enabled=excluded.enabled
-        """, (str(guild_id), trigger, response, int(enabled), datetime.now(timezone.utc).isoformat()))
+            INSERT INTO hallow_custom_commands (guild_id, trigger, response, enabled, created_at, role_ids)
+            VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT(guild_id, trigger) DO UPDATE SET response=excluded.response, enabled=excluded.enabled, role_ids=excluded.role_ids
+        """, (str(guild_id), trigger, response, int(enabled), datetime.now(timezone.utc).isoformat(), json.dumps(sorted(set(valid_role_ids)))))
     _event("command_config", guild, "Comando personalizado " + trigger + " salvo")
     return web.json_response({"ok": True, "trigger": trigger})
 
@@ -449,7 +486,7 @@ def _is_global_owner(user_id, request=None):
     owners = {value.strip() for value in os.getenv("HALLOW_CONTROL_ALLOWED_USERS", "").split(",") if value.strip()}
     return str(user_id) in owners
 
-ACCESS_KEYS = ("view_servers", "view_logs", "view_commands", "manage_commands", "manage_settings")
+ACCESS_KEYS = ("view_servers", "view_logs", "view_commands", "manage_commands", "manage_settings", "view_flows", "manage_flows")
 
 def _get_access_config(guild_id):
     import json
