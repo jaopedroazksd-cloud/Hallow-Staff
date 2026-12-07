@@ -112,6 +112,7 @@ async function loadGlobalEvents(){
 }
 function startLiveMonitor(){loadGlobalEvents();if(liveTimer)clearInterval(liveTimer);liveTimer=setInterval(loadGlobalEvents,8000);}
 function stopLiveMonitor(){if(liveTimer){clearInterval(liveTimer);liveTimer=null;}}
-\nfunction escapeHtml(value){
+
+function escapeHtml(value){
   return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 }
