@@ -128,8 +128,8 @@
             <h3 id="flowFormTitle">Novo fluxo</h3>
             <label for="flowName">Nome do fluxo</label><input id="flowName" class="control-select" maxlength="80" placeholder="Ex.: Boas-vindas automáticas" required>
             <div class="flow-grid">
-              <div><label for="flowTrigger">Gatilho</label><select id="flowTrigger" class="control-select"><option value="member_join">Quando alguém entrar</option><option value="member_leave">Quando alguém sair</option><option value="message_contains">Quando uma mensagem contiver texto</option></select></div>
-              <div id="flowTriggerValueWrap" hidden><label for="flowTriggerValue">Texto a detectar</label><input id="flowTriggerValue" class="control-select" maxlength="100" placeholder="Ex.: suporte"></div>
+              <div><label for="flowTrigger">Gatilho</label><select id="flowTrigger" class="control-select"><option value="member_join">Quando alguém entrar</option><option value="member_leave">Quando alguém sair</option><option value="message_contains">Quando uma mensagem contiver texto</option><option value="command_used">Quando um comando slash for usado</option></select></div>
+              <div id="flowTriggerValueWrap" hidden><label id="flowTriggerValueLabel" for="flowTriggerValue">Texto a detectar</label><input id="flowTriggerValue" class="control-select" maxlength="100" placeholder="Ex.: suporte"></div>
             </div>
             <h4>Condições (opcional)</h4>
             <div class="flow-grid">
