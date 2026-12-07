@@ -107,6 +107,8 @@
             <p class="detail-note">Crie comandos de texto que respondem quando alguém envia o gatilho no servidor selecionado. Exemplo: <b>!regras</b>.</p>
             <label for="commandTrigger">Gatilho</label><input id="commandTrigger" maxlength="32" placeholder="!regras" required>
             <label for="commandResponse">Resposta</label><textarea id="commandResponse" maxlength="1800" rows="4" placeholder="Digite a resposta do comando..." required></textarea>
+            <p class="detail-note">Variáveis: <code>{user}</code> <code>{mention}</code> <code>{server}</code> <code>{channel}</code> <code>{args}</code> <code>{arg1}</code> <code>{date}</code> <code>{time}</code></p>
+            <label>Cargos autorizados <small>(deixe vazio para todos)</small></label><div id="commandRolePicker" class="role-picker"><small>Selecione um servidor para carregar os cargos.</small></div>
             <button class="primary-btn" type="submit">Salvar comando</button><small id="commandFormStatus" aria-live="polite"></small>
           </form>
         </div>
@@ -117,7 +119,31 @@
 
       <section class="page" id="page-memory"><div class="page-heading"><div><div class="eyebrow">CONTEXT MANAGEMENT</div><h1>Memória<span class="accent">.</span></h1><p>Gerencie contexto, retenção e memória por usuário.</p></div></div><div class="panel empty-large"><span class="empty-illustration">◉</span><h3>Memória ainda não sincronizada</h3><p>A central mostrará dados agregados e permitirá administrar registros conforme as permissões concedidas.</p></div></section>
       <section class="page" id="page-knowledge"><div class="page-heading"><div><div class="eyebrow">SERVER CONTEXT</div><h1>Base de conhecimento<span class="accent">.</span></h1><p>Informações, canais, cargos, regras e contexto de cada servidor.</p></div></div><div class="panel empty-large"><span class="empty-illustration">▤</span><h3>Conhecimento aguardando sincronização</h3><p>O conteúdo será organizado por servidor e atualizado a partir das permissões do bot.</p></div></section>
-      <section class="page" id="page-flows"><div class="page-heading"><div><div class="eyebrow">AUTOMATION ENGINE</div><h1>Flow Studio<span class="accent">.</span></h1><p>Construa automações com gatilhos, condições e ações.</p></div><button class="primary-btn" disabled>＋ Novo fluxo</button></div><div class="panel empty-large"><span class="empty-illustration">⌘</span><h3>Seu próximo fluxo começa aqui</h3><p>O editor visual terá simulação, validação de permissões e histórico de execução.</p></div></section>
+      <section class="page" id="page-flows">
+        <div class="page-heading"><div><div class="eyebrow">AUTOMATION ENGINE</div><h1>Flow Studio<span class="accent">.</span></h1><p>Monte automações com gatilhos, condições e ações — sem escrever código.</p></div><button class="outline-btn" id="refreshFlows">↻ Atualizar</button></div>
+        <div class="panel detail-panel flow-workspace">
+          <div class="toolbar"><label for="flowServer">Servidor</label><select id="flowServer" class="control-select"><option value="">Carregando servidores...</option></select></div>
+          <form id="flowForm" class="flow-form">
+            <input type="hidden" id="flowId">
+            <h3 id="flowFormTitle">Novo fluxo</h3>
+            <label for="flowName">Nome do fluxo</label><input id="flowName" class="control-select" maxlength="80" placeholder="Ex.: Boas-vindas automáticas" required>
+            <div class="flow-grid">
+              <div><label for="flowTrigger">Gatilho</label><select id="flowTrigger" class="control-select"><option value="member_join">Quando alguém entrar</option><option value="member_leave">Quando alguém sair</option><option value="message_contains">Quando uma mensagem contiver texto</option></select></div>
+              <div id="flowTriggerValueWrap" hidden><label for="flowTriggerValue">Texto a detectar</label><input id="flowTriggerValue" class="control-select" maxlength="100" placeholder="Ex.: suporte"></div>
+            </div>
+            <h4>Condições (opcional)</h4>
+            <div class="flow-grid">
+              <div><label for="flowConditionChannel">Somente neste canal</label><select id="flowConditionChannel" class="control-select"><option value="">Qualquer canal</option></select></div>
+              <div><label for="flowConditionRole">Somente membros com cargo</label><select id="flowConditionRole" class="control-select"><option value="">Qualquer cargo</option></select></div>
+            </div>
+            <div class="flow-actions-head"><h4>Ações</h4><button type="button" class="outline-btn" id="addFlowAction">＋ Adicionar ação</button></div>
+            <div id="flowActions" class="flow-actions"></div>
+            <div class="flow-buttons"><button class="primary-btn" type="submit">Salvar fluxo</button><button type="button" class="outline-btn" id="testFlow">Simular fluxo</button><button type="button" class="outline-btn" id="cancelFlowEdit">Limpar</button></div>
+            <small id="flowFormStatus" aria-live="polite"></small><div id="flowTestResult" class="flow-test-result" aria-live="polite"></div>
+          </form>
+        </div>
+        <div class="panel detail-panel"><div class="panel-heading"><div><h3>Automações do servidor</h3><p>Fluxos ativos executam automaticamente quando o gatilho acontece.</p></div></div><div id="flowResults"><div class="empty-state"><b>Selecione um servidor</b><small>Os fluxos existentes serão listados aqui.</small></div></div></div>
+      </section>
       <section class="page" id="page-sandbox"><div class="page-heading"><div><div class="eyebrow">SAFE EXPERIMENTS</div><h1>Sandbox<span class="accent">.</span></h1><p>Teste comandos, modelos e automações em ambiente isolado.</p></div></div><div class="panel empty-large"><span class="empty-illustration">⚗</span><h3>Ambiente de testes</h3><p>Experimentos não afetarão servidores reais até serem validados e publicados.</p></div></section>
       <section class="page" id="page-extensions"><div class="page-heading"><div><div class="eyebrow">HALLOW ECOSYSTEM</div><h1>Extensões<span class="accent">.</span></h1><p>Expanda a plataforma com módulos independentes e permissões controladas.</p></div></div><div class="feature-grid"><div class="feature-card"><span>⬡</span><b>Hallow Moderation</b><p>Ferramentas avançadas de moderação.</p><small>Planejado</small></div><div class="feature-card"><span>▣</span><b>Hallow Tickets</b><p>Gestão e análise de atendimentos.</p><small>Planejado</small></div><div class="feature-card"><span>▥</span><b>Hallow Analytics</b><p>Relatórios e indicadores adicionais.</p><small>Planejado</small></div></div></section>
       <section class="page" id="page-analytics"><div class="page-heading"><div><div class="eyebrow">NETWORK INTELLIGENCE</div><h1>Analytics<span class="accent">.</span></h1><p>Entenda uso, desempenho e tendências de toda a rede.</p></div></div><div class="panel empty-large"><span class="empty-illustration">▥</span><h3>Sem dados para analisar</h3><p>Os relatórios serão construídos a partir de métricas reais, sem números simulados.</p></div></section>
