@@ -1,12 +1,12 @@
 const pages=[...document.querySelectorAll(".page")];const links=[...document.querySelectorAll(".nav-link")];const crumb=document.getElementById("crumb");const sidebar=document.getElementById("sidebar");const toast=document.getElementById("toast");
 function notify(message){toast.textContent=message;toast.classList.add("show");clearTimeout(notify.timer);notify.timer=setTimeout(()=>toast.classList.remove("show"),2600)}
-function openPage(name){const target=document.getElementById("page-"+name);if(!target)return;pages.forEach(p=>p.classList.toggle("active",p===target));links.forEach(l=>l.classList.toggle("active",l.dataset.page===name));const active=links.find(l=>l.dataset.page===name);crumb.textContent=active?active.textContent.trim():name;sidebar.classList.remove("open");window.scrollTo({top:0,behavior:"smooth"});if(name==="live")startLiveMonitor();else stopLiveMonitor();if(name==="logs")loadCentralLogs();}
+function openPage(name){const target=document.getElementById("page-"+name);if(!target)return;pages.forEach(p=>p.classList.toggle("active",p===target));links.forEach(l=>l.classList.toggle("active",l.dataset.page===name));const active=links.find(l=>l.dataset.page===name);crumb.textContent=active?active.textContent.trim():name;sidebar.classList.remove("open");window.scrollTo({top:0,behavior:"smooth"});if(name==="live")startLiveMonitor();else stopLiveMonitor();if(name==="logs")loadCentralLogs();if(name==="commands")loadCommandWorkspace();}
 links.forEach(link=>link.addEventListener("click",()=>{openPage(link.dataset.page);if(link.dataset.page==="servers")loadHallowServers();}));
 document.querySelectorAll("[data-go]").forEach(button=>button.addEventListener("click",()=>openPage(button.dataset.go)));
 document.getElementById("menuToggle").addEventListener("click",()=>sidebar.classList.toggle("open"));
 document.getElementById("refreshButton").addEventListener("click",()=>notify("A integração do bot ainda não está conectada."));
 document.getElementById("alertButton").addEventListener("click",()=>notify("Central de alertas: aguardando conexão com os serviços."));
-document.getElementById("newCommand").addEventListener("click",()=>notify("O construtor será habilitado após a conexão com a API."));
+
 const logSearch=document.getElementById("logSearch");
 const logLevel=document.getElementById("logLevel");
 const logModule=document.getElementById("logModule");
@@ -128,9 +128,80 @@ function renderGuildTab(g,tab){
     const events=g.events||[];
     out.innerHTML='<div class="panel detail-panel"><h3>Atividade recente</h3><p class="detail-note">Eventos capturados desde a última inicialização do bot. A lista é mantida em memória e pode reiniciar junto com o serviço.</p>'+(events.length?'<div class="resource-list">'+events.map(e=>'<div class="resource-row"><span class="resource-kind">'+(e.type==="member_join"?"↗":e.type==="member_leave"?"↙":"⌘")+'</span><span><b>'+escapeHtml(e.detail)+'</b><small>'+escapeHtml(e.guild_name)+'</small></span><em>'+new Date(e.at).toLocaleString("pt-BR")+'</em></div>').join("")+'</div>':'<div class="empty-state"><b>Nenhum evento registrado ainda</b><small>Entradas, saídas e comandos aparecerão aqui.</small></div>')+'</div>';
   }else{
-    out.innerHTML='<div class="detail-columns"><article class="panel detail-panel"><h3>Permissões concedidas ao bot</h3><div class="resource-list">'+Object.entries(g.bot.permissions||{}).map(([key,value])=>'<div class="detail-line"><span>'+escapeHtml(permissionLabels[key]||key)+'</span><b class="'+(value?"state-good":"state-muted")+'">'+(value?"● Permitido":"○ Não concedido")+'</b></div>').join("")+'</div></article><article class="panel detail-panel"><h3>Configurações do servidor</h3><p class="detail-note">Nesta primeira versão, as configurações são somente leitura. Ainda não há preferências específicas persistidas por servidor conectadas à API, então nenhum valor será inventado.</p><div class="detail-line"><span>Leitura de canais e cargos</span><b class="state-good">● Ativa</b></div><div class="detail-line"><span>Alteração remota</span><b class="state-muted">○ Ainda não habilitada</b></div><div class="detail-line"><span>Logs e eventos</span><b class="state-muted">○ Próxima integração</b></div></article></div>';
+    renderGuildSettings(g);
   }
 }
+async function renderGuildSettings(g){
+  const out=document.getElementById("serverTabContent");if(!out)return;
+  const textChannels=(g.channels||[]).filter(c=>c.type==="text");
+  try{
+    const response=await fetch("/api/bot/server-settings?id="+encodeURIComponent(g.id),{credentials:"same-origin",cache:"no-store"});
+    const data=await response.json();if(!response.ok)throw new Error(data.error||"Falha ao carregar configurações");
+    g.settings=data.settings||g.settings||{};
+  }catch(error){out.innerHTML='<div class="panel detail-panel"><h3>Configurações indisponíveis</h3><p class="detail-note">'+escapeHtml(error.message)+'</p></div>';return;}
+  const cfg=g.settings||{};
+  const options=(selected)=>'<option value="">'+(selected?"Canal padrão do bot":"Não configurado")+'</option>'+textChannels.map(c=>'<option value="'+escapeHtml(c.id)+'" '+(String(selected||"")===String(c.id)?"selected":"")+'># '+escapeHtml(c.name)+'</option>').join("");
+  out.innerHTML='<form id="guildSettingsForm" class="panel detail-panel guild-settings-form"><h3>Configurações do servidor</h3><p class="detail-note">As alterações são salvas no banco do Hallow Staff e afetam somente este servidor.</p><label class="setting-toggle"><span><b>Mensagens de boas-vindas</b><small>Enviar automaticamente quando alguém entrar</small></span><input id="welcomeEnabled" type="checkbox" '+(cfg.welcome_enabled!==false?"checked":"")+'></label><label for="welcomeChannel">Canal de boas-vindas</label><select id="welcomeChannel" class="control-select">'+options(cfg.welcome_channel_id)+'</select><label for="logsChannel">Canal de logs da staff</label><select id="logsChannel" class="control-select">'+options(cfg.logs_channel_id)+'</select><button class="primary-btn" type="submit">Salvar configurações</button><small id="guildSettingsStatus" aria-live="polite"></small></form>';
+  document.getElementById("guildSettingsForm").addEventListener("submit",async event=>{
+    event.preventDefault();const status=document.getElementById("guildSettingsStatus");status.textContent="Salvando...";
+    try{
+      const response=await fetch("/api/bot/server-settings?id="+encodeURIComponent(g.id),{method:"PUT",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({welcome_enabled:document.getElementById("welcomeEnabled").checked,welcome_channel_id:document.getElementById("welcomeChannel").value||null,logs_channel_id:document.getElementById("logsChannel").value||null})});
+      const data=await response.json();if(!response.ok)throw new Error(data.error||"Não foi possível salvar");
+      g.settings=data.settings;status.textContent="Configurações salvas com sucesso.";notify("Configurações do servidor atualizadas.");
+    }catch(error){status.textContent=error.message;}
+  });
+}
+
+let commandCatalog={native:[],custom:[]};
+function loadCommandWorkspace(){
+  const select=document.getElementById("commandServer");if(!select)return;
+  if(!hallowGuilds.length){select.innerHTML='<option value="">Nenhum servidor conectado</option>';return;}
+  const previous=select.value;
+  select.innerHTML=hallowGuilds.map(g=>'<option value="'+escapeHtml(g.id)+'">'+escapeHtml(g.name)+'</option>').join("");
+  if(previous&&hallowGuilds.some(g=>g.id===previous))select.value=previous;
+  loadCommandsForGuild(select.value);
+}
+async function loadCommandsForGuild(id){
+  const box=document.getElementById("commandResults");if(!box||!id)return;
+  box.innerHTML='<div class="empty-state"><b>Carregando comandos</b><small>Consultando o catálogo deste servidor.</small></div>';
+  try{
+    const response=await fetch("/api/bot/commands?id="+encodeURIComponent(id),{credentials:"same-origin",cache:"no-store"});
+    const data=await response.json();if(!response.ok)throw new Error(data.error||"Falha ao carregar comandos");
+    commandCatalog=data;renderCommandCatalog();
+  }catch(error){box.innerHTML='<div class="empty-state"><b>Não foi possível carregar os comandos</b><small>'+escapeHtml(error.message)+'</small></div>';}
+}
+function renderCommandCatalog(){
+  const box=document.getElementById("commandResults");if(!box)return;
+  const native=commandCatalog.native||[],custom=commandCatalog.custom||[];
+  const nativeHtml=native.length?native.map(c=>'<div class="resource-row"><span class="resource-kind">/</span><span><b>/'+escapeHtml(c.name)+'</b><small>'+escapeHtml(c.description)+'</small></span><em class="state-good">Nativo · Ativo</em></div>').join(""):'<p class="detail-note">Nenhum comando nativo retornado.</p>';
+  const customHtml=custom.length?custom.map(c=>'<div class="resource-row"><span class="resource-kind">!</span><span><b>'+escapeHtml(c.trigger)+'</b><small>'+escapeHtml(c.response)+'</small></span><em class="'+(c.enabled?"state-good":"state-muted")+'">'+(c.enabled?"Ativo":"Desativado")+'</em><button class="outline-btn command-delete" data-command-id="'+c.id+'">Excluir</button></div>').join(""):'<div class="empty-state"><b>Nenhum comando personalizado</b><small>Crie o primeiro usando o formulário acima.</small></div>';
+  box.innerHTML='<h3>Comandos nativos <small>('+native.length+')</small></h3><div class="resource-list">'+nativeHtml+'</div><h3 class="command-section-title">Comandos personalizados <small>('+custom.length+')</small></h3><div class="resource-list">'+customHtml+'</div>';
+  box.querySelectorAll("[data-command-id]").forEach(button=>button.addEventListener("click",async()=>{
+    if(!confirm("Excluir este comando personalizado?"))return;
+    const id=document.getElementById("commandServer").value;
+    const response=await fetch("/api/bot/commands?id="+encodeURIComponent(id)+"&command_id="+encodeURIComponent(button.dataset.commandId),{method:"DELETE",credentials:"same-origin"});
+    const data=await response.json();if(!response.ok){notify(data.error||"Falha ao excluir");return;}
+    notify("Comando removido.");loadCommandsForGuild(id);
+  }));
+}
+document.getElementById("commandServer")?.addEventListener("change",event=>loadCommandsForGuild(event.target.value));
+document.getElementById("refreshCommands")?.addEventListener("click",()=>loadCommandsForGuild(document.getElementById("commandServer").value));
+document.getElementById("customCommandForm")?.addEventListener("submit",async event=>{
+  event.preventDefault();
+  const server=document.getElementById("commandServer").value;
+  const trigger=document.getElementById("commandTrigger").value.trim();
+  const responseText=document.getElementById("commandResponse").value.trim();
+  const status=document.getElementById("commandFormStatus");
+  if(!server){status.textContent="Selecione um servidor.";return;}
+  status.textContent="Salvando...";
+  try{
+    const response=await fetch("/api/bot/commands?id="+encodeURIComponent(server),{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({trigger,response:responseText,enabled:true})});
+    const data=await response.json();if(!response.ok)throw new Error(data.error||"Falha ao salvar comando");
+    status.textContent="Comando salvo. Use "+data.trigger+" no Discord.";
+    document.getElementById("commandResponse").value="";
+    await loadCommandsForGuild(server);notify("Comando personalizado salvo.");
+  }catch(error){status.textContent=error.message;}
+});
 
 let liveTimer=null;
 async function loadGlobalEvents(){
