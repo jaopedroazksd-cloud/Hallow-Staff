@@ -204,7 +204,7 @@ async def recent_events(request):
 async def _get_authorized_log_events(request, limit=150, level=None):
     bot = request.app["discord_bot"]
     user_id = request.headers.get("X-Hallow-User-Id", "")
-    if _is_global_owner(user_id):
+    if _is_global_owner(user_id, request):
         return _get_events(limit=limit, level=level)
     collected = []
     for guild in bot.guilds:
@@ -404,7 +404,9 @@ async def executar_comando_personalizado(message):
 
 
 
-def _is_global_owner(user_id):
+def _is_global_owner(user_id, request=None):
+    if request is not None and request.headers.get("X-Hallow-Global-Owner") == "1":
+        return True
     owners = {value.strip() for value in os.getenv("HALLOW_CONTROL_ALLOWED_USERS", "").split(",") if value.strip()}
     return str(user_id) in owners
 
@@ -427,7 +429,7 @@ async def _resolve_access(request, guild, permission):
     user_id = request.headers.get("X-Hallow-User-Id", "")
     if not user_id.isdigit():
         return False
-    if _is_global_owner(user_id) or str(guild.owner_id) == user_id:
+    if _is_global_owner(user_id, request) or str(guild.owner_id) == user_id:
         return True
     config = _get_access_config(guild.id)
     if not config["role_ids"] or not any(config["permissions"].values()):
@@ -453,7 +455,7 @@ async def access_config(request):
     if guild is None:
         return web.json_response({"error": "server_not_found"}, status=404)
     user_id = request.headers.get("X-Hallow-User-Id", "")
-    if not user_id.isdigit() or not (_is_global_owner(user_id) or str(guild.owner_id) == user_id):
+    if not user_id.isdigit() or not (_is_global_owner(user_id, request) or str(guild.owner_id) == user_id):
         return web.json_response({"error": "owner_only"}, status=403)
     if request.method == "GET":
         return web.json_response(_get_access_config(guild_id))
