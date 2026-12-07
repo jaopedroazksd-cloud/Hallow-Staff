@@ -56,6 +56,15 @@ def _init_event_storage():
         """)
         con.execute("CREATE INDEX IF NOT EXISTS idx_hc_custom_commands_guild ON hallow_custom_commands (guild_id, enabled)")
 
+        con.execute("""
+            CREATE TABLE IF NOT EXISTS hallow_access_roles (
+                guild_id TEXT PRIMARY KEY,
+                role_ids TEXT NOT NULL,
+                permissions TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+        """)
+
 
 def _event(kind, guild, detail):
     event = {
@@ -379,14 +388,135 @@ async def executar_comando_personalizado(message):
     return True
 
 
+
+ACCESS_KEYS = ("view_servers", "view_logs", "view_commands", "manage_commands", "manage_settings")
+
+def _get_access_config(guild_id):
+    import json
+    with sqlite3.connect(DB_PATH, timeout=5) as con:
+        row = con.execute("SELECT role_ids, permissions FROM hallow_access_roles WHERE guild_id = ?", (str(guild_id),)).fetchone()
+    if not row:
+        return {"role_ids": [], "permissions": {key: False for key in ACCESS_KEYS}}
+    try:
+        roles = json.loads(row[0])
+        permissions = json.loads(row[1])
+    except (TypeError, ValueError):
+        return {"role_ids": [], "permissions": {key: False for key in ACCESS_KEYS}}
+    return {"role_ids": [str(x) for x in roles if str(x).isdigit()], "permissions": {key: bool(permissions.get(key, False)) for key in ACCESS_KEYS}}
+
+async def _resolve_access(request, guild, permission):
+    user_id = request.headers.get("X-Hallow-User-Id", "")
+    if not user_id.isdigit():
+        return False
+    if str(guild.owner_id) == user_id:
+        return True
+    config = _get_access_config(guild.id)
+    if not config["role_ids"] or not any(config["permissions"].values()):
+        return False
+    try:
+        member = guild.get_member(int(user_id)) or await guild.fetch_member(int(user_id))
+    except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+        return False
+    member_roles = {str(role.id) for role in member.roles}
+    if not member_roles.intersection(config["role_ids"]):
+        return False
+    return bool(config["permissions"].get(permission, False))
+
+async def access_config(request):
+    if not _authorized(request):
+        return web.json_response({"error": "unauthorized"}, status=401)
+    bot = request.app["discord_bot"]
+    try:
+        guild_id = int(request.match_info["guild_id"])
+    except (TypeError, ValueError):
+        return web.json_response({"error": "invalid_server_id"}, status=400)
+    guild = bot.get_guild(guild_id)
+    if guild is None:
+        return web.json_response({"error": "server_not_found"}, status=404)
+    user_id = request.headers.get("X-Hallow-User-Id", "")
+    if not user_id.isdigit() or str(guild.owner_id) != user_id:
+        return web.json_response({"error": "owner_only"}, status=403)
+    if request.method == "GET":
+        return web.json_response(_get_access_config(guild_id))
+    try:
+        body = await request.json()
+    except Exception:
+        return web.json_response({"error": "invalid_json"}, status=400)
+    role_ids = body.get("role_ids", [])
+    permissions = body.get("permissions", {})
+    if not isinstance(role_ids, list) or len(role_ids) > 30 or not isinstance(permissions, dict):
+        return web.json_response({"error": "invalid_access_config"}, status=400)
+    valid_roles = []
+    for role_id in role_ids:
+        if not str(role_id).isdigit():
+            return web.json_response({"error": "invalid_role_id"}, status=400)
+        role = guild.get_role(int(role_id))
+        if role is None or role.is_default() or role.managed:
+            return web.json_response({"error": "role_not_assignable"}, status=400)
+        valid_roles.append(str(role.id))
+    clean_permissions = {key: bool(permissions.get(key, False)) for key in ACCESS_KEYS}
+    import json
+    with sqlite3.connect(DB_PATH, timeout=5) as con:
+        con.execute("""
+            INSERT INTO hallow_access_roles (guild_id, role_ids, permissions, updated_at)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(guild_id) DO UPDATE SET
+              role_ids=excluded.role_ids, permissions=excluded.permissions, updated_at=excluded.updated_at
+        """, (str(guild_id), json.dumps(sorted(set(valid_roles))), json.dumps(clean_permissions), datetime.now(timezone.utc).isoformat()))
+    _event("access_update", guild, "Permissões de acesso da Hallow Control atualizadas pelo proprietário")
+    return web.json_response({"ok": True, **_get_access_config(guild_id)})
+
+@web.middleware
+async def _access_middleware(request, handler):
+    path = request.path
+    if not path.startswith("/api/") or path == "/api/access/health":
+        return await handler(request)
+    if not _authorized(request):
+        return web.json_response({"error": "unauthorized"}, status=401)
+    user_id = request.headers.get("X-Hallow-User-Id", "")
+    if not user_id.isdigit():
+        return web.json_response({"error": "user_identity_required"}, status=401)
+    bot = request.app["discord_bot"]
+    parts = path.strip("/").split("/")
+    if len(parts) >= 3 and parts[1] == "servers":
+        try:
+            guild_id = int(parts[2])
+        except ValueError:
+            return web.json_response({"error": "invalid_server_id"}, status=400)
+        guild = bot.get_guild(guild_id)
+        if guild is None:
+            return web.json_response({"error": "server_not_found"}, status=404)
+        if len(parts) == 4 and parts[3] == "access":
+            if str(guild.owner_id) != user_id:
+                return web.json_response({"error": "owner_only"}, status=403)
+        else:
+            permission = "view_servers"
+            if len(parts) >= 4 and parts[3] == "settings":
+                permission = "manage_settings" if request.method == "PUT" else "view_servers"
+            elif len(parts) >= 4 and parts[3] == "commands":
+                permission = "manage_commands" if request.method in ("POST", "DELETE") else "view_commands"
+            if not await _resolve_access(request, guild, permission):
+                return web.json_response({"error": "forbidden"}, status=403)
+    elif path in ("/api/events", "/api/logs"):
+        allowed = False
+        for guild in bot.guilds:
+            if await _resolve_access(request, guild, "view_logs"):
+                allowed = True
+                break
+        if not allowed:
+            return web.json_response({"error": "forbidden"}, status=403)
+    return await handler(request)
+
 async def iniciar_api(bot):
     _init_event_storage()
-    app = web.Application()
+    app = web.Application(middlewares=[_access_middleware])
     app["discord_bot"] = bot
     app.router.add_get("/health", health)
     app.router.add_get("/api/servers", servers)
     app.router.add_get("/api/servers/{guild_id}", server_detail)
     app.router.add_put("/api/servers/{guild_id}/settings", update_server_settings)
+    app.router.add_get("/api/servers/{guild_id}/access", access_config)
+    app.router.add_put("/api/servers/{guild_id}/access", access_config)
     app.router.add_get("/api/servers/{guild_id}/commands", server_commands)
     app.router.add_post("/api/servers/{guild_id}/commands", save_custom_command)
     app.router.add_delete("/api/servers/{guild_id}/commands/{command_id}", delete_custom_command)
