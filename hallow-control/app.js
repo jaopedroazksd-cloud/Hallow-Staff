@@ -1,6 +1,6 @@
 const pages=[...document.querySelectorAll(".page")];const links=[...document.querySelectorAll(".nav-link")];const crumb=document.getElementById("crumb");const sidebar=document.getElementById("sidebar");const toast=document.getElementById("toast");
 function notify(message){toast.textContent=message;toast.classList.add("show");clearTimeout(notify.timer);notify.timer=setTimeout(()=>toast.classList.remove("show"),2600)}
-function openPage(name){const target=document.getElementById("page-"+name);if(!target)return;pages.forEach(p=>p.classList.toggle("active",p===target));links.forEach(l=>l.classList.toggle("active",l.dataset.page===name));const active=links.find(l=>l.dataset.page===name);crumb.textContent=active?active.textContent.trim():name;sidebar.classList.remove("open");window.scrollTo({top:0,behavior:"smooth"});}
+function openPage(name){const target=document.getElementById("page-"+name);if(!target)return;pages.forEach(p=>p.classList.toggle("active",p===target));links.forEach(l=>l.classList.toggle("active",l.dataset.page===name));const active=links.find(l=>l.dataset.page===name);crumb.textContent=active?active.textContent.trim():name;sidebar.classList.remove("open");window.scrollTo({top:0,behavior:"smooth"});if(name==="live")startLiveMonitor();else stopLiveMonitor();}
 links.forEach(link=>link.addEventListener("click",()=>{openPage(link.dataset.page);if(link.dataset.page==="servers")loadHallowServers();}));
 document.querySelectorAll("[data-go]").forEach(button=>button.addEventListener("click",()=>openPage(button.dataset.go)));
 document.getElementById("menuToggle").addEventListener("click",()=>sidebar.classList.toggle("open"));
@@ -88,6 +88,30 @@ function renderGuildTab(g,tab){
     out.innerHTML='<div class="detail-columns"><article class="panel detail-panel"><h3>Permissões concedidas ao bot</h3><div class="resource-list">'+Object.entries(g.bot.permissions||{}).map(([key,value])=>'<div class="detail-line"><span>'+escapeHtml(permissionLabels[key]||key)+'</span><b class="'+(value?"state-good":"state-muted")+'">'+(value?"● Permitido":"○ Não concedido")+'</b></div>').join("")+'</div></article><article class="panel detail-panel"><h3>Configurações do servidor</h3><p class="detail-note">Nesta primeira versão, as configurações são somente leitura. Ainda não há preferências específicas persistidas por servidor conectadas à API, então nenhum valor será inventado.</p><div class="detail-line"><span>Leitura de canais e cargos</span><b class="state-good">● Ativa</b></div><div class="detail-line"><span>Alteração remota</span><b class="state-muted">○ Ainda não habilitada</b></div><div class="detail-line"><span>Logs e eventos</span><b class="state-muted">○ Próxima integração</b></div></article></div>';
   }
 }
-function escapeHtml(value){
+
+let liveTimer=null;
+async function loadGlobalEvents(){
+  const box=document.getElementById("liveEvents"),status=document.getElementById("liveStatus"),count=document.getElementById("liveCount");
+  if(!box)return;
+  try{
+    const response=await fetch("/api/bot/events",{credentials:"same-origin",cache:"no-store"});
+    const data=await response.json();
+    if(!response.ok)throw new Error(data.error||"Falha ao consultar eventos");
+    const events=data.events||[];
+    status.textContent="● COLETOR ONLINE";
+    status.style.color="#7cdaa8";
+    count.textContent=events.length+" EVENTOS RECENTES";
+    if(!events.length){box.innerHTML='<div class="panel empty-large"><span class="empty-illustration">⌁</span><h3>Nenhum evento novo</h3><p>Entradas, saídas e comandos aparecerão aqui conforme acontecerem.</p></div>';return;}
+    box.innerHTML='<div class="panel detail-panel"><div class="resource-list">'+events.map(e=>'<div class="resource-row"><span class="resource-kind">'+(e.type==="member_join"?"↗":e.type==="member_leave"?"↙":"⌘")+'</span><span><b>'+escapeHtml(e.detail)+'</b><small>'+escapeHtml(e.guild_name)+'</small></span><em>'+new Date(e.at).toLocaleString("pt-BR")+'</em></div>').join("")+'</div></div>';
+  }catch(error){
+    status.textContent="● COLETOR INDISPONÍVEL";
+    status.style.color="#e6a36b";
+    count.textContent="—";
+    box.innerHTML='<div class="panel empty-large"><h3>Não foi possível carregar o fluxo</h3><p>'+escapeHtml(error.message)+'</p></div>';
+  }
+}
+function startLiveMonitor(){loadGlobalEvents();if(liveTimer)clearInterval(liveTimer);liveTimer=setInterval(loadGlobalEvents,8000);}
+function stopLiveMonitor(){if(liveTimer){clearInterval(liveTimer);liveTimer=null;}}
+\nfunction escapeHtml(value){
   return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 }
