@@ -124,12 +124,26 @@ async def server_detail(request):
     })
 
 
+async def recent_events(request):
+    if not _authorized(request):
+        return web.json_response({"error": "unauthorized"}, status=401)
+    bot = request.app["discord_bot"]
+    if not bot.is_ready():
+        return web.json_response({"error": "bot_offline"}, status=503)
+    return web.json_response({
+        "online": True,
+        "events": list(EVENTS)[:150],
+        "event_count": len(EVENTS)
+    })
+
+
 async def iniciar_api(bot):
     app = web.Application()
     app["discord_bot"] = bot
     app.router.add_get("/health", health)
     app.router.add_get("/api/servers", servers)
     app.router.add_get("/api/servers/{guild_id}", server_detail)
+    app.router.add_get("/api/events", recent_events)
     bot.on_member_join = on_member_join
     bot.on_member_remove = on_member_remove
     bot.on_app_command_completion = on_app_command_completion
