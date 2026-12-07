@@ -237,3 +237,63 @@ function stopLiveMonitor(){if(liveTimer){clearInterval(liveTimer);liveTimer=null
 function escapeHtml(value){
   return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 }
+
+
+// Hallow Control: owner-managed Discord role permissions.
+const accessPermissionNames = {
+  view_servers: "Ver servidores e canais",
+  view_logs: "Consultar logs e eventos",
+  view_commands: "Visualizar comandos",
+  manage_commands: "Criar, editar e excluir comandos",
+  manage_settings: "Alterar boas-vindas e configurações"
+};
+async function loadAccessEditor(guildId) {
+  const box = document.getElementById("accessEditor");
+  if (!box) return;
+  if (!guildId) { box.innerHTML = '<div class="empty-state"><b>Selecione um servidor</b><small>As permissões serão carregadas aqui.</small></div>'; return; }
+  box.innerHTML = '<div class="empty-state"><b>Carregando cargos e permissões...</b></div>';
+  try {
+    const [serverResponse, accessResponse] = await Promise.all([
+      fetch("/api/bot/server?id=" + encodeURIComponent(guildId), { credentials: "same-origin", cache: "no-store" }),
+      fetch("/api/bot/access?id=" + encodeURIComponent(guildId), { credentials: "same-origin", cache: "no-store" })
+    ]);
+    const server = await serverResponse.json(), access = await accessResponse.json();
+    if (!serverResponse.ok || !accessResponse.ok) throw new Error(access.error || server.error || "Apenas o proprietário do servidor pode configurar cargos.");
+    const selected = new Set((access.role_ids || []).map(String));
+    const roles = (server.roles || []).filter(role => !role.managed);
+    box.innerHTML = '<div class="access-subtitle">Cargos autorizados</div><div class="access-role-list">' +
+      (roles.map(role => '<label class="access-role"><input type="checkbox" data-access-role value="' + escapeHtml(role.id) + '"' + (selected.has(String(role.id)) ? ' checked' : '') + '><span><b>' + escapeHtml(role.name) + '</b><small>' + escapeHtml(role.members) + ' membros</small></span></label>').join("") || '<p class="detail-note">Nenhum cargo disponível.</p>') +
+      '</div><div class="access-subtitle">Permissões concedidas</div><div class="access-permission-list">' +
+      Object.entries(accessPermissionNames).map(([key, label]) => '<label class="access-permission"><input type="checkbox" data-access-permission="' + key + '"' + (access.permissions && access.permissions[key] ? ' checked' : '') + '><span>' + label + '</span></label>').join("") +
+      '</div><button class="primary-btn" id="saveAccessPermissions">Salvar permissões</button><small id="accessSaveStatus" aria-live="polite"></small>';
+    document.getElementById("saveAccessPermissions").addEventListener("click", async () => {
+      const status = document.getElementById("accessSaveStatus");
+      status.textContent = "Salvando...";
+      const payload = {
+        role_ids: [...box.querySelectorAll("[data-access-role]:checked")].map(input => input.value),
+        permissions: Object.fromEntries([...box.querySelectorAll("[data-access-permission]")].map(input => [input.dataset.accessPermission, input.checked]))
+      };
+      try {
+        const response = await fetch("/api/bot/access?id=" + encodeURIComponent(guildId), { method: "PUT", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Não foi possível salvar.");
+        status.textContent = "Permissões salvas com sucesso.";
+        notify("Acesso da equipe atualizado.");
+      } catch (error) { status.textContent = error.message; }
+    });
+  } catch (error) {
+    box.innerHTML = '<div class="empty-state"><b>Não foi possível abrir as permissões</b><small>' + escapeHtml(error.message) + '</small></div>';
+  }
+}
+document.getElementById("accessServer")?.addEventListener("change", event => loadAccessEditor(event.target.value));
+const accessServerSelect = document.getElementById("accessServer");
+if (accessServerSelect) {
+  const populateAccessServers = () => {
+    accessServerSelect.innerHTML = '<option value="">Selecione um servidor...</option>' + hallowGuilds.map(guild => '<option value="' + escapeHtml(guild.id) + '">' + escapeHtml(guild.name) + '</option>').join("");
+  };
+  if (hallowGuilds.length) populateAccessServers();
+  else {
+    const previousLoad = loadHallowServers;
+    loadHallowServers = async function() { await previousLoad(); populateAccessServers(); };
+  }
+}
