@@ -1,4 +1,4 @@
-const { readSession } = require("../_lib/session");
+const { readSession, allowed } = require("../_lib/session");
 
 module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
@@ -21,7 +21,7 @@ module.exports = async (req, res) => {
 
   try {
     const response = await fetch(base + "/api/events", {
-      headers: { Authorization: "Bearer " + secret, "X-Hallow-User-Id": String(user.id) },
+      headers: { Authorization: "Bearer " + secret, "X-Hallow-User-Id": String(user.id), "X-Hallow-Global-Owner": allowed(String(user.id)) ? "1" : "0" },
       signal: AbortSignal.timeout(10000)
     });
     const body = await response.text();
