@@ -105,7 +105,10 @@ async def servers(request):
     bot = request.app["discord_bot"]
     if not bot.is_ready():
         return web.json_response({"online": False, "guild_count": 0, "guilds": []}, status=503)
-    guilds = sorted(bot.guilds, key=lambda guild: guild.name.casefold())
+    guilds = []
+    for guild in sorted(bot.guilds, key=lambda item: item.name.casefold()):
+        if await _resolve_access(request, guild, "view_servers"):
+            guilds.append(guild)
     return web.json_response({
         "online": True,
         "bot_user": str(bot.user) if bot.user else None,
