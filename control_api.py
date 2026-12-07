@@ -1,3 +1,4 @@
+import asyncio
 import hmac
 import os
 import sqlite3
@@ -115,6 +116,7 @@ async def on_app_command_completion(interaction, command):
     if interaction.guild:
         name = getattr(command, "qualified_name", getattr(command, "name", "comando"))
         _event("command", interaction.guild, f"Comando /{name} utilizado")
+        await _run_flows(interaction.guild, "command_used", interaction, name)
 
 async def health(request):
     return web.json_response({"ok": True, "service": "hallow-staff-api"})
@@ -525,7 +527,7 @@ def _get_flows(guild_id):
     return result
 
 
-async def _run_flows(guild, trigger_type, subject):
+async def _run_flows(guild, trigger_type, subject, trigger_value=None):
     flows = [flow for flow in _get_flows(guild.id) if flow["enabled"] and flow["trigger_type"] == trigger_type]
     for flow in flows:
         conditions = flow.get("conditions") or {}
@@ -541,13 +543,25 @@ async def _run_flows(guild, trigger_type, subject):
             if role_id and not any(str(role.id) == str(role_id) for role in getattr(subject.author, "roles", [])):
                 continue
             user, channel = subject.author, subject.channel
+        elif trigger_type == "command_used":
+            if flow.get("trigger_value", "").casefold() != str(trigger_value or "").casefold():
+                continue
+            user, channel = subject.user, subject.channel
+            channel_id = conditions.get("channel_id")
+            if channel_id and str(getattr(channel, "id", "")) != str(channel_id):
+                continue
+            role_id = conditions.get("role_id")
+            if role_id and not any(str(role.id) == str(role_id) for role in getattr(user, "roles", [])):
+                continue
         else:
             user, channel = subject, None
             role_id = conditions.get("role_id")
             if role_id and not any(str(role.id) == str(role_id) for role in getattr(user, "roles", [])):
                 continue
         for action in flow.get("actions", []):
-            if action.get("type") == "send_message":
+            if action.get("type") == "wait":
+                await asyncio.sleep(min(max(int(action.get("seconds", 1)), 1), 300))
+            elif action.get("type") == "send_message":
                 try:
                     target = guild.get_channel(int(action.get("channel_id", 0)))
                 except (TypeError, ValueError):
@@ -593,10 +607,10 @@ async def server_flows(request):
     trigger_type = str(body.get("trigger_type", ""))
     trigger_value = str(body.get("trigger_value", "")).strip()[:100]
     conditions, actions = body.get("conditions", {}), body.get("actions", [])
-    if not name or trigger_type not in ("member_join", "member_leave", "message_contains"):
+    if not name or trigger_type not in ("member_join", "member_leave", "message_contains", "command_used"):
         return web.json_response({"error": "invalid_flow_name_or_trigger"}, status=400)
-    if trigger_type == "message_contains" and not trigger_value:
-        return web.json_response({"error": "message_trigger_value_required"}, status=400)
+    if trigger_type in ("message_contains", "command_used") and not trigger_value:
+        return web.json_response({"error": "trigger_value_required"}, status=400)
     if not isinstance(conditions, dict) or not isinstance(actions, list) or not 1 <= len(actions) <= 5:
         return web.json_response({"error": "flow_requires_one_to_five_actions"}, status=400)
     clean_conditions = {}
@@ -612,8 +626,17 @@ async def server_flows(request):
             clean_conditions[key] = str(value)
     clean_actions = []
     for action in actions:
-        if not isinstance(action, dict) or action.get("type") not in ("send_message", "send_log"):
+        if not isinstance(action, dict) or action.get("type") not in ("send_message", "send_log", "wait"):
             return web.json_response({"error": "unsupported_flow_action"}, status=400)
+        if action["type"] == "wait":
+            try:
+                seconds = int(action.get("seconds", 0))
+            except (TypeError, ValueError):
+                seconds = 0
+            if not 1 <= seconds <= 300:
+                return web.json_response({"error": "wait_seconds_must_be_1_to_300"}, status=400)
+            clean_actions.append({"type": "wait", "seconds": seconds})
+            continue
         content = str(action.get("content", "")).strip()
         if not content or len(content) > 1800:
             return web.json_response({"error": "flow_action_content_invalid"}, status=400)
@@ -682,6 +705,15 @@ async def test_server_flow(request):
         return web.json_response({"error": "no_actions_to_test"}, status=400)
     previews = []
     for action in actions[:5]:
+        if action.get("type") == "wait":
+            try:
+                seconds = int(action.get("seconds", 0))
+            except (TypeError, ValueError):
+                seconds = 0
+            if not 1 <= seconds <= 300:
+                return web.json_response({"error": "wait_seconds_must_be_1_to_300"}, status=400)
+            previews.append({"type": "wait", "preview": f"Aguardar {seconds} segundos"})
+            continue
         if action.get("type") not in ("send_message", "send_log"):
             return web.json_response({"error": "unsupported_flow_action"}, status=400)
         previews.append({"type": action["type"], "preview": _render_template(action.get("content", ""), guild)})
