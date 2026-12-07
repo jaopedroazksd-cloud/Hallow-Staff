@@ -3,6 +3,7 @@ import os
 import sqlite3
 from collections import deque
 from datetime import datetime, timezone
+import time
 
 from aiohttp import web
 import discord
@@ -182,9 +183,46 @@ async def server_detail(request):
             "channels_and_roles": True,
             "editable_settings": True,
             "activity_logs": True,
-            "live_events": False
+            "live_events": True
         }
     })
+
+
+def _status_snapshot(bot):
+    connected = bool(bot.is_ready())
+    guilds = list(bot.guilds)
+    members = sum((guild.member_count or 0) for guild in guilds)
+    latency = round(bot.latency * 1000) if connected else None
+    started = getattr(bot, "_hc_started_at", time.time())
+    with sqlite3.connect(DB_PATH, timeout=5) as con:
+        row = con.execute("SELECT at FROM hallow_control_events ORDER BY id DESC LIMIT 1").fetchone()
+        since = datetime.now(timezone.utc).timestamp() - 86400
+        recent = con.execute("SELECT COUNT(*) FROM hallow_control_events WHERE at >= ?", (datetime.fromtimestamp(since, timezone.utc).isoformat(),)).fetchone()[0]
+    return {
+        "connected": connected,
+        "state": "online" if connected else "offline",
+        "bot_user": str(bot.user) if bot.user else None,
+        "latency_ms": latency,
+        "guild_count": len(guilds),
+        "member_count": members,
+        "uptime_seconds": max(0, int(time.time() - started)) if connected else 0,
+        "events_24h": int(recent),
+        "last_event_at": row[0] if row else None,
+        "checked_at": datetime.now(timezone.utc).isoformat()
+    }
+
+
+async def _send_discord_alert(guild, message):
+    settings = _get_server_settings(guild.id)
+    channel_id = settings.get("logs_channel_id") or os.getenv("CANAL_LOGS")
+    try:
+        channel = guild.get_channel(int(channel_id)) if channel_id else None
+        if isinstance(channel, discord.TextChannel):
+            await channel.send(message, allowed_mentions=discord.AllowedMentions.none())
+            return True
+    except (TypeError, ValueError, discord.HTTPException) as error:
+        print(f"[Hallow Control] Não foi possível enviar alerta em {guild.id}: {error}")
+    return False
 
 
 async def recent_events(request):
@@ -196,6 +234,7 @@ async def recent_events(request):
     events = await _get_authorized_log_events(request, limit=150)
     return web.json_response({
         "online": True,
+        "status": _status_snapshot(bot),
         "events": events,
         "event_count": len(events)
     })
@@ -241,7 +280,7 @@ async def recent_logs(request):
         limit = 200
     level = request.query.get("level", "all")
     events = await _get_authorized_log_events(request, limit=limit, level=level)
-    return web.json_response({"logs": events, "count": len(events)})
+    return web.json_response({"status": _status_snapshot(request.app["discord_bot"]), "logs": events, "count": len(events)})
 
 
 
@@ -543,12 +582,54 @@ async def iniciar_api(bot):
     app.router.add_delete("/api/servers/{guild_id}/commands/{command_id}", delete_custom_command)
     app.router.add_get("/api/events", recent_events)
     app.router.add_get("/api/logs", recent_logs)
-    # Chain the existing welcome handler with the activity collector.
+    bot._hc_started_at = time.time()
+    bot._hc_has_connected = False
+
+    # Keep the existing welcome and command-sync handlers while recording activity.
     previous_join_handler = bot.on_member_join
     async def combined_member_join(member):
         await previous_join_handler(member)
         await on_member_join(member)
     bot.on_member_join = combined_member_join
+
+    previous_ready_handler = bot.on_ready
+    async def combined_ready():
+        reconnect = bool(bot._hc_has_connected)
+        bot._hc_has_connected = True
+        for guild in bot.guilds:
+            if reconnect:
+                _event("bot_reconnected", guild, "Hallow Staff recuperou a conexão com o Discord")
+                await _send_discord_alert(guild, "🟢 **Hallow Staff reconectado**\\nA conexão com o Discord foi restabelecida.")
+            else:
+                _event("bot_online", guild, "Hallow Staff iniciou e conectou ao Discord")
+        await previous_ready_handler()
+    bot.on_ready = combined_ready
+
+    previous_disconnect_handler = bot.on_disconnect
+    async def combined_disconnect():
+        for guild in bot.guilds:
+            _event("bot_disconnected", guild, "Hallow Staff perdeu a conexão com o Discord")
+        await previous_disconnect_handler()
+    bot.on_disconnect = combined_disconnect
+
+    previous_resumed_handler = bot.on_resumed
+    async def combined_resumed():
+        for guild in bot.guilds:
+            _event("bot_reconnected", guild, "Sessão do Discord retomada com sucesso")
+            await _send_discord_alert(guild, "🟢 **Hallow Staff reconectado**\\nA sessão do Discord foi retomada.")
+        await previous_resumed_handler()
+    bot.on_resumed = combined_resumed
+
+    previous_guild_join_handler = bot.on_guild_join
+    async def combined_guild_join(guild):
+        await previous_guild_join_handler(guild)
+        _event("server_join", guild, "Hallow Staff foi adicionado ao servidor")
+    bot.on_guild_join = combined_guild_join
+
+    def combined_guild_remove(guild):
+        _event("server_leave", guild, "Hallow Staff foi removido do servidor")
+    bot.on_guild_remove = combined_guild_remove
+
     bot.on_member_remove = on_member_remove
     bot.on_app_command_completion = on_app_command_completion
     runner = web.AppRunner(app, access_log=None)
