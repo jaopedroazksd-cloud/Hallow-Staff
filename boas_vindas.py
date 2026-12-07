@@ -20,13 +20,13 @@ async def enviar_boas_vindas(membro: discord.Member):
         return
 
     embed = discord.Embed(
-        title="<:emoji_149:1579516176369852538>  BEM-VINDO À HORIZON TRADES! <:P_basic:1543787859016945747>",
+        title="<:emoji_149:1579516176369852538>  BEM-VINDO À HORIZON TRADES!",
         description=(
             f"Olá, {membro.mention}! Seja muito bem-vindo(a) à nossa comunidade!\n\n"
             "Esperamos que você encontre boas oportunidades, faça novas amizades "
             "e aproveite tudo o que temos a oferecer!\n\n"
             f"📜 **Comece por aqui:** [Leia nossos termos e regras]({LINK_REGRAS})\n\n"
-            "<a:srdark_c_vermelhorosaflor:1504305469303296192>  "
+            "<:P_basic:1543787859016945747>  "
             "**Aproveite sua estadia e faça parte da Horizon Trades!**"
         ),
         color=COR_BOAS_VINDAS,
