@@ -1,4 +1,4 @@
-const { readSession } = require("../_lib/session");
+const { readSession, allowed } = require("../_lib/session");
 
 module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
@@ -13,7 +13,7 @@ module.exports = async (req, res) => {
     if (req.query.level) query.set("level", String(req.query.level));
     if (req.query.limit) query.set("limit", String(req.query.limit));
     const response = await fetch(base + "/api/logs?" + query.toString(), {
-      headers: { Authorization: "Bearer " + secret, "X-Hallow-User-Id": String(user.id) },
+      headers: { Authorization: "Bearer " + secret, "X-Hallow-User-Id": String(user.id), "X-Hallow-Global-Owner": allowed(String(user.id)) ? "1" : "0" },
       signal: AbortSignal.timeout(10000)
     });
     const body = await response.text();
