@@ -1,8 +1,9 @@
 # Comandos e views extras. Para adicionar algo novo: importe aqui e inclua nas listas.
 from formulario import FormularioView, RevisaoView, formulario, formulario_abrir, formulario_fechar
 from regras import regras
+from boas_vindas import boas_vindas
 
-COMANDOS_EXTRAS = [regras, formulario, formulario_abrir, formulario_fechar]
+COMANDOS_EXTRAS = [regras, formulario, formulario_abrir, formulario_fechar, boas_vindas]
 
 # views persistentes (precisam ser registradas quando o bot liga)
 VIEWS_EXTRAS = [FormularioView, RevisaoView]
