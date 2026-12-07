@@ -1,6 +1,6 @@
 const pages=[...document.querySelectorAll(".page")];const links=[...document.querySelectorAll(".nav-link")];const crumb=document.getElementById("crumb");const sidebar=document.getElementById("sidebar");const toast=document.getElementById("toast");
 function notify(message){toast.textContent=message;toast.classList.add("show");clearTimeout(notify.timer);notify.timer=setTimeout(()=>toast.classList.remove("show"),2600)}
-function openPage(name){const target=document.getElementById("page-"+name);if(!target)return;pages.forEach(p=>p.classList.toggle("active",p===target));links.forEach(l=>l.classList.toggle("active",l.dataset.page===name));const active=links.find(l=>l.dataset.page===name);crumb.textContent=active?active.textContent.trim():name;sidebar.classList.remove("open");window.scrollTo({top:0,behavior:"smooth"});if(name==="live")startLiveMonitor();else stopLiveMonitor();if(name==="logs")loadCentralLogs();if(name==="infrastructure")loadInfrastructure();if(name==="security")loadAccessServers();if(name==="commands"){if(!hallowGuilds.length)loadHallowServers().then(loadCommandWorkspace);else loadCommandWorkspace();}if(name==="flows"){if(!hallowGuilds.length)loadHallowServers().then(loadFlowWorkspace);else loadFlowWorkspace();}}
+function openPage(name){const target=document.getElementById("page-"+name);if(!target)return;pages.forEach(p=>p.classList.toggle("active",p===target));links.forEach(l=>l.classList.toggle("active",l.dataset.page===name));const active=links.find(l=>l.dataset.page===name);crumb.textContent=active?active.textContent.trim():name;sidebar.classList.remove("open");window.scrollTo({top:0,behavior:"smooth"});if(name==="live")startLiveMonitor();else stopLiveMonitor();if(name==="logs")loadCentralLogs();if(name==="infrastructure")loadInfrastructure();if(name==="analytics")loadAnalytics();if(name==="security")loadAccessServers();if(name==="commands"){if(!hallowGuilds.length)loadHallowServers().then(loadCommandWorkspace);else loadCommandWorkspace();}if(name==="flows"){if(!hallowGuilds.length)loadHallowServers().then(loadFlowWorkspace);else loadFlowWorkspace();}}
 links.forEach(link=>link.addEventListener("click",()=>{openPage(link.dataset.page);if(link.dataset.page==="servers")loadHallowServers();}));
 document.querySelectorAll("[data-go]").forEach(button=>button.addEventListener("click",()=>openPage(button.dataset.go)));
 document.getElementById("menuToggle").addEventListener("click",()=>sidebar.classList.toggle("open"));
@@ -381,6 +381,33 @@ document.getElementById("testFlow")?.addEventListener("click",async()=>{
   }catch(error){result.textContent=error.message;}
 });
 
+const analyticsRange=document.getElementById("analyticsRange");
+document.getElementById("refreshAnalytics")?.addEventListener("click",loadAnalytics);
+analyticsRange?.addEventListener("change",loadAnalytics);
+const analyticsLabels={member_join:"Entradas de membros",member_leave:"Saídas de membros",command:"Comandos slash",flow_execution:"Execuções de fluxo",bot_online:"Bot iniciou",bot_reconnected:"Reconexões",error:"Erros",warning:"Avisos",hallow_ai:"Hallow AI"};
+async function loadAnalytics(){
+ const status=document.getElementById("analyticsStatus");if(!status)return;
+ status.textContent="CONSULTANDO EVENTOS...";
+ const days=analyticsRange?.value||"30";
+ try{
+  const response=await fetch("/api/bot/analytics?days="+encodeURIComponent(days),{credentials:"same-origin",cache:"no-store"});
+  const data=await response.json();if(!response.ok)throw new Error(data.error||"Falha ao consultar Analytics");
+  const s=data.summary||{},fmt=n=>Number(n||0).toLocaleString("pt-BR");
+  const cards=[["Eventos registrados",s.total_events,"Todos os eventos","violet","▥"],["Entradas",s.joins,"Membros que entraram","blue","↗"],["Saídas",s.leaves,"Membros que saíram","amber","↘"],["Comandos",s.commands,"Comandos slash usados","violet","⌘"]];
+  document.getElementById("analyticsMetrics").innerHTML=cards.map(c=>'<article class="metric-card"><div class="metric-top"><span>'+c[0]+'</span><span class="metric-icon '+c[3]+'">'+c[4]+'</span></div><strong>'+fmt(c[1])+'</strong><div class="metric-foot"><span class="neutral-tag">'+c[2]+'</span><small>Últimos '+days+' dias</small></div></article>').join("");
+  const daily=data.daily||[],max=Math.max(1,...daily.map(x=>Number(x.total)||0)),w=Math.max(320,daily.length*24),h=190,p=22,ih=h-p*2;
+  const pts=daily.map((d,i)=>({x:p+(daily.length<=1?0:i*(w-p*2)/(daily.length-1)),y:h-p-(Number(d.total)||0)/max*ih,v:Number(d.total)||0,date:d.date}));
+  const line=pts.map(x=>x.x+","+x.y).join(" "),area=pts.length?p+","+(h-p)+" "+line+" "+(w-p)+","+(h-p):"";
+  const labels=pts.filter((x,i)=>i===0||i===pts.length-1||i%Math.max(1,Math.ceil(pts.length/5))===0);
+  document.getElementById("analyticsChart").innerHTML=pts.length?'<div class="chart-scroll"><svg viewBox="0 0 '+w+' '+h+'" role="img" aria-label="Eventos por dia"><line x1="'+p+'" y1="'+(h-p)+'" x2="'+(w-p)+'" y2="'+(h-p)+'" class="chart-axis"/><line x1="'+p+'" y1="'+(h-p-ih/2)+'" x2="'+(w-p)+'" y2="'+(h-p-ih/2)+'" class="chart-gridline"/><polygon points="'+area+'" class="chart-area"/><polyline points="'+line+'" class="chart-line"/>'+pts.map(x=>'<circle cx="'+x.x+'" cy="'+x.y+'" r="2.8" class="chart-point"><title>'+x.date+': '+x.v+' eventos</title></circle>').join("")+labels.map(x=>'<text x="'+x.x+'" y="'+(h-3)+'" text-anchor="middle" class="chart-label">'+x.date.slice(5)+'</text>').join("")+'</svg></div>':'<div class="empty-state"><b>Sem eventos neste período</b><small>Os registros aparecerão aqui conforme o bot gerar atividade.</small></div>';
+  const types=data.event_types||[],sum=Math.max(1,types.reduce((n,x)=>n+Number(x.count||0),0));
+  document.getElementById("analyticsTypes").innerHTML=types.length?types.slice(0,8).map(x=>'<div class="breakdown-row"><div class="breakdown-head"><span>'+escapeHtml(analyticsLabels[x.type]||x.type.replaceAll("_"," "))+'</span><b>'+fmt(x.count)+'</b></div><div class="breakdown-track"><i style="width:'+Math.max(2,Number(x.count||0)/sum*100)+'%"></i></div></div>').join(""):'<div class="empty-state"><b>Nenhum tipo de evento registrado</b></div>';
+  const servers=data.top_servers||[],top=Math.max(1,...servers.map(x=>Number(x.events)||0));
+  document.getElementById("analyticsServers").innerHTML=servers.length?servers.map(x=>'<div class="breakdown-row"><div class="breakdown-head"><span>'+escapeHtml(x.guild_name||"Servidor")+'</span><b>'+fmt(x.events)+'</b></div><div class="breakdown-track"><i style="width:'+Math.max(2,Number(x.events||0)/top*100)+'%"></i></div></div>').join(""):'<div class="empty-state"><b>Sem atividade no período</b></div>';
+  status.textContent=(data.scope==="global"?"VISÃO GLOBAL":"SERVIDORES AUTORIZADOS")+" · "+days+" DIAS";
+  document.getElementById("analyticsFootnote").textContent=fmt(s.active_servers)+" servidores com atividade. Os dados refletem eventos persistidos e acessíveis à sua conta; não há preenchimento de histórico anterior.";
+ }catch(error){status.textContent="FALHA AO CARREGAR ANALYTICS";["analyticsChart","analyticsTypes","analyticsServers"].forEach(id=>{const el=document.getElementById(id);if(el)el.innerHTML='<div class="empty-state"><b>Não foi possível carregar os dados</b><small>'+escapeHtml(error.message)+'</small></div>';});}
+}
 async function loadInfrastructure(){
   const status=document.getElementById("infraStatus"),services=document.getElementById("infraServices");
   if(!status||!services)return;
