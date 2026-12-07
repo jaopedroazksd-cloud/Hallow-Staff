@@ -6,6 +6,9 @@ TOKEN = os.getenv('DISCORD_TOKEN')  # o token vem de variável de ambiente
 COR = 0x5865F2
 EMOJI_SETA = discord.PartialEmoji.from_str('<:setabranca:1550059933582499913>')
 
+# guarda o tópico aberto de cada pessoa por opção: (id do usuário, opção) -> id do tópico
+ABERTOS: dict[tuple[int, str], int] = {}
+
 # ============================================================
 # TAGS: (tag, ID do cargo)
 # ============================================================
@@ -35,7 +38,7 @@ Aqui você encontra tudo o que precisa para atuar na equipe, organizado em um s�
 > 📌 **Funções** — requisitos e responsabilidades de cada cargo
 > 🏷️ **Tags** — escolha e copie a tag do seu cargo
 
--# Selecione uma opção no menu abaixo para ver o conteúdo.'''
+-# Selecione uma opção no menu abaixo. Um tópico privado será criado só para você e você pode excluí-lo quando quiser.'''
 
 TEXTO_TERMOS = '''# <a:B_livro:1504305500911567031>  : | REGRAS STAFF |<a:B_livro:1504305500911567031>  : 
 **regras gerais;**
@@ -133,7 +136,6 @@ TEXTO_HIERARQUIA = '''# Cargos
 * <@&1568710416719417436> 
 * <@&1568710471102758993>'''
 
-# 'canal' = ID do canal para o botão "Ir para o canal"
 CENTRAL = {
     'hierarquia': {
         'label': 'Staff Hierarquia',
@@ -141,7 +143,6 @@ CENTRAL = {
         'desc': 'Hierarquia completa da Staff',
         'titulo': None,
         'texto': TEXTO_HIERARQUIA,
-        'canal': 1568688250821021777,
     },
     'termos': {
         'label': 'Staff Termos',
@@ -149,7 +150,6 @@ CENTRAL = {
         'desc': 'Regras e termos da equipe',
         'titulo': None,
         'texto': TEXTO_TERMOS,
-        'canal': 1545214738617868368,
     },
     'funcoes': {
         'label': 'Staff Funções',
@@ -157,7 +157,6 @@ CENTRAL = {
         'desc': 'Funções e responsabilidades',
         'titulo': None,
         'texto': TEXTO_FUNCOES,
-        'canal': 1545214755126509728,
     },
     'tags': {
         'label': 'Staff Tags',
@@ -165,7 +164,6 @@ CENTRAL = {
         'desc': 'Escolha e copie a sua tag',
         'titulo': '🏷️ Staff Tags',
         'texto': TEXTO_TAGS + '\n\nSelecione abaixo a tag desejada para copiar.',
-        'canal': 1576865793990332436,
     },
 }
 # ============================================================
@@ -176,24 +174,15 @@ def montar_embed(chave: str) -> discord.Embed:
     return discord.Embed(title=d['titulo'], description=d['texto'], color=COR)
 
 
-def botao_canal(guild_id: int, canal_id: int) -> discord.ui.Button:
-    return discord.ui.Button(
-        style=discord.ButtonStyle.link,
-        label='Ir para o canal',
-        emoji=EMOJI_SETA,
-        url=f'https://discord.com/channels/{guild_id}/{canal_id}',
-    )
-
-
 class TagsSelect(discord.ui.Select):
-    def __init__(self, guild: discord.Guild | None):
+    def __init__(self, guild: discord.Guild | None = None):
         options = []
         for i, (tag, rid) in enumerate(TAGS):
             role = guild.get_role(rid) if guild else None
             options.append(
                 discord.SelectOption(label=tag, value=str(i), description=role.name[:100] if role else None)
             )
-        super().__init__(placeholder='Escolha sua tag...', options=options)
+        super().__init__(custom_id='staff_tags_select', placeholder='Escolha sua tag...', options=options)
 
     async def callback(self, interaction: discord.Interaction):
         tag, _ = TAGS[int(self.values[0])]
@@ -203,11 +192,38 @@ class TagsSelect(discord.ui.Select):
         )
 
 
-class TagsView(discord.ui.View):
-    def __init__(self, guild: discord.Guild | None, guild_id: int, canal_id: int):
-        super().__init__(timeout=180)
-        self.add_item(TagsSelect(guild))
-        self.add_item(botao_canal(guild_id, canal_id))
+class BotaoExcluir(discord.ui.Button):
+    def __init__(self):
+        super().__init__(
+            style=discord.ButtonStyle.danger,
+            label='Excluir tópico',
+            emoji='🗑️',
+            custom_id='staff_excluir_topico',
+        )
+
+    async def callback(self, interaction: discord.Interaction):
+        canal = interaction.channel
+        if not isinstance(canal, discord.Thread):
+            await interaction.response.send_message('Isso só funciona dentro do tópico.', ephemeral=True)
+            return
+        await interaction.response.send_message('🗑️ Excluindo o tópico...', ephemeral=True)
+        try:
+            await canal.delete()
+        except discord.Forbidden:
+            await interaction.followup.send(
+                'Não tenho permissão para excluir (preciso de **Gerenciar Tópicos**). Arquivei o tópico no lugar.',
+                ephemeral=True,
+            )
+            await canal.edit(archived=True)
+
+
+class TopicoView(discord.ui.View):
+    # view persistente dentro do tópico: funciona mesmo após reiniciar o bot
+    def __init__(self, guild: discord.Guild | None = None, tags: bool = False):
+        super().__init__(timeout=None)
+        if tags:
+            self.add_item(TagsSelect(guild))
+        self.add_item(BotaoExcluir())
 
 
 class CentralSelect(discord.ui.Select):
@@ -220,15 +236,49 @@ class CentralSelect(discord.ui.Select):
 
     async def callback(self, interaction: discord.Interaction):
         chave = self.values[0]
-        canal_id = CENTRAL[chave]['canal']
-        if chave == 'tags':
-            view = TagsView(interaction.guild, interaction.guild_id, canal_id)
-        else:
-            view = discord.ui.View(timeout=None)
-            view.add_item(botao_canal(interaction.guild_id, canal_id))
-        await interaction.response.send_message(embed=montar_embed(chave), view=view, ephemeral=True)
+        d = CENTRAL[chave]
+        await interaction.response.defer(ephemeral=True)
         # reseta o menu para poder escolher a mesma opção de novo
         await interaction.message.edit(view=CentralView())
+
+        guild = interaction.guild
+        usuario = interaction.user
+        topico = guild.get_thread(ABERTOS.get((usuario.id, chave), 0))
+
+        if topico is None or topico.archived:
+            canal = interaction.channel
+            if not isinstance(canal, discord.TextChannel):
+                await interaction.followup.send('Use a central em um canal de texto.', ephemeral=True)
+                return
+            emoji = d['emoji']
+            nome = f'{emoji} {d["label"]} | {usuario.display_name}'[:100]
+            try:
+                topico = await canal.create_thread(
+                    name=nome,
+                    type=discord.ChannelType.private_thread,
+                    invitable=False,
+                    auto_archive_duration=60,
+                )
+                await topico.add_user(usuario)
+            except discord.Forbidden:
+                await interaction.followup.send(
+                    'Não tenho permissão para criar tópicos neste canal. Avise um administrador.',
+                    ephemeral=True,
+                )
+                return
+            ABERTOS[(usuario.id, chave)] = topico.id
+            await topico.send(embed=montar_embed(chave), view=TopicoView(guild, tags=(chave == 'tags')))
+
+        link = discord.ui.View(timeout=None)
+        link.add_item(
+            discord.ui.Button(
+                style=discord.ButtonStyle.link,
+                label='Ir para o tópico',
+                emoji=EMOJI_SETA,
+                url=topico.jump_url,
+            )
+        )
+        await interaction.followup.send(f'Seu tópico está pronto: {topico.mention}', view=link, ephemeral=True)
 
 
 class CentralView(discord.ui.View):
@@ -245,6 +295,8 @@ class Bot(discord.Client):
 
     async def setup_hook(self):
         self.add_view(CentralView())
+        self.add_view(TopicoView())
+        self.add_view(TopicoView(tags=True))
 
     async def sincronizar_servidor(self, guild: discord.Guild):
         # registra o /staff direto no servidor (aparece na hora)
