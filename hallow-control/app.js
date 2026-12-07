@@ -390,7 +390,7 @@ async function loadAnalytics(){
  status.textContent="CONSULTANDO EVENTOS...";
  const days=analyticsRange?.value||"30";
  try{
-  const response=await fetch("/api/bot/analytics?days="+encodeURIComponent(days),{credentials:"same-origin",cache:"no-store"});
+  const response=await fetch("/api/bot/events?analytics=1&days="+encodeURIComponent(days),{credentials:"same-origin",cache:"no-store"});
   const data=await response.json();if(!response.ok)throw new Error(data.error||"Falha ao consultar Analytics");
   const s=data.summary||{},fmt=n=>Number(n||0).toLocaleString("pt-BR");
   const cards=[["Eventos registrados",s.total_events,"Todos os eventos","violet","▥"],["Entradas",s.joins,"Membros que entraram","blue","↗"],["Saídas",s.leaves,"Membros que saíram","amber","↘"],["Comandos",s.commands,"Comandos slash usados","violet","⌘"]];
