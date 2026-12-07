@@ -144,10 +144,14 @@ async def iniciar_api(bot):
     app.router.add_get("/api/servers", servers)
     app.router.add_get("/api/servers/{guild_id}", server_detail)
     app.router.add_get("/api/events", recent_events)
-    # Add listeners instead of replacing Bot.on_member_join, which sends welcome messages.
-    bot.add_listener(on_member_join, "on_member_join")
-    bot.add_listener(on_member_remove, "on_member_remove")
-    bot.add_listener(on_app_command_completion, "on_app_command_completion")
+    # Chain the existing welcome handler with the activity collector.
+    previous_join_handler = bot.on_member_join
+    async def combined_member_join(member):
+        await previous_join_handler(member)
+        await on_member_join(member)
+    bot.on_member_join = combined_member_join
+    bot.on_member_remove = on_member_remove
+    bot.on_app_command_completion = on_app_command_completion
     runner = web.AppRunner(app, access_log=None)
     await runner.setup()
     port = int(os.getenv("PORT", "8080"))
