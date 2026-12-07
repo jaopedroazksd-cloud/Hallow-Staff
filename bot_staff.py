@@ -4,6 +4,7 @@ from discord import app_commands
 
 TOKEN = os.getenv('DISCORD_TOKEN')  # o token vem de variável de ambiente
 COR = 0x5865F2
+EMOJI_SETA = discord.PartialEmoji.from_str('<:setabranca:1550059933582499913>')
 
 # ============================================================
 # TAGS: (tag, ID do cargo)
@@ -132,6 +133,7 @@ TEXTO_HIERARQUIA = '''# Cargos
 * <@&1568710416719417436> 
 * <@&1568710471102758993>'''
 
+# 'canal' = ID do canal para o botão "Ir para o canal"
 CENTRAL = {
     'hierarquia': {
         'label': 'Staff Hierarquia',
@@ -139,6 +141,7 @@ CENTRAL = {
         'desc': 'Hierarquia completa da Staff',
         'titulo': None,
         'texto': TEXTO_HIERARQUIA,
+        'canal': 1568688250821021777,
     },
     'termos': {
         'label': 'Staff Termos',
@@ -146,6 +149,7 @@ CENTRAL = {
         'desc': 'Regras e termos da equipe',
         'titulo': None,
         'texto': TEXTO_TERMOS,
+        'canal': 1545214738617868368,
     },
     'funcoes': {
         'label': 'Staff Funções',
@@ -153,6 +157,7 @@ CENTRAL = {
         'desc': 'Funções e responsabilidades',
         'titulo': None,
         'texto': TEXTO_FUNCOES,
+        'canal': 1545214755126509728,
     },
     'tags': {
         'label': 'Staff Tags',
@@ -160,6 +165,7 @@ CENTRAL = {
         'desc': 'Escolha e copie a sua tag',
         'titulo': '🏷️ Staff Tags',
         'texto': TEXTO_TAGS + '\n\nSelecione abaixo a tag desejada para copiar.',
+        'canal': 1576865793990332436,
     },
 }
 # ============================================================
@@ -168,6 +174,15 @@ CENTRAL = {
 def montar_embed(chave: str) -> discord.Embed:
     d = CENTRAL[chave]
     return discord.Embed(title=d['titulo'], description=d['texto'], color=COR)
+
+
+def botao_canal(guild_id: int, canal_id: int) -> discord.ui.Button:
+    return discord.ui.Button(
+        style=discord.ButtonStyle.link,
+        label='Ir para o canal',
+        emoji=EMOJI_SETA,
+        url=f'https://discord.com/channels/{guild_id}/{canal_id}',
+    )
 
 
 class TagsSelect(discord.ui.Select):
@@ -189,9 +204,10 @@ class TagsSelect(discord.ui.Select):
 
 
 class TagsView(discord.ui.View):
-    def __init__(self, guild: discord.Guild | None):
+    def __init__(self, guild: discord.Guild | None, guild_id: int, canal_id: int):
         super().__init__(timeout=180)
         self.add_item(TagsSelect(guild))
+        self.add_item(botao_canal(guild_id, canal_id))
 
 
 class CentralSelect(discord.ui.Select):
@@ -204,12 +220,13 @@ class CentralSelect(discord.ui.Select):
 
     async def callback(self, interaction: discord.Interaction):
         chave = self.values[0]
+        canal_id = CENTRAL[chave]['canal']
         if chave == 'tags':
-            await interaction.response.send_message(
-                embed=montar_embed(chave), view=TagsView(interaction.guild), ephemeral=True
-            )
+            view = TagsView(interaction.guild, interaction.guild_id, canal_id)
         else:
-            await interaction.response.send_message(embed=montar_embed(chave), ephemeral=True)
+            view = discord.ui.View(timeout=None)
+            view.add_item(botao_canal(interaction.guild_id, canal_id))
+        await interaction.response.send_message(embed=montar_embed(chave), view=view, ephemeral=True)
         # reseta o menu para poder escolher a mesma opção de novo
         await interaction.message.edit(view=CentralView())
 
