@@ -94,14 +94,16 @@ async def responder_hallow(message, bot_user):
                         print(f"Roteia API HTTP {response.status}: {detalhe}")
                         resposta = "⚠️ Não consegui acessar o modelo agora. Tente novamente em instantes."
                     else:
-                        resposta = (
-                            data.get("choices", [{}])[0]
-                            .get("message", {})
-                            .get("content", "")
-                            .strip()
-                        )
+                        # Protege contra respostas sem choices/message/content ou com content nulo.
+                        try:
+                            conteudo = data["choices"][0]["message"]["content"]
+                        except (KeyError, IndexError, TypeError):
+                            conteudo = None
+
+                        resposta = conteudo.strip() if isinstance(conteudo, str) else ""
                         if not resposta:
-                            resposta = "Não consegui formular uma resposta agora. Pode tentar novamente?"
+                            print(f"Roteia API: resposta sem conteúdo ou formato inesperado: {data}")
+                            resposta = "⚠️ Recebi uma resposta vazia do modelo. Tente novamente em instantes."
         except (aiohttp.ClientError, asyncio.TimeoutError) as erro:
             print(f"Falha na API Roteia: {erro}")
             resposta = "⚠️ A conexão com minha IA falhou. Tente novamente daqui a pouco."
