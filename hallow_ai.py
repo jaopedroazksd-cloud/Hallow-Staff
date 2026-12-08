@@ -23,6 +23,21 @@ MAX_INPUT = 3500
 _lock = asyncio.Lock()
 
 
+def aplicar_configuracao_control():
+    global ROTEIA_MODEL, SYSTEM_PROMPT, MAX_HISTORY
+    try:
+        rows = q("SELECT key, value FROM hallow_control_config WHERE key IN ('ai_model','ai_system_prompt','memory_limit')", fetch=True)
+        config = {str(key): str(value) for key, value in rows}
+        if config.get("ai_model"):
+            ROTEIA_MODEL = config["ai_model"]
+        if config.get("ai_system_prompt"):
+            SYSTEM_PROMPT = config["ai_system_prompt"]
+        if config.get("memory_limit"):
+            MAX_HISTORY = min(max(int(config["memory_limit"]), 4), 40)
+    except Exception as error:
+        print(f"[Hallow AI] Não foi possível carregar configuração do painel: {error}")
+
+
 def salvar_mensagem(guild_id, user_id, role, content):
     q(
         "INSERT INTO hallow_memoria (guild_id, user_id, role, content, ts) VALUES (?, ?, ?, ?, ?)",
@@ -53,6 +68,7 @@ def carregar_historico(guild_id, user_id):
 
 
 async def responder_hallow(message, bot_user):
+    aplicar_configuracao_control()
     if not ROTEIA_API_KEY:
         await message.reply(
             "⚠️ Minha API ainda não está configurada. O administrador precisa adicionar ROTEIA_API_KEY no Railway.",
