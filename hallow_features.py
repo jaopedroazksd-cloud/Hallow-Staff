@@ -393,7 +393,7 @@ async def sugestao_revisar(interaction: discord.Interaction, numero: int, status
     if msg:
         embed=msg.embeds[0]
         label={"approved":"✅ Aprovada","pending":"🕒 Em análise","rejected":"❌ Rejeitada"}[status.value]
-        field=next((i for i,fld in enumerate(embed.fields) if fld.name in ("Estado","Decisão")),None)
+        field=next((i for i,fld in enumerate(embed.fields) if fld.name in ("Estado","Decisão","📌 Status")),None)
         if field is None: embed.add_field(name="Decisão",value=label,inline=False)
         else: embed.set_field_at(field,name="Decisão",value=label,inline=False)
         if resposta: embed.add_field(name="Resposta da equipe",value=resposta[:900],inline=False)
