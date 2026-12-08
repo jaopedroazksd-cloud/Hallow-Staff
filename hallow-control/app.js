@@ -226,7 +226,7 @@ async function checkSession(){try{const response=await fetch("/api/auth/me",{cre
 loginButton.addEventListener("click",()=>{loginButton.disabled=true;loginButton.textContent="Conectando ao Discord…";window.location.href="/api/auth/discord";});
 document.getElementById("logoutButton").addEventListener("click",async()=>{await fetch("/api/auth/logout",{method:"POST",credentials:"same-origin"});window.location.reload();});
 const authResult=new URLSearchParams(window.location.search).get("auth");if(authResult==="denied")showLogin("Sua conta Discord ainda não está autorizada para esta central.","Peça ao proprietário para incluir seu ID na lista de acesso.");else if(authResult==="setup")showLogin("A autenticação ainda não foi configurada.","As credenciais do Discord e a chave de sessão precisam ser adicionadas no Vercel.");else if(authResult)showLogin("Não foi possível concluir o login Discord.","Tente novamente. Se persistir, revise a configuração OAuth.");
-checkSession().then(()=>{if(!document.getElementById("appShell").hidden)loadHallowServers();});
+checkSession().then(()=>{if(!document.getElementById("appShell").hidden){loadHallowServers();loadOverview();}});
 
 let hallowGuilds=[];
 const permissionLabels={administrator:"Administrador",manage_guild:"Gerenciar servidor",manage_roles:"Gerenciar cargos",manage_channels:"Gerenciar canais",manage_messages:"Gerenciar mensagens",kick_members:"Expulsar membros",ban_members:"Banir membros",moderate_members:"Moderar membros",view_audit_log:"Ver registro de auditoria",send_messages:"Enviar mensagens",read_message_history:"Ler histórico"};
