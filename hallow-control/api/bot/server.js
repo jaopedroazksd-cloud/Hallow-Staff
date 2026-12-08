@@ -9,6 +9,7 @@ const moduleRoutes = {
   settings: "/api/control/settings",
   moderation: "/api/control/moderation",
   tickets: "/api/control/tickets",
+  community: "/api/control/community",
   tickets_panel: "/api/control/tickets/panel"
 };
 
