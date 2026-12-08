@@ -200,7 +200,7 @@ class SuggestionModal(discord.ui.Modal, title="Enviar sugestão"):
         msg = await channel.send(embed=embed, view=SuggestionVoteView())
         thread = None
         try:
-            thread_title = f"💬 Sugestão #{sid} • {content.replace(chr(10), " ")[:75]}"
+            thread_title = f"💬 Sugestão #{sid} • {content.replace(chr(10), '-')[:75]}"
             thread = await msg.create_thread(name=thread_title[:100], auto_archive_duration=1440)
             await thread.send(f"💡 **Discussão da sugestão #{sid}**\nAutor: {interaction.user.mention}\n\nEste é o espaço público para conversar sobre a proposta. Mantenha o respeito, apresente argumentos e ajude a equipe a avaliar a ideia.", allowed_mentions=discord.AllowedMentions(users=True))
             embed.set_field_at(3, name="💬 Discussão", value=f"[Entrar no tópico]({thread.jump_url})", inline=False)
