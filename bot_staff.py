@@ -382,10 +382,11 @@ async def aviso(
         return
     motivo = motivo[:500]
     prova_url = prova.url if prova else None
-    q(
+    aviso_id = q(
         'INSERT INTO avisos (user_id, autor_id, motivo, prova, ts) VALUES (?, ?, ?, ?, ?)',
         (membro.id, interaction.user.id, motivo, prova_url, int(time.time())),
     )
+    award_points(interaction.guild.id, interaction.user.id, 1, 'warning_applied', aviso_id)
     total = q('SELECT COUNT(*) FROM avisos WHERE user_id = ?', (membro.id,), fetch=True)[0][0]
 
     embed = discord.Embed(title=f'⚠️ Aviso {total}/{LIMITE_AVISOS}', color=COR_AVISO)
@@ -587,6 +588,17 @@ async def help_hallow(interaction: discord.Interaction):
             '• Gestão de acessos e permissões da staff\n'
             '• Hallow Moderation — ferramentas de moderação disponíveis conforme configuração\n'
             '• Hallow Tickets — painel e atendimento por tickets após configurar o servidor'
+        ),
+        inline=False,
+    )
+    painel.add_field(
+        name='🏆 Novos sistemas da comunidade',
+        value=(
+            '• /desempenho ranking e /desempenho ver — pontos da staff\n'
+            '• /perfil — ficha do membro e histórico\n'
+            '• /antiraid — alertas de entradas em massa e spam\n'
+            '• /sorteio criar, encerrar e rerolar — sorteios com participantes e vencedores\n'
+            '• /sugestoes e /sugestao_revisar — votação e análise de ideias'
         ),
         inline=False,
     )
