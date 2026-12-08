@@ -53,9 +53,6 @@ def init_features():
             raid_limit INTEGER NOT NULL DEFAULT 8, raid_window INTEGER NOT NULL DEFAULT 20,
             raid_alert_channel_id TEXT
         )""")
-        cols = {r[1] for r in con.execute("PRAGMA table_info(hallow_tickets)")}
-        if "assigned_to" not in cols:
-            con.execute("ALTER TABLE hallow_tickets ADD COLUMN assigned_to TEXT")
 
 
 def award_points(guild_id, user_id, points, action, reference_id):
