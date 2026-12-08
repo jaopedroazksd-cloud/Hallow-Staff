@@ -11,6 +11,8 @@ from util import DB_PATH, eh_superior, eh_staff
 
 RED = 0xE83F59
 RAID_WINDOWS = defaultdict(lambda: deque())
+MESSAGE_WINDOWS = defaultdict(lambda: deque())
+REPEATED_MESSAGES = defaultdict(lambda: deque())
 
 
 def db():
@@ -224,6 +226,7 @@ class GiveawayGroup(app_commands.Group):
         if cargo: embed.add_field(name="Requisito",value=cargo.mention)
         msg=await target.send(embed=embed,view=GiveawayJoinView())
         with db() as con: con.execute("UPDATE hallow_giveaways SET message_id=? WHERE id=?",(str(msg.id),gid))
+        award_points(interaction.guild.id, interaction.user.id, 1, "giveaway_created", gid)
         await interaction.response.send_message(f"Sorteio **#{gid}** publicado em {target.mention}.",ephemeral=True)
     @app_commands.command(name="encerrar",description="Encerra um sorteio e escolhe os vencedores")
     async def encerrar(self,interaction:discord.Interaction,numero:int):
@@ -254,6 +257,37 @@ async def finish_giveaway(interaction,gid,reroll=False):
             await msg.edit(embed=embed,view=None)
     await interaction.response.send_message(("Novos vencedores: " if reroll else "Sorteio encerrado. Vencedores: ")+(", ".join(f"<@{x}>" for x in winners) if winners else "nenhum participante."))
 
+
+
+@app_commands.command(name="sugestao_revisar",description="Aprova, rejeita ou responde a uma sugestão")
+@app_commands.describe(numero="Número da sugestão",status="Decisão da equipe",resposta="Resposta pública opcional")
+@app_commands.choices(status=[
+    app_commands.Choice(name="Aprovada",value="approved"),
+    app_commands.Choice(name="Em análise",value="pending"),
+    app_commands.Choice(name="Rejeitada",value="rejected"),
+])
+async def sugestao_revisar(interaction: discord.Interaction, numero: int, status: app_commands.Choice[str], resposta: str = None):
+    if not staff_check(interaction):
+        await interaction.response.send_message("Somente a administração pode revisar sugestões.",ephemeral=True); return
+    with db() as con:
+        row=con.execute("SELECT channel_id,message_id,author_id,content FROM hallow_suggestions WHERE id=? AND guild_id=?",(numero,str(interaction.guild.id))).fetchone()
+        if not row:
+            await interaction.response.send_message("Sugestão não encontrada.",ephemeral=True); return
+        con.execute("UPDATE hallow_suggestions SET status=? WHERE id=?",(status.value,numero))
+    channel=interaction.guild.get_channel(int(row[0])); msg=None
+    if channel and row[1]:
+        try: msg=await channel.fetch_message(int(row[1]))
+        except (discord.NotFound,discord.HTTPException): pass
+    if msg:
+        embed=msg.embeds[0]
+        label={"approved":"✅ Aprovada","pending":"🕒 Em análise","rejected":"❌ Rejeitada"}[status.value]
+        field=next((i for i,fld in enumerate(embed.fields) if fld.name in ("Estado","Decisão")),None)
+        if field is None: embed.add_field(name="Decisão",value=label,inline=False)
+        else: embed.set_field_at(field,name="Decisão",value=label,inline=False)
+        if resposta: embed.add_field(name="Resposta da equipe",value=resposta[:900],inline=False)
+        await msg.edit(embed=embed,view=SuggestionVoteView() if status.value=="pending" else None)
+    award_points(interaction.guild.id,interaction.user.id,1,"suggestion_reviewed",numero)
+    await interaction.response.send_message(f"Sugestão **#{numero}** atualizada: {label}.",ephemeral=True)
 
 @app_commands.command(name="antiraid",description="Ativa ou configura a proteção contra entradas em massa")
 @app_commands.describe(ativo="Ativar ou desativar",limite="Entradas para disparar alerta (3 a 30)",janela="Janela em segundos (5 a 120)",canal_alertas="Canal para alertas")
@@ -291,9 +325,41 @@ async def on_feature_member_join(member):
             except discord.HTTPException: pass
 
 
-def feature_commands():
+
+async def on_feature_message(message):
+    if not message.guild or message.author.bot:
+        return
+    with db() as con:
+        row=con.execute("SELECT raid_enabled,raid_window,raid_alert_channel_id FROM hallow_feature_settings WHERE guild_id=?",(str(message.guild.id),)).fetchone()
+    if not row or not row[0]:
+        return
+    _,window_seconds,channel_id=row
+    key=(message.guild.id,message.author.id)
+    now=time.monotonic()
+    recent=MESSAGE_WINDOWS[key]
+    recent.append(now)
+    while recent and now-recent[0]>8: recent.popleft()
+    content=" ".join((message.content or "").casefold().split())
+    repeated=REPEATED_MESSAGES[key]
+    if content:
+        repeated.append((now,content))
+        while repeated and now-repeated[0][0]>20: repeated.popleft()
+    spam=len(recent)>=6 or (content and sum(1 for _,item in repeated if item==content)>=3)
+    if not spam:
+        return
+    alert_key=f"spam:{message.guild.id}:{message.author.id}:{int(now//20)}"
+    with db() as con:
+        con.execute("CREATE TABLE IF NOT EXISTS hallow_raid_alerts (alert_key TEXT PRIMARY KEY, created_at TEXT NOT NULL)")
+        cur=con.execute("INSERT OR IGNORE INTO hallow_raid_alerts (alert_key,created_at) VALUES (?,?)",(alert_key,datetime.now(timezone.utc).isoformat()))
+    if cur.rowcount:
+        channel=message.guild.get_channel(int(channel_id)) if channel_id and str(channel_id).isdigit() else message.guild.system_channel
+        if channel:
+            try: await channel.send(f"⚠️ **Possível spam detectado**: {message.author.mention} enviou mensagens em sequência ou repetidas em <#{message.channel.id}>. A equipe deve revisar.")
+            except discord.HTTPException: pass
+
+\ndef feature_commands():
     init_features()
-    return [PerformanceGroup(), GiveawayGroup(), perfil, sugestoes, antiraid]
+    return [PerformanceGroup(), GiveawayGroup(), perfil, sugestoes, sugestao_revisar, antiraid]
 
 
 def feature_views():
