@@ -51,8 +51,11 @@ def init_features():
         con.execute("""CREATE TABLE IF NOT EXISTS hallow_feature_settings (
             guild_id TEXT PRIMARY KEY, raid_enabled INTEGER NOT NULL DEFAULT 0,
             raid_limit INTEGER NOT NULL DEFAULT 8, raid_window INTEGER NOT NULL DEFAULT 20,
-            raid_alert_channel_id TEXT
+            raid_alert_channel_id TEXT, points_channel_id TEXT
         )""")
+        feature_columns = {row[1] for row in con.execute("PRAGMA table_info(hallow_feature_settings)")}
+        if "points_channel_id" not in feature_columns:
+            con.execute("ALTER TABLE hallow_feature_settings ADD COLUMN points_channel_id TEXT")
 
 
 def award_points(guild_id, user_id, points, action, reference_id):
@@ -66,6 +69,36 @@ def award_points(guild_id, user_id, points, action, reference_id):
         return cur.rowcount == 1
 
 
+async def register_points(bot, guild_id, user_id, points, action, reference_id):
+    created = award_points(guild_id, user_id, points, action, reference_id)
+    if not created:
+        return False
+    with db() as con:
+        row = con.execute("SELECT points_channel_id FROM hallow_feature_settings WHERE guild_id=?", (str(guild_id),)).fetchone()
+        total = con.execute("SELECT COALESCE(SUM(points),0) FROM hallow_staff_points WHERE guild_id=? AND user_id=?", (str(guild_id),str(user_id))).fetchone()[0]
+    if row and row[0]:
+        guild = bot.get_guild(int(guild_id))
+        channel = guild.get_channel(int(row[0])) if guild else None
+        if channel:
+            labels = {
+                "ticket_closed":"Ticket assumido e concluído",
+                "warning_applied":"Aviso aplicado",
+                "moderation_timeout":"Timeout aplicado",
+                "moderation_kick":"Membro expulso",
+                "moderation_ban":"Membro banido",
+                "giveaway_created":"Sorteio criado",
+                "suggestion_reviewed":"Sugestão revisada",
+            }
+            embed = discord.Embed(title="⭐ Ponto registrado", description=f"<@{user_id}> recebeu **+{points} ponto(s)**.", color=RED)
+            embed.add_field(name="Ação", value=labels.get(action, action.replace("_"," ").title()), inline=True)
+            embed.add_field(name="Total acumulado", value=f"**{total} pontos**", inline=True)
+            try:
+                await channel.send(embed=embed, allowed_mentions=discord.AllowedMentions(users=True))
+            except discord.HTTPException:
+                pass
+    return True
+
+
 def staff_check(interaction):
     return interaction.guild and (eh_superior(interaction.user) or interaction.user.guild_permissions.manage_guild)
 
@@ -73,6 +106,15 @@ def staff_check(interaction):
 class PerformanceGroup(app_commands.Group):
     def __init__(self):
         super().__init__(name="desempenho", description="Pontuação e ranking da equipe")
+
+    @app_commands.command(name="canal", description="Define o canal que recebe cada ponto registrado")
+    @app_commands.describe(canal="Canal de avisos de pontuação")
+    async def canal(self, interaction: discord.Interaction, canal: discord.TextChannel):
+        if not staff_check(interaction):
+            await interaction.response.send_message("Somente a administração pode configurar este canal.", ephemeral=True); return
+        with db() as con:
+            con.execute("INSERT INTO hallow_feature_settings (guild_id,points_channel_id) VALUES (?,?) ON CONFLICT(guild_id) DO UPDATE SET points_channel_id=excluded.points_channel_id", (str(interaction.guild.id),str(canal.id)))
+        await interaction.response.send_message(f"Pronto! Cada ponto registrado será anunciado em {canal.mention}.", ephemeral=True)
 
     @app_commands.command(name="ranking", description="Mostra o ranking de desempenho da staff")
     @app_commands.describe(periodo="Período do ranking")
@@ -223,7 +265,7 @@ class GiveawayGroup(app_commands.Group):
         if cargo: embed.add_field(name="Requisito",value=cargo.mention)
         msg=await target.send(embed=embed,view=GiveawayJoinView())
         with db() as con: con.execute("UPDATE hallow_giveaways SET message_id=? WHERE id=?",(str(msg.id),gid))
-        award_points(interaction.guild.id, interaction.user.id, 1, "giveaway_created", gid)
+        await register_points(interaction.client, interaction.guild.id, interaction.user.id, 1, "giveaway_created", gid)
         await interaction.response.send_message(f"Sorteio **#{gid}** publicado em {target.mention}.",ephemeral=True)
     @app_commands.command(name="encerrar",description="Encerra um sorteio e escolhe os vencedores")
     async def encerrar(self,interaction:discord.Interaction,numero:int):
@@ -310,7 +352,7 @@ async def sugestao_revisar(interaction: discord.Interaction, numero: int, status
         else: embed.set_field_at(field,name="Decisão",value=label,inline=False)
         if resposta: embed.add_field(name="Resposta da equipe",value=resposta[:900],inline=False)
         await msg.edit(embed=embed,view=SuggestionVoteView() if status.value=="pending" else None)
-    award_points(interaction.guild.id,interaction.user.id,1,"suggestion_reviewed",numero)
+    await register_points(interaction.client,interaction.guild.id,interaction.user.id,1,"suggestion_reviewed",numero)
     await interaction.response.send_message(f"Sugestão **#{numero}** atualizada: {label}.",ephemeral=True)
 
 @app_commands.command(name="antiraid",description="Ativa ou configura a proteção contra entradas em massa")
