@@ -37,6 +37,11 @@ def _init_event_storage():
         con.execute("CREATE INDEX IF NOT EXISTS idx_hc_events_guild_id ON hallow_control_events (guild_id, id DESC)")
         con.execute("CREATE INDEX IF NOT EXISTS idx_hc_events_type_id ON hallow_control_events (type, id DESC)")
         con.execute("""
+            CREATE TABLE IF NOT EXISTS hallow_control_config (
+                key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL
+            )
+        """)
+        con.execute("""
             CREATE TABLE IF NOT EXISTS hallow_server_settings (
                 guild_id TEXT PRIMARY KEY,
                 welcome_enabled INTEGER NOT NULL DEFAULT 1,
@@ -235,6 +240,8 @@ def _status_snapshot(bot):
 
 
 async def _send_discord_alert(guild, message):
+    if _get_control_config().get("alerts_discord", "true") != "true":
+        return False
     settings = _get_server_settings(guild.id)
     channel_id = settings.get("logs_channel_id") or os.getenv("CANAL_LOGS")
     try:
@@ -790,6 +797,132 @@ async def test_server_flow(request):
 
 
 
+
+def _get_control_config():
+    with sqlite3.connect(DB_PATH, timeout=5) as con:
+        rows = con.execute("SELECT key, value FROM hallow_control_config").fetchall()
+    return {str(k): str(v) for k, v in rows}
+
+
+def _set_control_config(values):
+    now = datetime.now(timezone.utc).isoformat()
+    with sqlite3.connect(DB_PATH, timeout=5) as con:
+        for key, value in values.items():
+            con.execute("INSERT INTO hallow_control_config (key,value,updated_at) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at", (str(key), str(value), now))
+
+
+async def control_ai(request):
+    if not _authorized(request): return web.json_response({"error":"unauthorized"}, status=401)
+    if not _is_global_owner(request.headers.get("X-Hallow-User-Id",""), request): return web.json_response({"error":"owner_only"}, status=403)
+    import hallow_ai
+    config = _get_control_config()
+    if request.method == "GET":
+        return web.json_response({"provider":"Roteia","model":config.get("ai_model",hallow_ai.ROTEIA_MODEL),"system_prompt":config.get("ai_system_prompt",hallow_ai.SYSTEM_PROMPT),"history_limit":int(config.get("memory_limit",str(hallow_ai.MAX_HISTORY))),"api_key_configured":bool(hallow_ai.ROTEIA_API_KEY),"router":"single_provider","fallback":None})
+    try: body = await request.json()
+    except Exception: return web.json_response({"error":"invalid_json"}, status=400)
+    model=str(body.get("model","")).strip(); prompt=str(body.get("system_prompt","")).strip()
+    try: history=int(body.get("history_limit",hallow_ai.MAX_HISTORY))
+    except (TypeError,ValueError): history=hallow_ai.MAX_HISTORY
+    if not model or len(model)>120 or not prompt or len(prompt)>6000 or not 4<=history<=40:
+        return web.json_response({"error":"invalid_ai_configuration"},status=400)
+    _set_control_config({"ai_model":model,"ai_system_prompt":prompt,"memory_limit":history})
+    hallow_ai.ROTEIA_MODEL=model; hallow_ai.SYSTEM_PROMPT=prompt; hallow_ai.MAX_HISTORY=history
+    return web.json_response({"ok":True,"model":model,"history_limit":history})
+
+
+async def control_memory(request):
+    if not _authorized(request): return web.json_response({"error":"unauthorized"},status=401)
+    bot=request.app["discord_bot"]; gid=str(request.query.get("guild_id",""))
+    guild=bot.get_guild(int(gid)) if gid.isdigit() else None
+    if guild is None: return web.json_response({"error":"server_not_found"},status=404)
+    uid=request.headers.get("X-Hallow-User-Id","")
+    if not await _resolve_access(request,guild,"view_logs"): return web.json_response({"error":"forbidden"},status=403)
+    if request.method=="GET":
+        with sqlite3.connect(DB_PATH,timeout=5) as con:
+            row=con.execute("SELECT COUNT(*),COUNT(DISTINCT user_id),MIN(ts),MAX(ts) FROM hallow_memoria WHERE guild_id=?",(int(gid),)).fetchone()
+        return web.json_response({"guild_id":gid,"guild_name":guild.name,"messages":int(row[0] or 0),"users":int(row[1] or 0),"oldest_at":int(row[2]) if row[2] else None,"newest_at":int(row[3]) if row[3] else None,"messages_per_user_limit":int(_get_control_config().get("memory_limit","12"))})
+    if not (_is_global_owner(uid,request) or str(guild.owner_id)==uid): return web.json_response({"error":"owner_only"},status=403)
+    with sqlite3.connect(DB_PATH,timeout=5) as con: cur=con.execute("DELETE FROM hallow_memoria WHERE guild_id=?",(int(gid),))
+    _event("memory_clear",guild,f"Memória de {cur.rowcount} mensagens apagada pelo proprietário")
+    return web.json_response({"ok":True,"deleted_messages":cur.rowcount})
+
+
+async def control_knowledge(request):
+    if not _authorized(request): return web.json_response({"error":"unauthorized"},status=401)
+    bot=request.app["discord_bot"]; gid=str(request.query.get("guild_id",""))
+    guild=bot.get_guild(int(gid)) if gid.isdigit() else None
+    if guild is None: return web.json_response({"error":"server_not_found"},status=404)
+    if not await _resolve_access(request,guild,"view_servers"): return web.json_response({"error":"forbidden"},status=403)
+    from conhecimento_servidor import montar_conhecimento,REGRAS_STAFF
+    channels=[]
+    for channel in guild.channels:
+        if isinstance(channel,discord.CategoryChannel): continue
+        try:
+            if not channel.permissions_for(guild.default_role).view_channel: continue
+        except Exception: continue
+        channels.append({"id":str(channel.id),"name":channel.name,"category":channel.category.name if channel.category else None,"type":channel.__class__.__name__})
+    roles=[{"id":str(r.id),"name":r.name,"position":r.position} for r in sorted(guild.roles,key=lambda x:x.position,reverse=True) if not r.is_default()]
+    return web.json_response({"guild_id":str(guild.id),"guild_name":guild.name,"channels":channels,"roles":roles,"rules":REGRAS_STAFF.strip(),"context":montar_conhecimento(guild),"synced_at":datetime.now(timezone.utc).isoformat(),"source":"Discord ao vivo; somente canais visíveis para @everyone"})
+
+
+async def control_extensions(request):
+    if not _authorized(request): return web.json_response({"error":"unauthorized"},status=401)
+    if not _is_global_owner(request.headers.get("X-Hallow-User-Id",""),request): return web.json_response({"error":"owner_only"},status=403)
+    return web.json_response({"extensions":[
+        {"id":"staff-core","name":"Hallow Staff Core","status":"active","description":"Central, tags, ausências, avisos e comandos nativos."},
+        {"id":"welcome","name":"Boas-vindas","status":"active","description":"Mensagens de entrada por servidor."},
+        {"id":"custom-commands","name":"Comandos personalizados","status":"active","description":"Gatilhos de texto, respostas e cargos autorizados."},
+        {"id":"flow-studio","name":"Flow Studio","status":"active","description":"Gatilhos, condições e ações automatizadas."},
+        {"id":"analytics","name":"Analytics","status":"active","description":"Indicadores baseados em eventos persistidos."},
+        {"id":"hallow-ai","name":"Hallow AI","status":"active" if __import__("hallow_ai").ROTEIA_API_KEY else "needs_configuration","description":"IA via Roteia; chave protegida no Railway."},
+        {"id":"moderation-suite","name":"Hallow Moderation","status":"not_installed","description":"Não instalada; não executa punições pela central."},
+        {"id":"tickets-suite","name":"Hallow Tickets","status":"not_installed","description":"Não instalada; sem integração de tickets nesta versão."}
+    ]})
+
+
+async def control_sandbox(request):
+    if not _authorized(request): return web.json_response({"error":"unauthorized"},status=401)
+    if not _is_global_owner(request.headers.get("X-Hallow-User-Id",""),request): return web.json_response({"error":"owner_only"},status=403)
+    try: body=await request.json()
+    except Exception: return web.json_response({"error":"invalid_json"},status=400)
+    kind=str(body.get("kind","command"))
+    if kind=="command":
+        bot=request.app["discord_bot"]; gid=str(body.get("guild_id",""))
+        guild=bot.get_guild(int(gid)) if gid.isdigit() else None
+        if guild is None: return web.json_response({"error":"server_not_found"},status=404)
+        return web.json_response({"ok":True,"dry_run":True,"preview":_render_template(str(body.get("response",""))[:1800],guild),"note":"Prévia local; nenhuma mensagem enviada."})
+    if kind=="ai":
+        import aiohttp,hallow_ai
+        prompt=str(body.get("prompt","")).strip()[:1200]
+        if not prompt: return web.json_response({"error":"prompt_required"},status=400)
+        if not hallow_ai.ROTEIA_API_KEY: return web.json_response({"error":"roteia_api_key_missing"},status=503)
+        payload={"model":hallow_ai.ROTEIA_MODEL,"messages":[{"role":"system","content":hallow_ai.SYSTEM_PROMPT},{"role":"user","content":prompt}],"max_tokens":350,"temperature":0.4}
+        try:
+            timeout=aiohttp.ClientTimeout(total=35)
+            async with aiohttp.ClientSession(timeout=timeout) as session:
+                async with session.post(hallow_ai.ROTEIA_URL,headers={"Authorization":"Bearer "+hallow_ai.ROTEIA_API_KEY,"Content-Type":"application/json"},json=payload) as response:
+                    data=await response.json(content_type=None)
+                    if response.status>=400: return web.json_response({"error":"provider_error","status":response.status,"detail":str(data)[:400]},status=502)
+                    answer=data.get("choices",[{}])[0].get("message",{}).get("content","")
+                    return web.json_response({"ok":True,"dry_run":True,"model":hallow_ai.ROTEIA_MODEL,"answer":answer,"note":"Teste isolado; não envia mensagem nem grava memória."})
+        except Exception as error: return web.json_response({"error":"ai_test_failed","detail":str(error)[:300]},status=502)
+    return web.json_response({"error":"unsupported_sandbox_test"},status=400)
+
+
+async def control_settings(request):
+    if not _authorized(request): return web.json_response({"error":"unauthorized"},status=401)
+    if not _is_global_owner(request.headers.get("X-Hallow-User-Id",""),request): return web.json_response({"error":"owner_only"},status=403)
+    config=_get_control_config()
+    if request.method=="GET":
+        return web.json_response({"locale":config.get("locale","pt-BR"),"alerts_dashboard":config.get("alerts_dashboard","true")=="true","alerts_discord":config.get("alerts_discord","true")=="true","scope":"global","authentication":"Discord OAuth2","storage":"SQLite no volume persistente do Railway","bot_api":"connected" if request.app["discord_bot"].is_ready() else "offline"})
+    try: body=await request.json()
+    except Exception: return web.json_response({"error":"invalid_json"},status=400)
+    if body.get("locale","pt-BR")!="pt-BR": return web.json_response({"error":"unsupported_locale"},status=400)
+    values={"locale":"pt-BR","alerts_dashboard":"true" if body.get("alerts_dashboard",True) else "false","alerts_discord":"true" if body.get("alerts_discord",True) else "false"}
+    _set_control_config(values)
+    return web.json_response({"ok":True,"settings":{"locale":"pt-BR","alerts_dashboard":values["alerts_dashboard"]=="true","alerts_discord":values["alerts_discord"]=="true","scope":"global","authentication":"Discord OAuth2","storage":"SQLite no volume persistente do Railway","bot_api":"connected" if request.app["discord_bot"].is_ready() else "offline"}})
+
+
 def _is_global_owner(user_id, request=None):
     if request is not None and request.headers.get("X-Hallow-Global-Owner") == "1":
         return True
@@ -943,6 +1076,15 @@ async def iniciar_api(bot):
     app.router.add_get("/api/events", recent_events)
     app.router.add_get("/api/analytics", analytics)
     app.router.add_get("/api/logs", recent_logs)
+    app.router.add_get("/api/control/ai", control_ai)
+    app.router.add_put("/api/control/ai", control_ai)
+    app.router.add_get("/api/control/memory", control_memory)
+    app.router.add_delete("/api/control/memory", control_memory)
+    app.router.add_get("/api/control/knowledge", control_knowledge)
+    app.router.add_get("/api/control/extensions", control_extensions)
+    app.router.add_post("/api/control/sandbox", control_sandbox)
+    app.router.add_get("/api/control/settings", control_settings)
+    app.router.add_put("/api/control/settings", control_settings)
     bot._hc_started_at = time.time()
     bot._hc_has_connected = False
 
