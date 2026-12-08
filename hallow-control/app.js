@@ -1,6 +1,6 @@
 const pages=[...document.querySelectorAll(".page")];const links=[...document.querySelectorAll(".nav-link")];const crumb=document.getElementById("crumb");const sidebar=document.getElementById("sidebar");const toast=document.getElementById("toast");
 function notify(message){toast.textContent=message;toast.classList.add("show");clearTimeout(notify.timer);notify.timer=setTimeout(()=>toast.classList.remove("show"),2600)}
-function openPage(name){const target=document.getElementById("page-"+name);if(!target)return;pages.forEach(p=>p.classList.toggle("active",p===target));links.forEach(l=>l.classList.toggle("active",l.dataset.page===name));const active=links.find(l=>l.dataset.page===name);crumb.textContent=active?active.textContent.trim():name;sidebar.classList.remove("open");window.scrollTo({top:0,behavior:"smooth"});if(name==="live")startLiveMonitor();else stopLiveMonitor();if(name==="logs")loadCentralLogs();if(name==="infrastructure")loadInfrastructure();if(name==="analytics")loadAnalytics();if(name==="security")loadAccessServers();if(name==="commands"){if(!hallowGuilds.length)loadHallowServers().then(loadCommandWorkspace);else loadCommandWorkspace();}if(name==="flows"){if(!hallowGuilds.length)loadHallowServers().then(loadFlowWorkspace);else loadFlowWorkspace();}if(name==="overview")loadOverview();if(name==="ai")loadAiModule();if(name==="memory")fillModuleServers("memoryServer");if(name==="knowledge")fillModuleServers("knowledgeServer");if(name==="sandbox")fillModuleServers("sandboxServer");if(name==="extensions")loadExtensionsModule();if(name==="settings")loadSettingsModule();}
+function openPage(name){const target=document.getElementById("page-"+name);if(!target)return;pages.forEach(p=>p.classList.toggle("active",p===target));links.forEach(l=>l.classList.toggle("active",l.dataset.page===name));const active=links.find(l=>l.dataset.page===name);crumb.textContent=active?active.textContent.trim():name;sidebar.classList.remove("open");window.scrollTo({top:0,behavior:"smooth"});if(name==="live")startLiveMonitor();else stopLiveMonitor();if(name==="logs")loadCentralLogs();if(name==="infrastructure")loadInfrastructure();if(name==="analytics")loadAnalytics();if(name==="security")loadAccessServers();if(name==="commands"){if(!hallowGuilds.length)loadHallowServers().then(loadCommandWorkspace);else loadCommandWorkspace();}if(name==="flows"){if(!hallowGuilds.length)loadHallowServers().then(loadFlowWorkspace);else loadFlowWorkspace();}if(name==="overview")loadOverview();if(name==="ai")loadAiModule();if(name==="memory")fillModuleServers("memoryServer");if(name==="knowledge")fillModuleServers("knowledgeServer");if(name==="sandbox")fillModuleServers("sandboxServer");if(name==="extensions")loadExtensionsModule();if(name==="moderation")fillModuleServers("moderationServer");if(name==="tickets")fillModuleServers("ticketsServer");if(name==="settings")loadSettingsModule();}
 links.forEach(link=>link.addEventListener("click",()=>{openPage(link.dataset.page);if(link.dataset.page==="servers")loadHallowServers();}));
 document.querySelectorAll("[data-go]").forEach(button=>button.addEventListener("click",()=>openPage(button.dataset.go)));
 document.getElementById("menuToggle").addEventListener("click",()=>sidebar.classList.toggle("open"));
@@ -155,7 +155,8 @@ async function loadExtensionsModule(){
   try{
     const d=await moduleRequest("extensions");
     const labels={active:"Ativa",needs_configuration:"Precisa configurar",not_installed:"Não instalada"};
-    box.innerHTML=d.extensions.map(x=>'<article class="feature-card"><span>⬡</span><b>'+escapeHtml(x.name)+'</b><p>'+escapeHtml(x.description)+'</p><small>'+escapeHtml(labels[x.status]||x.status)+'</small></article>').join("");
+    box.innerHTML=d.extensions.map(x=>'<article class="feature-card"><span>⬡</span><b>'+escapeHtml(x.name)+'</b><p>'+escapeHtml(x.description)+'</p><small>'+escapeHtml(labels[x.status]||x.status)+'</small>'+(['moderation-suite','tickets-suite'].includes(x.id)?'<button class="outline-btn extension-open" data-open-module="'+(x.id==='moderation-suite'?'moderation':'tickets')+'">Abrir módulo</button>':'')+'</article>').join("");
+    box.querySelectorAll("[data-open-module]").forEach(button=>button.addEventListener("click",()=>openPage(button.dataset.openModule)));
   }catch(error){box.innerHTML='<div class="empty-state">'+escapeHtml(error.message)+'</div>';}
 }
 document.getElementById("refreshExtensions")?.addEventListener("click",loadExtensionsModule);
@@ -219,6 +220,78 @@ async function loadOverview(){
     if(!hallowGuilds.length)hallowGuilds=guilds;
   }catch(error){notify("Falha ao atualizar visão: "+error.message);}
 }
+
+
+async function loadModerationModule(){
+  const id=document.getElementById("moderationServer")?.value, box=document.getElementById("moderationCases");
+  if(!id){if(box)box.textContent="Selecione um servidor.";return;}
+  box.textContent="Carregando histórico...";
+  try{
+    const d=await moduleRequest("moderation","GET",null,id);
+    box.innerHTML=d.cases.length?d.cases.map(x=>'<div class="resource-row"><span><b>'+escapeHtml(({timeout:"Timeout",kick:"Expulsão",ban:"Banimento",unban:"Desbanimento"})[x.action]||x.action)+' · '+escapeHtml(x.target_id)+'</b><small>Por '+escapeHtml(x.moderator_id)+' · '+escapeHtml(x.reason)+'</small></span><small>'+new Date(x.created_at).toLocaleString("pt-BR")+'</small></div>').join(""):'Nenhum caso registrado neste servidor.';
+  }catch(error){box.textContent=error.message;}
+}
+document.getElementById("moderationServer")?.addEventListener("change",loadModerationModule);
+document.getElementById("refreshModeration")?.addEventListener("click",loadModerationModule);
+document.getElementById("moderationAction")?.addEventListener("change",e=>{
+  document.getElementById("moderationDuration").disabled=e.target.value!=="timeout";
+});
+document.getElementById("applyModeration")?.addEventListener("click",async()=>{
+  const id=document.getElementById("moderationServer").value;
+  const action=document.getElementById("moderationAction").value;
+  const target_id=document.getElementById("moderationTarget").value.trim();
+  const reason=document.getElementById("moderationReason").value.trim();
+  const status=document.getElementById("moderationStatus");
+  if(!id||!/^\d{15,22}$/.test(target_id)){status.textContent="Selecione servidor e informe um ID Discord válido.";return;}
+  if(["ban","kick","unban"].includes(action)&&!window.confirm("Confirmar "+action+" do usuário "+target_id+"?"))return;
+  status.textContent="Executando ação no Discord...";
+  try{
+    const body={action,target_id,reason};
+    if(action==="timeout")body.duration_minutes=Number(document.getElementById("moderationDuration").value);
+    await moduleRequest("moderation","POST",body,id);
+    status.textContent="Ação aplicada e registrada.";
+    notify("Ação de moderação concluída.");
+    await loadModerationModule();
+  }catch(error){status.textContent="Não foi possível aplicar: "+error.message;}
+});
+
+async function loadTicketsModule(){
+  const id=document.getElementById("ticketsServer")?.value;
+  if(!id)return;
+  const status=document.getElementById("ticketsStatus");status.textContent="Carregando configuração...";
+  try{
+    const d=await moduleRequest("tickets","GET",null,id);
+    document.getElementById("ticketsEnabled").checked=d.enabled;
+    document.getElementById("ticketsTitle").value=d.panel_title||"Central de atendimento";
+    document.getElementById("ticketsText").value=d.panel_text||"Abra um ticket para falar com a equipe.";
+    const fill=(elementId,items,firstLabel,selected)=>{const el=document.getElementById(elementId);el.innerHTML='<option value="">'+firstLabel+'</option>'+items.map(x=>'<option value="'+escapeHtml(x.id)+'">'+escapeHtml(x.name)+'</option>').join("");if(selected)el.value=selected;};
+    fill("ticketsCategory",d.categories,"Selecione categoria",d.category_id);
+    fill("ticketsLogChannel",d.text_channels,"Sem canal de logs",d.log_channel_id);
+    fill("ticketsPanelChannel",d.text_channels,"Selecione canal","");
+    const selected=new Set((d.support_role_ids||[]).map(String));
+    document.getElementById("ticketsRoles").innerHTML=d.roles.map(r=>'<label class="access-role"><input type="checkbox" data-ticket-role value="'+escapeHtml(r.id)+'"'+(selected.has(String(r.id))?' checked':'')+'><span><b>'+escapeHtml(r.name)+'</b></span></label>').join("")||"Nenhum cargo disponível.";
+    document.getElementById("ticketsHistory").innerHTML=d.tickets.length?d.tickets.map(t=>'<div class="resource-row"><span><b>Ticket #'+t.id+' · <#'+escapeHtml(t.channel_id)+'></b><small>Usuário '+escapeHtml(t.user_id)+'</small></span><small>'+escapeHtml(t.status)+'</small></div>').join(""):"Nenhum ticket registrado.";
+    status.textContent="Configuração carregada.";
+  }catch(error){status.textContent=error.message;}
+}
+document.getElementById("ticketsServer")?.addEventListener("change",loadTicketsModule);
+document.getElementById("refreshTickets")?.addEventListener("click",loadTicketsModule);
+document.getElementById("saveTickets")?.addEventListener("click",async()=>{
+  const id=document.getElementById("ticketsServer").value,status=document.getElementById("ticketsStatus");
+  if(!id){status.textContent="Selecione um servidor.";return;}
+  status.textContent="Salvando configuração...";
+  const body={enabled:document.getElementById("ticketsEnabled").checked,category_id:document.getElementById("ticketsCategory").value,log_channel_id:document.getElementById("ticketsLogChannel").value,panel_title:document.getElementById("ticketsTitle").value,panel_text:document.getElementById("ticketsText").value,support_role_ids:[...document.querySelectorAll("[data-ticket-role]:checked")].map(x=>x.value)};
+  try{await moduleRequest("tickets","PUT",body,id);status.textContent="Configuração salva.";notify("Hallow Tickets configurado.");}
+  catch(error){status.textContent=error.message;}
+});
+document.getElementById("publishTicketsPanel")?.addEventListener("click",async()=>{
+  const id=document.getElementById("ticketsServer").value,channel_id=document.getElementById("ticketsPanelChannel").value,status=document.getElementById("ticketsStatus");
+  if(!id||!channel_id){status.textContent="Selecione servidor e canal para publicar.";return;}
+  if(!window.confirm("Publicar o painel de abertura de tickets no canal selecionado?"))return;
+  status.textContent="Publicando painel...";
+  try{const d=await moduleRequest("tickets_panel","POST",{channel_id},id);status.textContent="Painel publicado em #"+d.channel_name+".";notify("Painel de tickets enviado ao Discord.");}
+  catch(error){status.textContent=error.message;}
+});
 
 function showLogin(message,hint){gate.hidden=false;shell.hidden=true;if(message)loginMessage.textContent=message;if(hint)loginHint.textContent=hint;}
 function showDashboard(user){gate.hidden=true;shell.hidden=false;const name=user.global_name||user.username||"Conta Discord";document.getElementById("profileName").textContent=name;document.getElementById("profileRole").textContent="Acesso autorizado";const avatar=document.getElementById("profileAvatar"),fallback=document.getElementById("profileFallback");if(user.avatar){avatar.src=user.avatar;avatar.hidden=false;fallback.hidden=true;}else{avatar.hidden=true;fallback.hidden=false;fallback.textContent=name.slice(0,1).toUpperCase();}}
@@ -649,7 +722,9 @@ const accessPermissionNames = {
   manage_commands: "Criar, editar e excluir comandos",
   manage_settings: "Alterar boas-vindas e configurações",
   view_flows: "Visualizar automações",
-  manage_flows: "Criar, editar e executar automações"
+  manage_flows: "Criar, editar e executar automações",
+  manage_moderation: "Executar ações de moderação",
+  manage_tickets: "Configurar e administrar tickets"
 };
 async function loadAccessEditor(guildId) {
   const box = document.getElementById("accessEditor");
