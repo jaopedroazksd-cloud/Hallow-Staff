@@ -708,7 +708,7 @@ class Bot(discord.Client):
         # A pontuação pertence a quem aparece em "Assumido por", não a quem fechou.
         if message.author.bot and message.embeds:
             for embed in message.embeds:
-                texto = "\\n".join(
+                texto = "\n".join(
                     parte for parte in [embed.title or "", embed.description or "",
                     *[f"{campo.name}: {campo.value}" for campo in embed.fields]]
                     if parte
@@ -716,7 +716,7 @@ class Bot(discord.Client):
                 if "ticket encerrado" not in texto.casefold():
                     continue
                 match = re.search(
-                    r"assumido\\s+por\\s*:?\\s*<@!?([0-9]{15,22})>",
+                    r"assumido\s+por\s*:?\s*<@!?([0-9]{15,22})>",
                     texto,
                     flags=re.IGNORECASE,
                 )
