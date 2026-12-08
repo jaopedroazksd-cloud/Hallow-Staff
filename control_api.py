@@ -1294,6 +1294,8 @@ async def iniciar_api(bot):
     _init_event_storage()
     app = web.Application(middlewares=[_access_middleware])
     app["discord_bot"] = bot
+    bot.add_view(HallowTicketPanelView())
+    bot.add_view(HallowTicketCloseView())
     app.router.add_get("/health", health)
     app.router.add_get("/api/servers", servers)
     app.router.add_get("/api/servers/{guild_id}", server_detail)
