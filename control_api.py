@@ -9,7 +9,7 @@ import time
 from aiohttp import web
 import discord
 from util import DB_PATH
-from hallow_features import award_points, init_features, on_feature_member_join, on_feature_message
+from hallow_features import award_points, register_points, init_features, on_feature_member_join, on_feature_message
 
 
 def _authorized(request):
@@ -1017,7 +1017,7 @@ class HallowTicketCloseView(discord.ui.View):
         with sqlite3.connect(DB_PATH,timeout=5) as con:
             con.execute("UPDATE hallow_tickets SET status='closed',closed_at=?,closed_by=? WHERE id=?",(datetime.now(timezone.utc).isoformat(),str(interaction.user.id),row[0]))
         point_message = ""
-        if row[2] and award_points(interaction.guild.id, row[2], 1, "ticket_closed", row[0]):
+        if row[2] and await register_points(interaction.client, interaction.guild.id, row[2], 1, "ticket_closed", row[0]):
             point_message = f" <@{row[2]}> recebeu +1 ponto por ter assumido este ticket."
         await interaction.response.send_message("Ticket fechado. Este canal será removido em alguns segundos." + point_message,ephemeral=True)
         if config.get("log_channel_id"):
@@ -1197,7 +1197,7 @@ async def control_moderation(request):
             case_id = cur.lastrowid
         score = 1 if action == "timeout" else 2 if action in ("kick", "ban") else 0
         if score:
-            award_points(guild.id, uid, score, "moderation_" + action, case_id)
+            await register_points(bot, guild.id, uid, score, "moderation_" + action, case_id)
         _event("moderation_"+action,guild,f"{action} aplicado ao usuário {target_id} por {moderator}")
         return web.json_response({"ok":True,"action":action,"target_id":target_id})
     except discord.Forbidden:
