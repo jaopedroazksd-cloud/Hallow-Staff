@@ -1,23 +1,61 @@
 const { readSession, allowed } = require("../_lib/session");
 
+const moduleRoutes = {
+  ai: "/api/control/ai",
+  memory: "/api/control/memory",
+  knowledge: "/api/control/knowledge",
+  extensions: "/api/control/extensions",
+  sandbox: "/api/control/sandbox",
+  settings: "/api/control/settings"
+};
+
 module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
-  if (req.method !== "GET") { res.status(405).json({ error: "Method not allowed" }); return; }
   const user = readSession(req);
   if (!user) { res.status(401).json({ error: "Unauthorized" }); return; }
-  const id = String(req.query.id || "");
-  if (!/^\d{15,22}$/.test(id)) { res.status(400).json({ error: "Invalid server ID" }); return; }
-  const base = (process.env.HALLOW_BOT_API_URL || "").replace(/\/+$/, "");
+
+  const base = (process.env.HALLOW_BOT_API_URL || "").replace(/\\/+$/, "");
   const secret = process.env.HALLOW_BOT_API_SECRET;
   if (!base || !secret) { res.status(503).json({ error: "Bot API not configured" }); return; }
+
+  const moduleName = String(req.query.module || "");
+  const isModule = Object.prototype.hasOwnProperty.call(moduleRoutes, moduleName);
+  if (isModule) {
+    const methods = moduleName === "memory" ? ["GET", "DELETE"] :
+      moduleName === "sandbox" ? ["POST"] :
+      ["ai", "settings"].includes(moduleName) ? ["GET", "PUT"] : ["GET"];
+    if (!methods.includes(req.method)) { res.status(405).json({ error: "Method not allowed" }); return; }
+  } else if (req.method !== "GET") {
+    res.status(405).json({ error: "Method not allowed" }); return;
+  }
+
+  let target;
+  if (isModule) {
+    target = new URL(moduleRoutes[moduleName], base);
+    if (req.query.guild_id) target.searchParams.set("guild_id", String(req.query.guild_id));
+  } else {
+    const id = String(req.query.id || "");
+    if (!/^\\d{15,22}$/.test(id)) { res.status(400).json({ error: "Invalid server ID" }); return; }
+    target = new URL("/api/servers/" + id, base);
+  }
+
   try {
-    const response = await fetch(base + "/api/servers/" + id, {
-      headers: { Authorization: "Bearer " + secret, "X-Hallow-User-Id": String(user.id), "X-Hallow-Global-Owner": allowed(String(user.id)) ? "1" : "0" },
-      signal: AbortSignal.timeout(10000)
+    const response = await fetch(target.toString(), {
+      method: req.method,
+      headers: {
+        Authorization: "Bearer " + secret,
+        "X-Hallow-User-Id": String(user.id),
+        "X-Hallow-Global-Owner": allowed(String(user.id)) ? "1" : "0",
+        ...( ["POST", "PUT"].includes(req.method) ? { "Content-Type": "application/json" } : {})
+      },
+      ...(["POST", "PUT"].includes(req.method) ? { body: JSON.stringify(req.body || {}) } : {}),
+      signal: AbortSignal.timeout(35000)
     });
-    const data = await response.json();
-    if (!response.ok) { res.status(response.status).json({ error: data.error || "Bot API unavailable" }); return; }
-    res.status(200).json(data);
+    const body = await response.text();
+    let data;
+    try { data = JSON.parse(body); }
+    catch (_) { data = { error: "Invalid response from Hallow Staff", detail: body.slice(0, 300) }; }
+    res.status(response.status).json(data);
   } catch (_) {
     res.status(502).json({ error: "Could not reach Hallow Staff" });
   }
