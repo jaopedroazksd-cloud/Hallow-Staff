@@ -6,7 +6,10 @@ const moduleRoutes = {
   knowledge: "/api/control/knowledge",
   extensions: "/api/control/extensions",
   sandbox: "/api/control/sandbox",
-  settings: "/api/control/settings"
+  settings: "/api/control/settings",
+  moderation: "/api/control/moderation",
+  tickets: "/api/control/tickets",
+  tickets_panel: "/api/control/tickets/panel"
 };
 
 module.exports = async (req, res) => {
@@ -22,8 +25,8 @@ module.exports = async (req, res) => {
   const isModule = Object.prototype.hasOwnProperty.call(moduleRoutes, moduleName);
   if (isModule) {
     const methods = moduleName === "memory" ? ["GET", "DELETE"] :
-      moduleName === "sandbox" ? ["POST"] :
-      ["ai", "settings"].includes(moduleName) ? ["GET", "PUT"] : ["GET"];
+      ["sandbox", "moderation", "tickets_panel"].includes(moduleName) ? ["POST"] :
+      ["ai", "settings", "tickets"].includes(moduleName) ? ["GET", "PUT"] : ["GET"];
     if (!methods.includes(req.method)) { res.status(405).json({ error: "Method not allowed" }); return; }
   } else if (req.method !== "GET") {
     res.status(405).json({ error: "Method not allowed" }); return;
