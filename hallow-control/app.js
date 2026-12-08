@@ -194,33 +194,57 @@ document.getElementById("saveSettings")?.addEventListener("click",async()=>{
 
 async function loadOverview(){
   try{
-    const [eventsResponse,serversResponse]=await Promise.all([
+    const [eventsResponse,serversResponse,analyticsResponse]=await Promise.all([
       fetch("/api/bot/events",{credentials:"same-origin",cache:"no-store"}),
-      fetch("/api/bot/servers",{credentials:"same-origin",cache:"no-store"})
+      fetch("/api/bot/servers",{credentials:"same-origin",cache:"no-store"}),
+      fetch("/api/bot/events?analytics=1&days=7",{credentials:"same-origin",cache:"no-store"})
     ]);
     const [events,servers]=await Promise.all([eventsResponse.json(),serversResponse.json()]);
     if(!eventsResponse.ok||!serversResponse.ok)throw new Error(events.error||servers.error||"Integração indisponível");
-    const status=events.status||{},guilds=servers.guilds||[];
+    let analytics={summary:{},event_types:[],daily:[]};
+    if(analyticsResponse.ok){try{analytics=await analyticsResponse.json();}catch(_){}}
+    const status=events.status||{},guilds=servers.guilds||[],recent=events.events||[];
     const hero=document.querySelector("#page-overview .hero-content p");
-    if(hero)hero.textContent="Dados operacionais recebidos diretamente do Hallow Staff.";
+    if(hero)hero.textContent="Painel conectado ao Hallow Staff. Indicadores atualizados a partir dos eventos persistidos.";
     const state=document.querySelector("#page-overview .hero-meta b");
-    if(state)state.innerHTML='<i class="status-pending"></i> '+(status.connected?"Bot conectado":"Bot desconectado");
-    const tag=document.querySelector("#page-overview .muted-label");if(tag)tag.textContent="DADOS REAIS";
+    if(state)state.innerHTML='<i class="'+(status.connected?"status-online":"status-pending")+'"></i> '+(status.connected?"Bot conectado":"Bot desconectado");
+    const stateCaption=document.querySelector("#page-overview .hero-meta small");if(stateCaption)stateCaption.textContent="STATUS DO DISCORD GATEWAY";
+    const tag=document.querySelector("#page-overview .section-head .muted-label");if(tag)tag.textContent="DADOS REAIS · ÚLTIMOS 7 DIAS";
+    const metricLabels=document.querySelectorAll("#page-overview .metric-card .metric-top span:first-child");
+    ["Servidores conectados","Eventos registrados","Comandos executados","Fluxos executados"].forEach((v,i)=>{if(metricLabels[i])metricLabels[i].textContent=v;});
     const cards=document.querySelectorAll("#page-overview .metric-card strong");
+    const types=Object.fromEntries((analytics.event_types||[]).map(x=>[x.type,Number(x.count||0)]));
     if(cards[0])cards[0].textContent=Number(servers.guild_count||0).toLocaleString("pt-BR");
-    if(cards[1])cards[1].textContent="—";
-    if(cards[2])cards[2].textContent=Number((events.events||[]).filter(e=>e.type==="command").length).toLocaleString("pt-BR");
-    if(cards[3])cards[3].textContent="—";
+    if(cards[1])cards[1].textContent=Number(analytics.summary?.total_events??recent.length).toLocaleString("pt-BR");
+    if(cards[2])cards[2].textContent=Number(analytics.summary?.commands??recent.filter(e=>e.type==="command").length).toLocaleString("pt-BR");
+    if(cards[3])cards[3].textContent=Number(types.flow_execution||0).toLocaleString("pt-BR");
+    const foots=document.querySelectorAll("#page-overview .metric-card .metric-foot small");
+    if(foots[0])foots[0].textContent="Rede Discord";
+    if(foots[1])foots[1].textContent="Últimos 7 dias";
+    if(foots[2])foots[2].textContent="Últimos 7 dias";
+    if(foots[3])foots[3].textContent="Últimos 7 dias";
     const serviceRows=document.querySelectorAll("#page-overview .health-panel .service-row em");
     if(serviceRows[0]){serviceRows[0].textContent=status.connected?"Online":"Offline";serviceRows[0].className=status.connected?"state-good":"state-muted";}
-    if(serviceRows[1]){serviceRows[1].textContent="Roteia";serviceRows[1].className="waiting";}
+    if(serviceRows[1]){try{const ai=await moduleRequest("ai");serviceRows[1].textContent=ai.api_key_configured?"Roteia configurada":"Chave ausente";serviceRows[1].className=ai.api_key_configured?"state-good":"state-muted";}catch(_){serviceRows[1].textContent="Restrito";serviceRows[1].className="waiting";}}
     if(serviceRows[2]){serviceRows[2].textContent="Persistente";serviceRows[2].className="state-good";}
     if(serviceRows[3]){serviceRows[3].textContent="Ativo";serviceRows[3].className="state-good";}
-    const foot=document.querySelector("#page-overview .footnote");if(foot)foot.textContent="Indicadores exibidos a partir de dados disponíveis; mensagens comuns não são contabilizadas como eventos.";
+    const healthTag=document.querySelector("#page-overview .health-panel .tiny-status");if(healthTag)healthTag.textContent=status.connected?"● OPERACIONAL":"● DESCONECTADO";
+    const recentBox=document.querySelector("#page-overview .lower-grid article:first-child .empty-state");
+    if(recentBox)recentBox.innerHTML=recent.length?recent.slice(0,5).map(e=>'<div class="resource-row"><span><b>'+escapeHtml(e.detail)+'</b><small>'+escapeHtml(e.guild_name)+'</small></span><small>'+new Date(e.at).toLocaleTimeString("pt-BR")+'</small></div>').join(""):'<b>Nenhuma atividade registrada</b><small>Os eventos aparecerão aqui quando ocorrerem.</small>';
+    const serverBox=document.querySelector("#page-overview .lower-grid article:last-child .empty-state");
+    if(serverBox)serverBox.innerHTML=guilds.length?guilds.slice(0,5).map(g=>'<div class="resource-row"><span><b>'+escapeHtml(g.name)+'</b><small>'+Number(g.member_count||0).toLocaleString("pt-BR")+' membros</small></span><small>Conectado</small></div>').join(""):'<b>Nenhum servidor carregado</b><small>O bot ainda não está em servidores acessíveis.</small>';
+    const chart=document.querySelector("#page-overview .chart-area");
+    if(chart&&analytics.daily?.length){
+      const max=Math.max(1,...analytics.daily.map(x=>Number(x.total||0)));
+      const bars=analytics.daily.map(x=>'<div class="overview-bar-wrap"><span class="overview-bar-value">'+Number(x.total||0)+'</span><i class="overview-bar" style="height:'+Math.max(4,Number(x.total||0)/max*100)+'%"></i><small>'+escapeHtml(String(x.date||"").slice(5))+'</small></div>').join("");
+      const empty=chart.querySelector(".chart-empty");if(empty)empty.remove();
+      let plot=chart.querySelector(".overview-bars");if(!plot){plot=document.createElement("div");plot.className="overview-bars";chart.appendChild(plot);}plot.innerHTML=bars;
+    }
+    const foot=document.querySelector("#page-overview .footnote");if(foot)foot.textContent="Dados reais do Hallow Staff. Mensagens comuns e incidentes não são contabilizados sem eventos específicos.";
+    const date=document.querySelector("#page-overview .page-heading .eyebrow");if(date)date.textContent=new Date().toLocaleDateString("pt-BR",{weekday:"long",day:"2-digit",month:"long",year:"numeric"}).toUpperCase();
     if(!hallowGuilds.length)hallowGuilds=guilds;
   }catch(error){notify("Falha ao atualizar visão: "+error.message);}
 }
-
 
 async function loadModerationModule(){
   const id=document.getElementById("moderationServer")?.value, box=document.getElementById("moderationCases");
