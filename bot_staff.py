@@ -704,43 +704,6 @@ class Bot(discord.Client):
         if message.guild is None:
             return
 
-        # Zend App: o texto chega no embed como Markdown na descrição.
-        if message.author.bot and message.embeds:
-            for embed in message.embeds:
-                partes = [embed.title or "", embed.description or ""]
-                partes.extend(f"{x.name}: {x.value}" for x in embed.fields)
-                bruto = "\n".join(partes)
-                normalizado = re.sub(r"[\\*_~#]", "", bruto).casefold()
-
-                if "ticket encerrado" not in normalizado:
-                    continue
-
-                # O Zend coloca a menção na linha "Assumido por".
-                match = re.search(
-                    r"assumido\\s+por\\s*:\\s*<@!?(\\d{15,22})>",
-                    bruto,
-                    flags=re.IGNORECASE,
-                )
-                if not match:
-                    print(
-                        f"[Zend App] Log de encerramento detectado, mas não encontrei "
-                        f"o ID em Assumido por. mensagem={message.id}; "
-                        f"description={embed.description!r}; fields="
-                        f"{[(x.name, x.value) for x in embed.fields]!r}"
-                    )
-                    continue
-
-                atendente_id = int(match.group(1))
-                registrado = await register_points(
-                    self, message.guild.id, atendente_id, 1,
-                    "ticket_closed", message.id
-                )
-                print(
-                    f"[Zend App] Ticket encerrado: atendente={atendente_id}; "
-                    f"ponto_registrado={registrado}; log={message.id}"
-                )
-                break
-
         if message.author.bot:
             return
         if await executar_comando_personalizado(message):
