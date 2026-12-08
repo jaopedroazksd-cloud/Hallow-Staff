@@ -732,12 +732,12 @@ class Bot(discord.Client):
                     or ""
                 )
                 # Primeiro tenta ID/menção no campo; depois tenta resolver o nome no servidor.
-                id_match = re.search(r"<@!?(\\d{15,22})>|(?<!\\d)(\\d{15,22})(?!\\d)", valor_atendente)
+                id_match = re.search(r"<@!?(\d{15,22})>|(?<!\d)(\d{15,22})(?!\d)", valor_atendente)
                 atendente_id = int(id_match.group(1) or id_match.group(2)) if id_match else None
 
                 if atendente_id is None and valor_atendente:
                     nome = re.sub(r"[*_`~]", "", valor_atendente).strip()
-                    nome = re.sub(r"\\s*\\([^)]*\\)\\s*$", "", nome).strip()
+                    nome = re.sub(r"\s*\\([^)]*\\)\s*$", "", nome).strip()
                     membro = discord.utils.find(
                         lambda m: nome.casefold() in {
                             m.display_name.casefold(), m.name.casefold(),
