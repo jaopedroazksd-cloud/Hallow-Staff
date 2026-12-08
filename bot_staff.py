@@ -12,7 +12,7 @@ from util import DB_PATH, eh_staff, eh_superior, iniciar_db, q, tem_cargo
 from boas_vindas import enviar_boas_vindas
 from hallow_ai import responder_hallow
 from control_api import iniciar_api, executar_comando_personalizado
-from hallow_features import feature_commands, feature_views, award_points, run_giveaway_scheduler
+from hallow_features import feature_commands, feature_views, register_points, run_giveaway_scheduler
 
 TOKEN = os.getenv('DISCORD_TOKEN')  # o token vem de variável de ambiente
 COR = 0x5865F2
@@ -386,7 +386,7 @@ async def aviso(
         'INSERT INTO avisos (user_id, autor_id, motivo, prova, ts) VALUES (?, ?, ?, ?, ?)',
         (membro.id, interaction.user.id, motivo, prova_url, int(time.time())),
     )
-    award_points(interaction.guild.id, interaction.user.id, 1, 'warning_applied', aviso_id)
+    await register_points(interaction.client, interaction.guild.id, interaction.user.id, 1, 'warning_applied', aviso_id)
     total = q('SELECT COUNT(*) FROM avisos WHERE user_id = ?', (membro.id,), fetch=True)[0][0]
 
     embed = discord.Embed(title=f'⚠️ Aviso {total}/{LIMITE_AVISOS}', color=COR_AVISO)
