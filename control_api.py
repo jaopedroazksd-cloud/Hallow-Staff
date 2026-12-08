@@ -1126,7 +1126,8 @@ async def control_moderation(request):
         else:
             target=guild.get_member(int(target_id))
             if target is None: return web.json_response({"error":"member_not_found"},status=404)
-            if target.id==guild.owner_id or target.top_role>=guild.me.top_role: return web.json_response({"error":"target_hierarchy_blocked"},status=403)
+            if target.id==guild.owner_id or (guild.me and target.top_role>=guild.me.top_role): return web.json_response({"error":"bot_role_hierarchy_blocked"},status=403)
+            if moderator.id!=guild.owner_id and target.top_role>=moderator.top_role: return web.json_response({"error":"moderator_role_hierarchy_blocked"},status=403)
             if action=="timeout":
                 minutes=int(body.get("duration_minutes",10))
                 if not 1<=minutes<=40320: return web.json_response({"error":"duration_must_be_1_to_40320"},status=400)
