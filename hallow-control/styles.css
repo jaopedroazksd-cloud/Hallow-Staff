@@ -136,3 +136,11 @@
 #page-moderation .danger-btn{min-width:150px}
 #page-tickets .form-panel{margin-bottom:18px}
 @media(max-width:700px){#ticketsRoles{grid-template-columns:1fr}}
+
+
+.overview-bars{position:absolute;inset:12px 12px 34px 12px;display:flex;align-items:flex-end;justify-content:space-around;gap:10px;padding:8px 12px 0;z-index:2}
+.overview-bar-wrap{height:100%;flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:6px;min-width:0}
+.overview-bar{display:block;width:min(34px,70%);min-height:3px;border-radius:6px 6px 2px 2px;background:linear-gradient(180deg,#a78bfa,#6550b8);box-shadow:0 0 18px rgba(155,124,255,.16)}
+.overview-bar-value{font-size:10px;color:var(--text-muted,#858997)}
+.overview-bar-wrap small{font-size:10px;color:var(--text-muted,#858997)}
+.status-online{display:inline-block;width:7px;height:7px;border-radius:50%;background:#55d6a0}
