@@ -65,6 +65,7 @@
         </div>
         <div class="nav-group">
           <span class="nav-caption">ADMINISTRAÇÃO</span>
+          <button class="nav-link" data-page="community"><span class="nav-icon">✦</span>Comunidade</button>
           <button class="nav-link" data-page="analytics"><span class="nav-icon">▥</span>Analytics</button>
           <button class="nav-link" data-page="security"><span class="nav-icon">⬡</span>Segurança</button>
           <button class="nav-link" data-page="infrastructure"><span class="nav-icon">⌬</span>Infraestrutura</button>
@@ -185,6 +186,22 @@
           <div class="form-actions"><button class="primary-btn" id="saveTickets">Salvar configuração</button><small id="ticketsStatus" aria-live="polite"></small></div>
         </div>
         <div class="panel form-panel"><div class="section-title"><div><h2>Publicar painel</h2><p>Envia a mensagem com o botão Abrir ticket no canal escolhido.</p></div></div><label>Canal para publicar<select id="ticketsPanelChannel"><option value="">Selecione canal</option></select></label><button class="outline-btn" id="publishTicketsPanel">Publicar painel</button><div id="ticketsHistory" class="resource-list" style="margin-top:18px">Tickets recentes serão exibidos aqui.</div></div>
+      </section>
+      <section class="page" id="page-community">
+        <div class="page-heading"><div><div class="eyebrow">COMMUNITY OPERATIONS</div><h1>Comunidade<span class="accent">.</span></h1><p>Desempenho da equipe, proteção, sorteios e sugestões em um só lugar.</p></div><button class="outline-btn" id="refreshCommunity">↻ Atualizar</button></div>
+        <div class="panel form-panel"><label>Servidor<select id="communityServer"><option value="">Carregando servidores...</option></select></label><div id="communityStatus" class="muted-label">SELECIONE UM SERVIDOR</div></div>
+        <div class="metric-grid" id="communityMetrics">
+          <div class="metric-card"><span>Proteção anti-raid</span><strong>—</strong></div>
+          <div class="metric-card"><span>Tickets abertos</span><strong>—</strong></div>
+          <div class="metric-card"><span>Tickets concluídos</span><strong>—</strong></div>
+          <div class="metric-card"><span>Sorteios ativos</span><strong>—</strong></div>
+        </div>
+        <div class="overview-grid">
+          <article class="panel"><div class="panel-heading"><div><h3>🏆 Desempenho da staff</h3><p>Ranking geral por pontos registrados</p></div></div><div id="communityRanking" class="resource-list">Selecione um servidor.</div></article>
+          <article class="panel"><div class="panel-heading"><div><h3>🎉 Sorteios ativos</h3><p>Sorteios em andamento no servidor</p></div></div><div id="communityGiveaways" class="resource-list">Selecione um servidor.</div></article>
+        </div>
+        <div class="panel"><div class="panel-heading"><div><h3>💡 Central de sugestões</h3><p>Últimas ideias e votos da comunidade</p></div></div><div id="communitySuggestions" class="resource-list">Selecione um servidor.</div></div>
+        <div class="footnote">A configuração do anti-raid e as ações de staff são feitas pelos comandos do bot. O painel exibe os dados registrados.</div>
       </section>
       <section class="page" id="page-analytics"><div class="page-heading"><div><div class="eyebrow">NETWORK INTELLIGENCE</div><h1>Analytics<span class="accent">.</span></h1><p>Atividade real registrada nos servidores que você pode acompanhar.</p></div><button class="outline-btn" id="refreshAnalytics">↻ Atualizar</button></div><div class="toolbar analytics-toolbar"><span class="muted-label" id="analyticsStatus">CARREGANDO INDICADORES...</span><select id="analyticsRange" class="control-select compact-select"><option value="7">Últimos 7 dias</option><option value="30" selected>Últimos 30 dias</option><option value="90">Últimos 90 dias</option></select></div><div class="metric-grid analytics-metrics" id="analyticsMetrics"><div class="metric-card"><span>Eventos registrados</span><strong>—</strong></div><div class="metric-card"><span>Entradas</span><strong>—</strong></div><div class="metric-card"><span>Saídas</span><strong>—</strong></div><div class="metric-card"><span>Comandos</span><strong>—</strong></div></div><div class="panel analytics-chart-panel"><div class="panel-heading"><div><h3>Atividade ao longo do tempo</h3><p>Eventos registrados por dia</p></div><span class="chart-legend"><i></i> Eventos</span></div><div id="analyticsChart" class="analytics-chart"><div class="empty-state"><b>Preparando gráfico</b></div></div></div><div class="overview-grid analytics-lower"><article class="panel"><div class="panel-heading"><div><h3>Tipos de evento</h3><p>Distribuição no período selecionado</p></div></div><div id="analyticsTypes" class="analytics-breakdown"></div></article><article class="panel"><div class="panel-heading"><div><h3>Servidores mais ativos</h3><p>Por volume de eventos</p></div></div><div id="analyticsServers" class="analytics-breakdown"></div></article></div><div class="footnote" id="analyticsFootnote">Indicadores baseados em eventos efetivamente registrados pelo Hallow Staff.</div></section>
       <section class="page" id="page-security"><div class="page-heading"><div><div class="eyebrow">ACCESS & AUDIT</div><h1>Segurança<span class="accent">.</span></h1><p>Defina quais cargos podem acessar cada servidor e o que podem fazer.</p></div></div>
