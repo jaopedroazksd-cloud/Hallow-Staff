@@ -1,11 +1,11 @@
 const pages=[...document.querySelectorAll(".page")];const links=[...document.querySelectorAll(".nav-link")];const crumb=document.getElementById("crumb");const sidebar=document.getElementById("sidebar");const toast=document.getElementById("toast");
 function notify(message){toast.textContent=message;toast.classList.add("show");clearTimeout(notify.timer);notify.timer=setTimeout(()=>toast.classList.remove("show"),2600)}
-function openPage(name){const target=document.getElementById("page-"+name);if(!target)return;pages.forEach(p=>p.classList.toggle("active",p===target));links.forEach(l=>l.classList.toggle("active",l.dataset.page===name));const active=links.find(l=>l.dataset.page===name);crumb.textContent=active?active.textContent.trim():name;sidebar.classList.remove("open");window.scrollTo({top:0,behavior:"smooth"});if(name==="live")startLiveMonitor();else stopLiveMonitor();if(name==="logs")loadCentralLogs();if(name==="infrastructure")loadInfrastructure();if(name==="analytics")loadAnalytics();if(name==="security")loadAccessServers();if(name==="commands"){if(!hallowGuilds.length)loadHallowServers().then(loadCommandWorkspace);else loadCommandWorkspace();}if(name==="flows"){if(!hallowGuilds.length)loadHallowServers().then(loadFlowWorkspace);else loadFlowWorkspace();}}
+function openPage(name){const target=document.getElementById("page-"+name);if(!target)return;pages.forEach(p=>p.classList.toggle("active",p===target));links.forEach(l=>l.classList.toggle("active",l.dataset.page===name));const active=links.find(l=>l.dataset.page===name);crumb.textContent=active?active.textContent.trim():name;sidebar.classList.remove("open");window.scrollTo({top:0,behavior:"smooth"});if(name==="live")startLiveMonitor();else stopLiveMonitor();if(name==="logs")loadCentralLogs();if(name==="infrastructure")loadInfrastructure();if(name==="analytics")loadAnalytics();if(name==="security")loadAccessServers();if(name==="commands"){if(!hallowGuilds.length)loadHallowServers().then(loadCommandWorkspace);else loadCommandWorkspace();}if(name==="flows"){if(!hallowGuilds.length)loadHallowServers().then(loadFlowWorkspace);else loadFlowWorkspace();}if(name==="overview")loadOverview();if(name==="ai")loadAiModule();if(name==="memory")fillModuleServers("memoryServer");if(name==="knowledge")fillModuleServers("knowledgeServer");if(name==="sandbox")fillModuleServers("sandboxServer");if(name==="extensions")loadExtensionsModule();if(name==="settings")loadSettingsModule();}
 links.forEach(link=>link.addEventListener("click",()=>{openPage(link.dataset.page);if(link.dataset.page==="servers")loadHallowServers();}));
 document.querySelectorAll("[data-go]").forEach(button=>button.addEventListener("click",()=>openPage(button.dataset.go)));
 document.getElementById("menuToggle").addEventListener("click",()=>sidebar.classList.toggle("open"));
-document.getElementById("refreshButton").addEventListener("click",()=>notify("A integração do bot ainda não está conectada."));
-document.getElementById("alertButton").addEventListener("click",()=>notify("Central de alertas: aguardando conexão com os serviços."));
+document.getElementById("refreshButton").addEventListener("click",loadOverview);
+document.getElementById("alertButton").addEventListener("click",()=>openPage("logs"));
 
 const logSearch=document.getElementById("logSearch");
 const logLevel=document.getElementById("logLevel");
@@ -55,6 +55,171 @@ document.addEventListener("keydown",event=>{if(event.key==="Escape")sidebar.clas
 document.querySelectorAll("button:disabled").forEach(button=>button.addEventListener("click",()=>notify("Este recurso será ativado em uma próxima etapa.")));
 
 const gate=document.getElementById("loginGate"),shell=document.getElementById("appShell"),loginButton=document.getElementById("discordLogin"),loginMessage=document.getElementById("loginMessage"),loginHint=document.getElementById("loginHint");
+
+async function moduleRequest(moduleName, method="GET", body=null, guildId="") {
+  const url = new URL("/api/bot/server", window.location.origin);
+  url.searchParams.set("module", moduleName);
+  if (guildId) url.searchParams.set("guild_id", guildId);
+  const response = await fetch(url.toString(), {
+    method, credentials: "same-origin", cache: "no-store",
+    headers: body ? {"Content-Type":"application/json"} : {},
+    ...(body ? {body:JSON.stringify(body)} : {})
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || "Falha na integração");
+  return data;
+}
+
+async function fillModuleServers(selectId) {
+  const select=document.getElementById(selectId);
+  if(!select)return;
+  try {
+    if(!hallowGuilds.length) {
+      const response=await fetch("/api/bot/servers",{credentials:"same-origin",cache:"no-store"});
+      const data=await response.json();
+      if(!response.ok)throw new Error(data.error||"Falha ao consultar servidores");
+      hallowGuilds=data.guilds||[];
+    }
+    select.innerHTML='<option value="">Selecione um servidor...</option>'+hallowGuilds.map(g=>'<option value="'+escapeHtml(g.id)+'">'+escapeHtml(g.name)+'</option>').join("");
+    if(hallowGuilds.length===1){select.value=hallowGuilds[0].id;select.dispatchEvent(new Event("change"));}
+  } catch(error) {select.innerHTML='<option value="">'+escapeHtml(error.message)+'</option>';}
+}
+
+async function loadAiModule(){
+  const status=document.getElementById("aiApiStatus"), save=document.getElementById("saveAiConfig");
+  try{
+    const d=await moduleRequest("ai");
+    document.getElementById("aiModel").value=d.model||"";
+    document.getElementById("aiPrompt").value=d.system_prompt||"";
+    document.getElementById("aiHistoryLimit").value=d.history_limit||12;
+    status.textContent=d.api_key_configured?"ROTEIA CONECTADA":"CHAVE DA API AUSENTE";
+    status.style.color=d.api_key_configured?"#7cdaa8":"#e6a36b";
+    save.disabled=false;
+  }catch(error){
+    status.textContent="SEM ACESSO / API";
+    document.getElementById("aiConfigStatus").textContent=error.message;
+    save.disabled=true;
+  }
+}
+document.getElementById("saveAiConfig")?.addEventListener("click",async()=>{
+  const status=document.getElementById("aiConfigStatus");status.textContent="Salvando...";
+  try{
+    const d=await moduleRequest("ai","PUT",{model:document.getElementById("aiModel").value,system_prompt:document.getElementById("aiPrompt").value,history_limit:Number(document.getElementById("aiHistoryLimit").value)});
+    status.textContent="Configuração salva. Modelo "+d.model+" ativo.";
+    notify("Hallow AI atualizada.");
+  }catch(error){status.textContent=error.message;}
+});
+document.getElementById("runAiTest")?.addEventListener("click",async()=>{
+  const out=document.getElementById("aiTestResult");out.textContent="Consultando o modelo...";
+  try{const d=await moduleRequest("sandbox","POST",{kind:"ai",prompt:document.getElementById("aiTestPrompt").value});out.textContent=d.answer||"O modelo retornou uma resposta vazia.";}
+  catch(error){out.textContent="Falha no teste: "+error.message;}
+});
+
+async function loadMemoryModule(){
+  const id=document.getElementById("memoryServer")?.value, box=document.getElementById("memoryStats");
+  if(!id){if(box)box.innerHTML="<b>Selecione um servidor</b><small>As métricas serão carregadas aqui.</small>";return;}
+  box.textContent="Consultando memória...";
+  try{
+    const d=await moduleRequest("memory","GET",null,id);
+    box.innerHTML='<div class="metric-grid"><article class="metric-card"><span>Mensagens armazenadas</span><strong>'+Number(d.messages).toLocaleString("pt-BR")+'</strong></article><article class="metric-card"><span>Usuários com memória</span><strong>'+Number(d.users).toLocaleString("pt-BR")+'</strong></article><article class="metric-card"><span>Limite por usuário</span><strong>'+d.messages_per_user_limit+'</strong></article></div><small>Servidor: '+escapeHtml(d.guild_name)+'. Última gravação: '+(d.newest_at?new Date(d.newest_at*1000).toLocaleString("pt-BR"):"nenhuma")+'. O conteúdo das conversas não é exibido.</small>';
+  }catch(error){box.textContent=error.message;}
+}
+document.getElementById("memoryServer")?.addEventListener("change",loadMemoryModule);
+document.getElementById("refreshMemory")?.addEventListener("click",loadMemoryModule);
+document.getElementById("clearMemory")?.addEventListener("click",async()=>{
+  const id=document.getElementById("memoryServer").value,status=document.getElementById("memoryStatus");
+  if(!id){status.textContent="Selecione um servidor.";return;}
+  if(!window.confirm("Apagar toda a memória Hallow AI deste servidor? Esta ação não pode ser desfeita."))return;
+  status.textContent="Apagando...";
+  try{const d=await moduleRequest("memory","DELETE",{},id);status.textContent=d.deleted_messages+" mensagens apagadas.";await loadMemoryModule();}
+  catch(error){status.textContent=error.message;}
+});
+
+async function loadKnowledgeModule(){
+  const id=document.getElementById("knowledgeServer")?.value;
+  if(!id)return;
+  const meta=document.getElementById("knowledgeMeta");meta.textContent="Sincronizando com o Discord...";
+  try{
+    const d=await moduleRequest("knowledge","GET",null,id);
+    document.getElementById("knowledgeChannels").innerHTML=d.channels.map(x=>'<div class="resource-row"><span><b>#'+escapeHtml(x.name)+'</b><small>'+escapeHtml(x.category||"Sem categoria")+'</small></span><small>'+escapeHtml(x.type)+'</small></div>').join("")||"Nenhum canal público.";
+    document.getElementById("knowledgeRoles").innerHTML=d.roles.map(x=>'<div class="resource-row"><span><b>'+escapeHtml(x.name)+'</b></span><small>Posição '+x.position+'</small></div>').join("")||"Nenhum cargo.";
+    document.getElementById("knowledgeRules").textContent=d.rules;
+    meta.textContent=d.guild_name+" · "+d.channels.length+" canais públicos · "+d.roles.length+" cargos · atualizado "+new Date(d.synced_at).toLocaleString("pt-BR")+". "+d.source;
+  }catch(error){meta.textContent="Falha na sincronização: "+error.message;}
+}
+document.getElementById("knowledgeServer")?.addEventListener("change",loadKnowledgeModule);
+document.getElementById("refreshKnowledge")?.addEventListener("click",loadKnowledgeModule);
+
+async function loadExtensionsModule(){
+  const box=document.getElementById("extensionsList");if(!box)return;box.textContent="Consultando catálogo...";
+  try{
+    const d=await moduleRequest("extensions");
+    const labels={active:"Ativa",needs_configuration:"Precisa configurar",not_installed:"Não instalada"};
+    box.innerHTML=d.extensions.map(x=>'<article class="feature-card"><span>⬡</span><b>'+escapeHtml(x.name)+'</b><p>'+escapeHtml(x.description)+'</p><small>'+escapeHtml(labels[x.status]||x.status)+'</small></article>').join("");
+  }catch(error){box.innerHTML='<div class="empty-state">'+escapeHtml(error.message)+'</div>';}
+}
+document.getElementById("refreshExtensions")?.addEventListener("click",loadExtensionsModule);
+
+document.getElementById("sandboxCommandTest")?.addEventListener("click",async()=>{
+  const out=document.getElementById("sandboxResult"),id=document.getElementById("sandboxServer").value;
+  out.textContent="Gerando prévia...";
+  try{const d=await moduleRequest("sandbox","POST",{kind:"command",guild_id:id,response:document.getElementById("sandboxResponse").value});out.textContent=d.preview+"\n\n"+d.note;}
+  catch(error){out.textContent=error.message;}
+});
+document.getElementById("sandboxAiTest")?.addEventListener("click",async()=>{
+  const out=document.getElementById("sandboxResult");out.textContent="Executando teste de IA...";
+  try{const d=await moduleRequest("sandbox","POST",{kind:"ai",prompt:document.getElementById("sandboxAiPrompt").value});out.textContent="Modelo: "+d.model+"\n\n"+d.answer+"\n\n"+d.note;}
+  catch(error){out.textContent=error.message;}
+});
+
+async function loadSettingsModule(){
+  const status=document.getElementById("settingsStatus");
+  try{
+    const d=await moduleRequest("settings");
+    document.getElementById("settingAlertsDashboard").checked=d.alerts_dashboard;
+    document.getElementById("settingAlertsDiscord").checked=d.alerts_discord;
+    document.getElementById("settingsAuth").textContent=d.authentication;
+    document.getElementById("settingsStorage").textContent=d.storage;
+    document.getElementById("settingsBotApi").textContent=d.bot_api==="connected"?"Conectada":"Offline";
+    if(status)status.textContent="";
+  }catch(error){if(status)status.textContent=error.message;}
+}
+document.getElementById("refreshSettings")?.addEventListener("click",loadSettingsModule);
+document.getElementById("saveSettings")?.addEventListener("click",async()=>{
+  const status=document.getElementById("settingsStatus");status.textContent="Salvando...";
+  try{await moduleRequest("settings","PUT",{locale:"pt-BR",alerts_dashboard:document.getElementById("settingAlertsDashboard").checked,alerts_discord:document.getElementById("settingAlertsDiscord").checked});status.textContent="Configurações salvas.";}
+  catch(error){status.textContent=error.message;}
+});
+
+async function loadOverview(){
+  try{
+    const [eventsResponse,serversResponse]=await Promise.all([
+      fetch("/api/bot/events",{credentials:"same-origin",cache:"no-store"}),
+      fetch("/api/bot/servers",{credentials:"same-origin",cache:"no-store"})
+    ]);
+    const [events,servers]=await Promise.all([eventsResponse.json(),serversResponse.json()]);
+    if(!eventsResponse.ok||!serversResponse.ok)throw new Error(events.error||servers.error||"Integração indisponível");
+    const status=events.status||{},guilds=servers.guilds||[];
+    const hero=document.querySelector("#page-overview .hero-content p");
+    if(hero)hero.textContent="Dados operacionais recebidos diretamente do Hallow Staff.";
+    const state=document.querySelector("#page-overview .hero-meta b");
+    if(state)state.innerHTML='<i class="status-pending"></i> '+(status.connected?"Bot conectado":"Bot desconectado");
+    const tag=document.querySelector("#page-overview .muted-label");if(tag)tag.textContent="DADOS REAIS";
+    const cards=document.querySelectorAll("#page-overview .metric-card strong");
+    if(cards[0])cards[0].textContent=Number(servers.guild_count||0).toLocaleString("pt-BR");
+    if(cards[1])cards[1].textContent="—";
+    if(cards[2])cards[2].textContent=Number((events.events||[]).filter(e=>e.type==="command").length).toLocaleString("pt-BR");
+    if(cards[3])cards[3].textContent="—";
+    const serviceRows=document.querySelectorAll("#page-overview .health-panel .service-row em");
+    if(serviceRows[0]){serviceRows[0].textContent=status.connected?"Online":"Offline";serviceRows[0].className=status.connected?"state-good":"state-muted";}
+    if(serviceRows[1]){serviceRows[1].textContent="Roteia";serviceRows[1].className="waiting";}
+    if(serviceRows[2]){serviceRows[2].textContent="Persistente";serviceRows[2].className="state-good";}
+    if(serviceRows[3]){serviceRows[3].textContent="Ativo";serviceRows[3].className="state-good";}
+    const foot=document.querySelector("#page-overview .footnote");if(foot)foot.textContent="Indicadores exibidos a partir de dados disponíveis; mensagens comuns não são contabilizadas como eventos.";
+    if(!hallowGuilds.length)hallowGuilds=guilds;
+  }catch(error){notify("Falha ao atualizar visão: "+error.message);}
+}
+
 function showLogin(message,hint){gate.hidden=false;shell.hidden=true;if(message)loginMessage.textContent=message;if(hint)loginHint.textContent=hint;}
 function showDashboard(user){gate.hidden=true;shell.hidden=false;const name=user.global_name||user.username||"Conta Discord";document.getElementById("profileName").textContent=name;document.getElementById("profileRole").textContent="Acesso autorizado";const avatar=document.getElementById("profileAvatar"),fallback=document.getElementById("profileFallback");if(user.avatar){avatar.src=user.avatar;avatar.hidden=false;fallback.hidden=true;}else{avatar.hidden=true;fallback.hidden=false;fallback.textContent=name.slice(0,1).toUpperCase();}}
 async function checkSession(){try{const response=await fetch("/api/auth/me",{credentials:"same-origin",cache:"no-store"});const data=await response.json();if(data.authenticated){showDashboard(data.user);return;}if(!data.configured){showLogin("O login Discord está preparado, mas falta concluir a configuração segura no Vercel.","Configure as variáveis OAuth e a lista de usuários autorizados.");return;}showLogin();}catch(_){showLogin("Não foi possível verificar sua sessão.","Verifique sua conexão e tente novamente.");}}
