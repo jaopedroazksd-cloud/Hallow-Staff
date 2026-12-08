@@ -9,6 +9,7 @@ import time
 from aiohttp import web
 import discord
 from util import DB_PATH
+from hallow_features import award_points, init_features, on_feature_member_join
 
 
 def _authorized(request):
@@ -126,6 +127,9 @@ def _init_event_storage():
             )
         """)
         con.execute("CREATE INDEX IF NOT EXISTS idx_hc_tickets_guild ON hallow_tickets (guild_id, status)")
+        ticket_columns = {row[1] for row in con.execute("PRAGMA table_info(hallow_tickets)")}
+        if "assigned_to" not in ticket_columns:
+            con.execute("ALTER TABLE hallow_tickets ADD COLUMN assigned_to TEXT")
 
 
 def _event(kind, guild, detail):
@@ -978,12 +982,30 @@ def _ticket_settings(guild_id):
 class HallowTicketCloseView(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
+
+    @discord.ui.button(label="Assumir ticket", style=discord.ButtonStyle.primary, emoji="🙋", custom_id="hallow:ticket:claim")
+    async def claim_ticket(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if interaction.guild is None or interaction.channel is None:
+            await interaction.response.send_message("Use este botão dentro de um servidor.", ephemeral=True); return
+        config = _ticket_settings(interaction.guild.id)
+        allowed = {int(x) for x in config.get("support_role_ids", []) if str(x).isdigit()}
+        is_staff = interaction.user.id == interaction.guild.owner_id or interaction.user.guild_permissions.manage_channels or any(r.id in allowed for r in getattr(interaction.user, "roles", []))
+        if not is_staff:
+            await interaction.response.send_message("Somente a equipe de atendimento pode assumir tickets.", ephemeral=True); return
+        with sqlite3.connect(DB_PATH, timeout=5) as con:
+            row = con.execute("SELECT id,assigned_to FROM hallow_tickets WHERE channel_id=? AND guild_id=? AND status='open'", (str(interaction.channel.id),str(interaction.guild.id))).fetchone()
+            if not row:
+                await interaction.response.send_message("Ticket não encontrado ou já fechado.", ephemeral=True); return
+            if row[1] and str(row[1]) != str(interaction.user.id):
+                await interaction.response.send_message(f"Este ticket já foi assumido por <@{row[1]}>.", ephemeral=True); return
+            con.execute("UPDATE hallow_tickets SET assigned_to=? WHERE id=? AND (assigned_to IS NULL OR assigned_to=?)", (str(interaction.user.id),row[0],str(interaction.user.id)))
+        await interaction.response.send_message(f"🙋 {interaction.user.mention} assumiu este ticket. O ponto será concedido somente quando ele for fechado.", allowed_mentions=discord.AllowedMentions(users=True))
     @discord.ui.button(label="Fechar ticket", style=discord.ButtonStyle.danger, emoji="🔒", custom_id="hallow:ticket:close")
     async def close_ticket(self, interaction: discord.Interaction, button: discord.ui.Button):
         if interaction.guild is None or interaction.channel is None:
             await interaction.response.send_message("Este botão só funciona dentro de um servidor.", ephemeral=True); return
         with sqlite3.connect(DB_PATH, timeout=5) as con:
-            row=con.execute("SELECT id,user_id FROM hallow_tickets WHERE channel_id=? AND guild_id=? AND status='open'",(str(interaction.channel.id),str(interaction.guild.id))).fetchone()
+            row=con.execute("SELECT id,user_id,assigned_to FROM hallow_tickets WHERE channel_id=? AND guild_id=? AND status='open'",(str(interaction.channel.id),str(interaction.guild.id))).fetchone()
         if not row:
             await interaction.response.send_message("Este ticket já está fechado ou não foi reconhecido.",ephemeral=True); return
         config=_ticket_settings(interaction.guild.id)
@@ -994,7 +1016,10 @@ class HallowTicketCloseView(discord.ui.View):
             await interaction.response.send_message("Somente quem abriu o ticket ou a equipe autorizada pode fechá-lo.",ephemeral=True); return
         with sqlite3.connect(DB_PATH,timeout=5) as con:
             con.execute("UPDATE hallow_tickets SET status='closed',closed_at=?,closed_by=? WHERE id=?",(datetime.now(timezone.utc).isoformat(),str(interaction.user.id),row[0]))
-        await interaction.response.send_message("Ticket fechado. Este canal será removido em alguns segundos.",ephemeral=True)
+        point_message = ""
+        if row[2] and award_points(interaction.guild.id, row[2], 1, "ticket_closed", row[0]):
+            point_message = f" <@{row[2]}> recebeu +1 ponto por ter assumido este ticket."
+        await interaction.response.send_message("Ticket fechado. Este canal será removido em alguns segundos." + point_message,ephemeral=True)
         if config.get("log_channel_id"):
             log=interaction.guild.get_channel(int(config["log_channel_id"]))
             if log:
@@ -1296,6 +1321,7 @@ async def _access_middleware(request, handler):
 
 async def iniciar_api(bot):
     _init_event_storage()
+    init_features()
     app = web.Application(middlewares=[_access_middleware])
     app["discord_bot"] = bot
     bot.add_view(HallowTicketPanelView())
@@ -1338,6 +1364,7 @@ async def iniciar_api(bot):
     async def combined_member_join(member):
         await previous_join_handler(member)
         await on_member_join(member)
+        await on_feature_member_join(member)
     bot.on_member_join = combined_member_join
 
     previous_ready_handler = bot.on_ready
