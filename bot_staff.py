@@ -1,5 +1,6 @@
 import os
 import time
+import re
 import asyncio
 from typing import Optional
 
@@ -700,7 +701,37 @@ class Bot(discord.Client):
         await self.tree.sync()
 
     async def on_message(self, message: discord.Message):
-        if message.author.bot or message.guild is None:
+        if message.guild is None:
+            return
+
+        # O Zend App envia um embed "Ticket encerrado" no canal de logs.
+        # A pontuação pertence a quem aparece em "Assumido por", não a quem fechou.
+        if message.author.bot and message.embeds:
+            for embed in message.embeds:
+                texto = "\\n".join(
+                    parte for parte in [embed.title or "", embed.description or "",
+                    *[f"{campo.name}: {campo.value}" for campo in embed.fields]]
+                    if parte
+                )
+                if "ticket encerrado" not in texto.casefold():
+                    continue
+                match = re.search(
+                    r"assumido\\s+por\\s*:?\\s*<@!?([0-9]{15,22})>",
+                    texto,
+                    flags=re.IGNORECASE,
+                )
+                if not match:
+                    print(f"[Zend App] Ticket encerrado sem ID identificável em 'Assumido por' (mensagem {message.id}).")
+                    continue
+                atendente_id = int(match.group(1))
+                await register_points(
+                    self, message.guild.id, atendente_id, 1,
+                    "ticket_closed", message.id
+                )
+                print(f"[Zend App] +1 ponto para {atendente_id} pelo ticket encerrado (log {message.id}).")
+                break
+
+        if message.author.bot:
             return
         if await executar_comando_personalizado(message):
             return
