@@ -467,7 +467,48 @@ async def zerar_avisos(interaction: discord.Interaction, membro: discord.Member)
     await registrar_log(interaction.guild, content=f'🧼 {interaction.user.mention} zerou os avisos de {membro.mention}.')
 
 
-COMANDOS = [staff, ausencia, voltei, ausencias, aviso, avisos, remover_aviso, zerar_avisos] + COMANDOS_EXTRAS
+@app_commands.command(name='dashboard', description='Abre a central de operações Hallow Control')
+async def dashboard(interaction: discord.Interaction):
+    embed = discord.Embed(
+        title='🩸 HALLOW CONTROL',
+        description=(
+            '**Sua central de operações começa aqui.**\\n'
+            'Gerencie seu servidor, acompanhe atividades e mantenha tudo sob controle '
+            'em um só lugar.'
+        ),
+        color=0xE83F59,
+        url='https://hallow-control.vercel.app',
+    )
+    embed.add_field(
+        name='🛡️ Segurança e monitoramento',
+        value='Acompanhe eventos, registros e ferramentas de administração.',
+        inline=False,
+    )
+    embed.add_field(
+        name='⚙️ Automação e comandos',
+        value='Configure comandos personalizados e fluxos automáticos.',
+        inline=True,
+    )
+    embed.add_field(
+        name='📊 Controle e inteligência',
+        value='Consulte indicadores, servidores e recursos Hallow.',
+        inline=True,
+    )
+    embed.set_image(url='https://cdn.discordapp.com/attachments/1576425471506391192/1578867380229242993/20261115_214549.gif?ex=6b186555&is=6b1713d5&hm=86ae7de2f8489779969842d3e22a4db0f2962eff12f4fc450e9b03a385d3988c&')
+    embed.set_footer(text='HALLOW ECOSYSTEM • GLOBAL OPERATIONS')
+    embed.timestamp = discord.utils.utcnow()
+
+    view = discord.ui.View(timeout=180)
+    view.add_item(discord.ui.Button(
+        label='Abrir Hallow Control',
+        emoji='🌐',
+        style=discord.ButtonStyle.link,
+        url='https://hallow-control.vercel.app',
+    ))
+    await interaction.response.send_message(embed=embed, view=view)
+
+
+COMANDOS = [staff, ausencia, voltei, ausencias, aviso, avisos, remover_aviso, zerar_avisos, dashboard] + COMANDOS_EXTRAS
 
 
 # ============================================================
