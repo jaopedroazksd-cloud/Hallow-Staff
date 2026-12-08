@@ -568,15 +568,15 @@ async def demitir(interaction: discord.Interaction, membro: discord.Member, moti
     if membro.id == interaction.guild.owner_id:
         await interaction.response.send_message('❌ O proprietário do servidor não pode ser demitido por este comando.', ephemeral=True)
         return
-    if interaction.user.id != interaction.guild.owner_id and membro.top_role >= interaction.user.top_role:
-        await interaction.response.send_message('❌ Você não pode demitir alguém com cargo igual ou superior ao seu.', ephemeral=True)
-        return
-    if interaction.guild.me and membro.top_role >= interaction.guild.me.top_role:
-        await interaction.response.send_message('❌ Não consigo remover os cargos: o cargo mais alto do membro está acima ou no mesmo nível do Hallow.', ephemeral=True)
-        return
     cargos = [role for role in membro.roles if role.id in CARGOS_STAFF_DEMISSAO]
     if not cargos:
         await interaction.response.send_message('⚠️ Esse membro não possui nenhum cargo cadastrado na hierarquia da Staff.', ephemeral=True)
+        return
+    if interaction.user.id != interaction.guild.owner_id and any(role >= interaction.user.top_role for role in cargos):
+        await interaction.response.send_message('❌ Você não pode remover cargos de Staff iguais ou superiores ao seu.', ephemeral=True)
+        return
+    if interaction.guild.me and any(role >= interaction.guild.me.top_role for role in cargos):
+        await interaction.response.send_message('❌ Não consigo remover um ou mais cargos: eles estão acima ou no mesmo nível do cargo mais alto do Hallow.', ephemeral=True)
         return
     motivo = motivo.strip()[:500]
     if not motivo:
