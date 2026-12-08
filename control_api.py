@@ -89,6 +89,43 @@ def _init_event_storage():
                 updated_at TEXT NOT NULL
             )
         """)
+        con.execute("""
+            CREATE TABLE IF NOT EXISTS hallow_moderation_cases (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                guild_id TEXT NOT NULL,
+                target_id TEXT NOT NULL,
+                moderator_id TEXT NOT NULL,
+                action TEXT NOT NULL,
+                reason TEXT NOT NULL,
+                duration_minutes INTEGER,
+                created_at TEXT NOT NULL
+            )
+        """)
+        con.execute("CREATE INDEX IF NOT EXISTS idx_hc_mod_guild ON hallow_moderation_cases (guild_id, id DESC)")
+        con.execute("""
+            CREATE TABLE IF NOT EXISTS hallow_ticket_settings (
+                guild_id TEXT PRIMARY KEY,
+                enabled INTEGER NOT NULL DEFAULT 0,
+                category_id TEXT,
+                log_channel_id TEXT,
+                support_role_ids TEXT NOT NULL DEFAULT '[]',
+                panel_title TEXT NOT NULL DEFAULT 'Central de atendimento',
+                panel_text TEXT NOT NULL DEFAULT 'Abra um ticket para falar com a equipe.'
+            )
+        """)
+        con.execute("""
+            CREATE TABLE IF NOT EXISTS hallow_tickets (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                guild_id TEXT NOT NULL,
+                channel_id TEXT NOT NULL UNIQUE,
+                user_id TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'open',
+                created_at TEXT NOT NULL,
+                closed_at TEXT,
+                closed_by TEXT
+            )
+        """)
+        con.execute("CREATE INDEX IF NOT EXISTS idx_hc_tickets_guild ON hallow_tickets (guild_id, status)")
 
 
 def _event(kind, guild, detail):
@@ -875,8 +912,8 @@ async def control_extensions(request):
         {"id":"flow-studio","name":"Flow Studio","status":"active","description":"Gatilhos, condições e ações automatizadas."},
         {"id":"analytics","name":"Analytics","status":"active","description":"Indicadores baseados em eventos persistidos."},
         {"id":"hallow-ai","name":"Hallow AI","status":"active" if __import__("hallow_ai").ROTEIA_API_KEY else "needs_configuration","description":"IA via Roteia; chave protegida no Railway."},
-        {"id":"moderation-suite","name":"Hallow Moderation","status":"not_installed","description":"Não instalada; não executa punições pela central."},
-        {"id":"tickets-suite","name":"Hallow Tickets","status":"not_installed","description":"Não instalada; sem integração de tickets nesta versão."}
+        {"id":"moderation-suite","name":"Hallow Moderation","status":"active","description":"Timeout, expulsão, banimento e histórico de casos com checagem de permissões e hierarquia."},
+        {"id":"tickets-suite","name":"Hallow Tickets","status":"active","description":"Tickets privados por botão, cargos de suporte, painel publicável e fechamento com registro."}
     ]})
 
 
@@ -923,13 +960,200 @@ async def control_settings(request):
     return web.json_response({"ok":True,"settings":{"locale":"pt-BR","alerts_dashboard":values["alerts_dashboard"]=="true","alerts_discord":values["alerts_discord"]=="true","scope":"global","authentication":"Discord OAuth2","storage":"SQLite no volume persistente do Railway","bot_api":"connected" if request.app["discord_bot"].is_ready() else "offline"}})
 
 
+
+def _ticket_settings(guild_id):
+    import json
+    with sqlite3.connect(DB_PATH, timeout=5) as con:
+        con.row_factory = sqlite3.Row
+        row = con.execute("SELECT * FROM hallow_ticket_settings WHERE guild_id=?", (str(guild_id),)).fetchone()
+    if not row:
+        return {"guild_id":str(guild_id),"enabled":False,"category_id":None,"log_channel_id":None,"support_role_ids":[],"panel_title":"Central de atendimento","panel_text":"Abra um ticket para falar com a equipe."}
+    data=dict(row)
+    data["enabled"]=bool(data["enabled"])
+    try: data["support_role_ids"]=json.loads(data["support_role_ids"] or "[]")
+    except (TypeError,ValueError): data["support_role_ids"]=[]
+    return data
+
+
+class HallowTicketCloseView(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=None)
+    @discord.ui.button(label="Fechar ticket", style=discord.ButtonStyle.danger, emoji="🔒", custom_id="hallow:ticket:close")
+    async def close_ticket(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if interaction.guild is None or interaction.channel is None:
+            await interaction.response.send_message("Este botão só funciona dentro de um servidor.", ephemeral=True); return
+        with sqlite3.connect(DB_PATH, timeout=5) as con:
+            row=con.execute("SELECT id,user_id FROM hallow_tickets WHERE channel_id=? AND guild_id=? AND status='open'",(str(interaction.channel.id),str(interaction.guild.id))).fetchone()
+        if not row:
+            await interaction.response.send_message("Este ticket já está fechado ou não foi reconhecido.",ephemeral=True); return
+        config=_ticket_settings(interaction.guild.id)
+        allowed={int(x) for x in config.get("support_role_ids",[]) if str(x).isdigit()}
+        is_owner=interaction.user.id==interaction.guild.owner_id
+        is_staff=is_owner or any(role.id in allowed for role in getattr(interaction.user,"roles",[])) or interaction.user.guild_permissions.manage_channels
+        if interaction.user.id!=int(row[1]) and not is_staff:
+            await interaction.response.send_message("Somente quem abriu o ticket ou a equipe autorizada pode fechá-lo.",ephemeral=True); return
+        with sqlite3.connect(DB_PATH,timeout=5) as con:
+            con.execute("UPDATE hallow_tickets SET status='closed',closed_at=?,closed_by=? WHERE id=?",(datetime.now(timezone.utc).isoformat(),str(interaction.user.id),row[0]))
+        await interaction.response.send_message("Ticket fechado. Este canal será removido em alguns segundos.",ephemeral=True)
+        if config.get("log_channel_id"):
+            log=interaction.guild.get_channel(int(config["log_channel_id"]))
+            if log:
+                try: await log.send(f"🔒 Ticket {interaction.channel.mention} fechado por {interaction.user.mention}.")
+                except discord.HTTPException: pass
+        await asyncio.sleep(5)
+        try: await interaction.channel.delete(reason=f"Ticket fechado por {interaction.user}")
+        except discord.HTTPException: pass
+
+
+class HallowTicketPanelView(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=None)
+    @discord.ui.button(label="Abrir ticket", style=discord.ButtonStyle.primary, emoji="🎫", custom_id="hallow:ticket:create")
+    async def create_ticket(self, interaction: discord.Interaction, button: discord.ui.Button):
+        guild=interaction.guild
+        if guild is None:
+            await interaction.response.send_message("Use este botão dentro do servidor.",ephemeral=True); return
+        config=_ticket_settings(guild.id)
+        if not config["enabled"]:
+            await interaction.response.send_message("O sistema de tickets está desativado neste servidor.",ephemeral=True); return
+        with sqlite3.connect(DB_PATH,timeout=5) as con:
+            existing=con.execute("SELECT channel_id FROM hallow_tickets WHERE guild_id=? AND user_id=? AND status='open'",(str(guild.id),str(interaction.user.id))).fetchone()
+        if existing:
+            channel=guild.get_channel(int(existing[0]))
+            if channel:
+                await interaction.response.send_message(f"Você já possui um ticket aberto: {channel.mention}",ephemeral=True); return
+        category=guild.get_channel(int(config["category_id"])) if config.get("category_id") else None
+        if not isinstance(category,discord.CategoryChannel):
+            await interaction.response.send_message("A categoria de tickets não está configurada corretamente.",ephemeral=True); return
+        overwrites={guild.default_role:discord.PermissionOverwrite(view_channel=False),interaction.user:discord.PermissionOverwrite(view_channel=True,send_messages=True,read_message_history=True),guild.me:discord.PermissionOverwrite(view_channel=True,send_messages=True,manage_channels=True,read_message_history=True)}
+        for rid in config.get("support_role_ids",[]):
+            role=guild.get_role(int(rid)) if str(rid).isdigit() else None
+            if role: overwrites[role]=discord.PermissionOverwrite(view_channel=True,send_messages=True,read_message_history=True)
+        safe_name="".join(ch.lower() if ch.isalnum() else "-" for ch in interaction.user.name)[:18].strip("-") or "membro"
+        await interaction.response.defer(ephemeral=True,thinking=True)
+        try:
+            channel=await guild.create_text_channel(f"ticket-{safe_name}",category=category,overwrites=overwrites,reason=f"Ticket aberto por {interaction.user}")
+            with sqlite3.connect(DB_PATH,timeout=5) as con:
+                con.execute("INSERT INTO hallow_tickets (guild_id,channel_id,user_id,status,created_at) VALUES (?,?,?,'open',?)",(str(guild.id),str(channel.id),str(interaction.user.id),datetime.now(timezone.utc).isoformat()))
+            embed=discord.Embed(title="🎫 Atendimento",description=f"{interaction.user.mention}, explique como podemos ajudar. A equipe responderá assim que possível.",color=0x8B6CFF)
+            await channel.send(content=interaction.user.mention,embed=embed,view=HallowTicketCloseView(),allowed_mentions=discord.AllowedMentions(users=True))
+            await interaction.followup.send(f"Seu ticket foi criado: {channel.mention}",ephemeral=True)
+            _event("ticket_open",guild,f"Ticket criado por {interaction.user}")
+        except discord.HTTPException as error:
+            await interaction.followup.send(f"Não foi possível criar o ticket: {str(error)[:180]}",ephemeral=True)
+
+
+async def control_tickets(request):
+    if not _authorized(request): return web.json_response({"error":"unauthorized"},status=401)
+    bot=request.app["discord_bot"]; gid=str(request.query.get("guild_id",""))
+    guild=bot.get_guild(int(gid)) if gid.isdigit() else None
+    if guild is None: return web.json_response({"error":"server_not_found"},status=404)
+    if not await _resolve_access(request,guild,"manage_tickets"): return web.json_response({"error":"forbidden"},status=403)
+    if request.method=="GET":
+        config=_ticket_settings(guild.id)
+        with sqlite3.connect(DB_PATH,timeout=5) as con:
+            rows=con.execute("SELECT id,channel_id,user_id,status,created_at FROM hallow_tickets WHERE guild_id=? ORDER BY id DESC LIMIT 50",(gid,)).fetchall()
+        config["tickets"]=[{"id":r[0],"channel_id":r[1],"user_id":r[2],"status":r[3],"created_at":r[4]} for r in rows]
+        config["categories"]=[{"id":str(ch.id),"name":ch.name} for ch in guild.categories]
+        config["text_channels"]=[{"id":str(ch.id),"name":ch.name} for ch in guild.text_channels]
+        config["roles"]=[{"id":str(role.id),"name":role.name} for role in guild.roles if not role.is_default() and not role.managed]
+        return web.json_response(config)
+    try: body=await request.json()
+    except Exception: return web.json_response({"error":"invalid_json"},status=400)
+    category_id=str(body.get("category_id","")); log_id=str(body.get("log_channel_id",""))
+    category=guild.get_channel(int(category_id)) if category_id.isdigit() else None
+    log=guild.get_channel(int(log_id)) if log_id.isdigit() else None
+    if category_id and not isinstance(category,discord.CategoryChannel): return web.json_response({"error":"invalid_category"},status=400)
+    if log_id and not isinstance(log,discord.TextChannel): return web.json_response({"error":"invalid_log_channel"},status=400)
+    roles=body.get("support_role_ids",[])
+    if not isinstance(roles,list) or len(roles)>20: return web.json_response({"error":"invalid_support_roles"},status=400)
+    clean=[]
+    for rid in roles:
+        role=guild.get_role(int(rid)) if str(rid).isdigit() else None
+        if role is None or role.is_default() or role.managed: return web.json_response({"error":"invalid_support_role"},status=400)
+        clean.append(str(role.id))
+    title=str(body.get("panel_title","Central de atendimento")).strip()[:100]
+    message=str(body.get("panel_text","Abra um ticket para falar com a equipe.")).strip()[:1500]
+    enabled=bool(body.get("enabled",False))
+    if enabled and not category: return web.json_response({"error":"category_required"},status=400)
+    with sqlite3.connect(DB_PATH,timeout=5) as con:
+        con.execute("""INSERT INTO hallow_ticket_settings (guild_id,enabled,category_id,log_channel_id,support_role_ids,panel_title,panel_text) VALUES (?,?,?,?,?,?,?) ON CONFLICT(guild_id) DO UPDATE SET enabled=excluded.enabled,category_id=excluded.category_id,log_channel_id=excluded.log_channel_id,support_role_ids=excluded.support_role_ids,panel_title=excluded.panel_title,panel_text=excluded.panel_text""",(gid,int(enabled),category_id or None,log_id or None,json.dumps(sorted(set(clean))),title or "Central de atendimento",message or "Abra um ticket para falar com a equipe."))
+    _event("ticket_settings",guild,"Configuração de tickets atualizada")
+    return web.json_response({"ok":True,"settings":_ticket_settings(guild.id)})
+
+
+async def control_ticket_panel(request):
+    if not _authorized(request): return web.json_response({"error":"unauthorized"},status=401)
+    bot=request.app["discord_bot"]; gid=str(request.query.get("guild_id",""))
+    guild=bot.get_guild(int(gid)) if gid.isdigit() else None
+    if guild is None: return web.json_response({"error":"server_not_found"},status=404)
+    if not await _resolve_access(request,guild,"manage_tickets"): return web.json_response({"error":"forbidden"},status=403)
+    try: body=await request.json()
+    except Exception: return web.json_response({"error":"invalid_json"},status=400)
+    channel_id=str(body.get("channel_id","")); channel=guild.get_channel(int(channel_id)) if channel_id.isdigit() else None
+    config=_ticket_settings(guild.id)
+    if not config["enabled"]: return web.json_response({"error":"tickets_disabled"},status=400)
+    if not isinstance(channel,discord.TextChannel): return web.json_response({"error":"invalid_panel_channel"},status=400)
+    embed=discord.Embed(title=config["panel_title"],description=config["panel_text"],color=0x8B6CFF)
+    await channel.send(embed=embed,view=HallowTicketPanelView())
+    _event("ticket_panel",guild,f"Painel de tickets publicado em #{channel.name}")
+    return web.json_response({"ok":True,"channel_id":channel_id,"channel_name":channel.name})
+
+
+async def control_moderation(request):
+    if not _authorized(request): return web.json_response({"error":"unauthorized"},status=401)
+    bot=request.app["discord_bot"]; gid=str(request.query.get("guild_id",""))
+    guild=bot.get_guild(int(gid)) if gid.isdigit() else None
+    if guild is None: return web.json_response({"error":"server_not_found"},status=404)
+    uid=request.headers.get("X-Hallow-User-Id","")
+    if not await _resolve_access(request,guild,"manage_moderation"): return web.json_response({"error":"forbidden"},status=403)
+    if request.method=="GET":
+        with sqlite3.connect(DB_PATH,timeout=5) as con:
+            rows=con.execute("SELECT id,target_id,moderator_id,action,reason,duration_minutes,created_at FROM hallow_moderation_cases WHERE guild_id=? ORDER BY id DESC LIMIT 50",(gid,)).fetchall()
+        return web.json_response({"cases":[{"id":r[0],"target_id":r[1],"moderator_id":r[2],"action":r[3],"reason":r[4],"duration_minutes":r[5],"created_at":r[6]} for r in rows]})
+    try: body=await request.json()
+    except Exception: return web.json_response({"error":"invalid_json"},status=400)
+    action=str(body.get("action","")).lower(); target_id=str(body.get("target_id","")); reason=str(body.get("reason","")).strip()[:500] or "Ação aplicada pela Hallow Control"
+    if not target_id.isdigit() or action not in ("timeout","kick","ban","unban"): return web.json_response({"error":"invalid_action_or_target"},status=400)
+    if target_id==uid: return web.json_response({"error":"cannot_moderate_self"},status=400)
+    moderator=guild.get_member(int(uid)) if uid.isdigit() else None
+    if moderator is None:
+        try: moderator=await guild.fetch_member(int(uid))
+        except (discord.NotFound,discord.Forbidden,discord.HTTPException): return web.json_response({"error":"moderator_not_found"},status=403)
+    try:
+        if action=="unban":
+            await guild.unban(discord.Object(id=int(target_id)),reason=reason)
+        else:
+            target=guild.get_member(int(target_id))
+            if target is None: return web.json_response({"error":"member_not_found"},status=404)
+            if target.id==guild.owner_id or target.top_role>=guild.me.top_role: return web.json_response({"error":"target_hierarchy_blocked"},status=403)
+            if action=="timeout":
+                minutes=int(body.get("duration_minutes",10))
+                if not 1<=minutes<=40320: return web.json_response({"error":"duration_must_be_1_to_40320"},status=400)
+                await target.timeout(timedelta(minutes=minutes),reason=reason)
+            elif action=="kick":
+                await target.kick(reason=reason)
+            elif action=="ban":
+                await target.ban(reason=reason,delete_message_seconds=0)
+        with sqlite3.connect(DB_PATH,timeout=5) as con:
+            con.execute("INSERT INTO hallow_moderation_cases (guild_id,target_id,moderator_id,action,reason,duration_minutes,created_at) VALUES (?,?,?,?,?,?,?)",(gid,target_id,uid,action,reason,int(body.get("duration_minutes",0)) if action=="timeout" else None,datetime.now(timezone.utc).isoformat()))
+        _event("moderation_"+action,guild,f"{action} aplicado ao usuário {target_id} por {moderator}")
+        return web.json_response({"ok":True,"action":action,"target_id":target_id})
+    except discord.Forbidden:
+        return web.json_response({"error":"bot_permission_or_role_hierarchy"},status=403)
+    except discord.NotFound:
+        return web.json_response({"error":"target_not_found"},status=404)
+    except discord.HTTPException as error:
+        return web.json_response({"error":"discord_api_error","detail":str(error)[:200]},status=502)
+
+
 def _is_global_owner(user_id, request=None):
     if request is not None and request.headers.get("X-Hallow-Global-Owner") == "1":
         return True
     owners = {value.strip() for value in os.getenv("HALLOW_CONTROL_ALLOWED_USERS", "").split(",") if value.strip()}
     return str(user_id) in owners
 
-ACCESS_KEYS = ("view_servers", "view_logs", "view_commands", "manage_commands", "manage_settings", "view_flows", "manage_flows")
+ACCESS_KEYS = ("view_servers", "view_logs", "view_commands", "manage_commands", "manage_settings", "view_flows", "manage_flows", "manage_moderation", "manage_tickets")
 
 def _get_access_config(guild_id):
     import json
@@ -962,7 +1186,7 @@ async def _resolve_access(request, guild, permission):
         return False
     permissions = config["permissions"]
     if permission == "view_servers":
-        return bool(permissions.get("view_servers") or any(permissions.get(key) for key in ("view_logs", "view_commands", "manage_commands", "manage_settings", "view_flows", "manage_flows")))
+        return bool(permissions.get("view_servers") or any(permissions.get(key) for key in ("view_logs", "view_commands", "manage_commands", "manage_settings", "view_flows", "manage_flows", "manage_moderation", "manage_tickets")))
     if permission == "view_commands" and permissions.get("manage_commands"):
         return True
     if permission == "view_flows" and permissions.get("manage_flows"):
@@ -1046,6 +1270,16 @@ async def _access_middleware(request, handler):
                 permission = "manage_flows" if request.method in ("POST", "PUT", "DELETE") else "view_flows"
             if not await _resolve_access(request, guild, permission):
                 return web.json_response({"error": "forbidden"}, status=403)
+    elif path.startswith("/api/control/moderation"):
+        gid=request.query.get("guild_id","")
+        guild=bot.get_guild(int(gid)) if gid.isdigit() else None
+        if guild is None: return web.json_response({"error":"server_not_found"},status=404)
+        if not await _resolve_access(request,guild,"manage_moderation"): return web.json_response({"error":"forbidden"},status=403)
+    elif path.startswith("/api/control/tickets"):
+        gid=request.query.get("guild_id","")
+        guild=bot.get_guild(int(gid)) if gid.isdigit() else None
+        if guild is None: return web.json_response({"error":"server_not_found"},status=404)
+        if not await _resolve_access(request,guild,"manage_tickets"): return web.json_response({"error":"forbidden"},status=403)
     elif path in ("/api/events", "/api/logs", "/api/analytics"):
         allowed = False
         for guild in bot.guilds:
@@ -1085,6 +1319,11 @@ async def iniciar_api(bot):
     app.router.add_post("/api/control/sandbox", control_sandbox)
     app.router.add_get("/api/control/settings", control_settings)
     app.router.add_put("/api/control/settings", control_settings)
+    app.router.add_get("/api/control/moderation", control_moderation)
+    app.router.add_post("/api/control/moderation", control_moderation)
+    app.router.add_get("/api/control/tickets", control_tickets)
+    app.router.add_put("/api/control/tickets", control_tickets)
+    app.router.add_post("/api/control/tickets/panel", control_ticket_panel)
     bot._hc_started_at = time.time()
     bot._hc_has_connected = False
 
