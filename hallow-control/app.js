@@ -103,10 +103,10 @@ async function loadCommunityModule(){
       '<article class="metric-card"><span>Tickets abertos</span><strong>'+Number(d.tickets?.open||0).toLocaleString("pt-BR")+'</strong></article>'+
       '<article class="metric-card"><span>Tickets concluídos</span><strong>'+Number(d.tickets?.closed||0).toLocaleString("pt-BR")+'</strong></article>'+
       '<article class="metric-card"><span>Sorteios ativos</span><strong>'+Number(d.giveaways?.length||0).toLocaleString("pt-BR")+'</strong></article>';
-    document.getElementById("communityRanking").innerHTML=(d.ranking||[]).map((x,i)=>'<div class="resource-row"><span><b>'+(i+1)+'. <@'+escapeHtml(x.user_id)+'</b><small>Desempenho registrado</small></span><em>'+Number(x.points).toLocaleString("pt-BR")+' pts</em></div>').join("")||'<div class="empty-state">Ainda não há pontuação registrada.</div>';
+    document.getElementById("communityRanking").innerHTML=(d.ranking||[]).map((x,i)=>'<div class="resource-row"><span><b>'+(i+1)+'. @'+escapeHtml(x.user_id)+'</b><small>Desempenho registrado</small></span><em>'+Number(x.points).toLocaleString("pt-BR")+' pts</em></div>').join("")||'<div class="empty-state">Ainda não há pontuação registrada.</div>';
     document.getElementById("communityGiveaways").innerHTML=(d.giveaways||[]).map(x=>'<div class="resource-row"><span><b>#'+x.id+' · '+escapeHtml(x.prize)+'</b><small>'+x.winners+' vencedor(es) · encerra '+new Date(x.ends_at).toLocaleString("pt-BR")+'</small></span><em>ATIVO</em></div>').join("")||'<div class="empty-state">Nenhum sorteio ativo.</div>';
     const statusNames={pending:"Em análise",approved:"Aprovada",rejected:"Rejeitada"};
-    document.getElementById("communitySuggestions").innerHTML=(d.suggestions||[]).map(x=>'<div class="resource-row"><span><b>#'+x.id+' · '+escapeHtml(x.content)+'</b><small>Por <@'+escapeHtml(x.author_id)+' · '+(statusNames[x.status]||x.status)+'</small></span><em>👍 '+x.upvotes+' · 👎 '+x.downvotes+'</em></div>').join("")||'<div class="empty-state">Nenhuma sugestão recebida.</div>';
+    document.getElementById("communitySuggestions").innerHTML=(d.suggestions||[]).map(x=>'<div class="resource-row"><span><b>#'+x.id+' · '+escapeHtml(x.content)+'</b><small>Por usuário '+escapeHtml(x.author_id)+' · '+(statusNames[x.status]||x.status)+'</small></span><em>👍 '+x.upvotes+' · 👎 '+x.downvotes+'</em></div>').join("")||'<div class="empty-state">Nenhuma sugestão recebida.</div>';
     if(status)status.textContent=d.guild_name+" · dados atualizados";
   }catch(error){if(status)status.textContent="FALHA AO CARREGAR: "+error.message;}
 }
