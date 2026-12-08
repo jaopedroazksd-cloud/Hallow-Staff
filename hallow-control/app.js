@@ -303,6 +303,7 @@ checkSession().then(()=>{if(!document.getElementById("appShell").hidden){loadHal
 
 let hallowGuilds=[];
 const permissionLabels={administrator:"Administrador",manage_guild:"Gerenciar servidor",manage_roles:"Gerenciar cargos",manage_channels:"Gerenciar canais",manage_messages:"Gerenciar mensagens",kick_members:"Expulsar membros",ban_members:"Banir membros",moderate_members:"Moderar membros",view_audit_log:"Ver registro de auditoria",send_messages:"Enviar mensagens",read_message_history:"Ler histórico"};
+document.getElementById("refreshServers")?.addEventListener("click",loadHallowServers);
 async function loadHallowServers(){
   const target=document.getElementById("serverResults");
   const label=document.getElementById("serverCountLabel");
