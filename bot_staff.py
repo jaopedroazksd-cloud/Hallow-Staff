@@ -472,7 +472,7 @@ async def dashboard(interaction: discord.Interaction):
     embed = discord.Embed(
         title='🩸 HALLOW CONTROL',
         description=(
-            '**Sua central de operações começa aqui.**\\n'
+            '**Sua central de operações começa aqui.**\n'
             'Gerencie seu servidor, acompanhe atividades e mantenha tudo sob controle '
             'em um só lugar.'
         ),
