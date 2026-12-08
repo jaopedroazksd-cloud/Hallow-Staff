@@ -1,5 +1,6 @@
 import os
 import time
+import asyncio
 from typing import Optional
 
 import discord
@@ -11,7 +12,7 @@ from util import DB_PATH, eh_staff, eh_superior, iniciar_db, q, tem_cargo
 from boas_vindas import enviar_boas_vindas
 from hallow_ai import responder_hallow
 from control_api import iniciar_api, executar_comando_personalizado
-from hallow_features import feature_commands, feature_views, award_points
+from hallow_features import feature_commands, feature_views, award_points, run_giveaway_scheduler
 
 TOKEN = os.getenv('DISCORD_TOKEN')  # o token vem de variável de ambiente
 COR = 0x5865F2
@@ -660,6 +661,7 @@ class Bot(discord.Client):
 
     async def setup_hook(self):
         self._control_api_runner = await iniciar_api(self)
+        self._giveaway_scheduler_task = asyncio.create_task(run_giveaway_scheduler(self))
         self.add_view(CentralView())
         self.add_view(TopicoView())
         self.add_view(TopicoView(modo='tags'))
