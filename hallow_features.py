@@ -1,0 +1,301 @@
+import asyncio
+import random
+import sqlite3
+import time
+from collections import defaultdict, deque
+from datetime import datetime, timezone, timedelta
+
+import discord
+from discord import app_commands
+from util import DB_PATH, eh_superior, eh_staff
+
+RED = 0xE83F59
+RAID_WINDOWS = defaultdict(lambda: deque())
+
+
+def db():
+    return sqlite3.connect(DB_PATH, timeout=8)
+
+
+def init_features():
+    with db() as con:
+        con.execute("""CREATE TABLE IF NOT EXISTS hallow_staff_points (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, guild_id TEXT NOT NULL,
+            user_id TEXT NOT NULL, points INTEGER NOT NULL, action TEXT NOT NULL,
+            reference_id TEXT, created_at TEXT NOT NULL,
+            UNIQUE(guild_id, action, reference_id)
+        )""")
+        con.execute("""CREATE TABLE IF NOT EXISTS hallow_giveaways (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, guild_id TEXT NOT NULL,
+            channel_id TEXT NOT NULL, message_id TEXT, host_id TEXT NOT NULL,
+            prize TEXT NOT NULL, winners INTEGER NOT NULL DEFAULT 1,
+            ends_at TEXT NOT NULL, required_role_id TEXT, status TEXT NOT NULL DEFAULT 'active'
+        )""")
+        con.execute("""CREATE TABLE IF NOT EXISTS hallow_giveaway_entries (
+            giveaway_id INTEGER NOT NULL, user_id TEXT NOT NULL,
+            PRIMARY KEY(giveaway_id,user_id)
+        )""")
+        con.execute("""CREATE TABLE IF NOT EXISTS hallow_suggestions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, guild_id TEXT NOT NULL,
+            channel_id TEXT NOT NULL, message_id TEXT, author_id TEXT NOT NULL,
+            content TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending',
+            upvotes INTEGER NOT NULL DEFAULT 0, downvotes INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL
+        )""")
+        con.execute("""CREATE TABLE IF NOT EXISTS hallow_suggestion_votes (
+            suggestion_id INTEGER NOT NULL, user_id TEXT NOT NULL, vote INTEGER NOT NULL,
+            PRIMARY KEY(suggestion_id,user_id)
+        )""")
+        con.execute("""CREATE TABLE IF NOT EXISTS hallow_feature_settings (
+            guild_id TEXT PRIMARY KEY, raid_enabled INTEGER NOT NULL DEFAULT 0,
+            raid_limit INTEGER NOT NULL DEFAULT 8, raid_window INTEGER NOT NULL DEFAULT 20,
+            raid_alert_channel_id TEXT
+        )""")
+        cols = {r[1] for r in con.execute("PRAGMA table_info(hallow_tickets)")}
+        if "assigned_to" not in cols:
+            con.execute("ALTER TABLE hallow_tickets ADD COLUMN assigned_to TEXT")
+
+
+def award_points(guild_id, user_id, points, action, reference_id):
+    if not user_id or not reference_id:
+        return False
+    with db() as con:
+        cur = con.execute(
+            "INSERT OR IGNORE INTO hallow_staff_points (guild_id,user_id,points,action,reference_id,created_at) VALUES (?,?,?,?,?,?)",
+            (str(guild_id), str(user_id), int(points), action, str(reference_id), datetime.now(timezone.utc).isoformat())
+        )
+        return cur.rowcount == 1
+
+
+def staff_check(interaction):
+    return interaction.guild and (eh_superior(interaction.user) or interaction.user.guild_permissions.manage_guild)
+
+
+class PerformanceGroup(app_commands.Group):
+    def __init__(self):
+        super().__init__(name="desempenho", description="Pontuação e ranking da equipe")
+
+    @app_commands.command(name="ranking", description="Mostra o ranking de desempenho da staff")
+    @app_commands.describe(periodo="Período do ranking")
+    @app_commands.choices(periodo=[
+        app_commands.Choice(name="Geral", value="all"),
+        app_commands.Choice(name="Este mês", value="month"),
+        app_commands.Choice(name="Esta semana", value="week"),
+    ])
+    async def ranking(self, interaction: discord.Interaction, periodo: app_commands.Choice[str] = None):
+        if not interaction.guild:
+            await interaction.response.send_message("Use em um servidor.", ephemeral=True); return
+        mode = periodo.value if periodo else "all"
+        since = None
+        now = datetime.now(timezone.utc)
+        if mode == "month": since = (now.replace(day=1)).isoformat()
+        elif mode == "week": since = (now - timedelta(days=7)).isoformat()
+        with db() as con:
+            if since:
+                rows = con.execute("SELECT user_id,SUM(points) FROM hallow_staff_points WHERE guild_id=? AND created_at>=? GROUP BY user_id ORDER BY SUM(points) DESC LIMIT 10", (str(interaction.guild.id), since)).fetchall()
+            else:
+                rows = con.execute("SELECT user_id,SUM(points) FROM hallow_staff_points WHERE guild_id=? GROUP BY user_id ORDER BY SUM(points) DESC LIMIT 10", (str(interaction.guild.id),)).fetchall()
+        if not rows:
+            await interaction.response.send_message("Ainda não há pontos registrados para este período.", ephemeral=True); return
+        lines = [f"**{i}.** <@{uid}> — **{score}** pontos" for i,(uid,score) in enumerate(rows,1)]
+        embed = discord.Embed(title="🏆 Desempenho da Staff", description="\n".join(lines), color=RED)
+        embed.set_footer(text="Pontos registrados por ações verificadas do Hallow Staff")
+        await interaction.response.send_message(embed=embed)
+
+    @app_commands.command(name="ver", description="Consulta a pontuação de um membro")
+    async def ver(self, interaction: discord.Interaction, membro: discord.Member):
+        with db() as con:
+            total = con.execute("SELECT COALESCE(SUM(points),0) FROM hallow_staff_points WHERE guild_id=? AND user_id=?", (str(interaction.guild.id),str(membro.id))).fetchone()[0]
+            rows = con.execute("SELECT action,COUNT(*),SUM(points) FROM hallow_staff_points WHERE guild_id=? AND user_id=? GROUP BY action ORDER BY SUM(points) DESC", (str(interaction.guild.id),str(membro.id))).fetchall()
+        desc = "\n".join(f"• {action.replace('_',' ').title()}: {count} ação(ões), +{points}" for action,count,points in rows) or "Nenhuma ação pontuada ainda."
+        await interaction.response.send_message(embed=discord.Embed(title=f"📊 Desempenho de {membro.display_name}",description=f"**Total: {total} pontos**\n\n{desc}",color=RED),ephemeral=True)
+
+
+@app_commands.command(name="perfil", description="Mostra o perfil completo de um membro")
+@app_commands.describe(membro="Membro que deseja consultar")
+async def perfil(interaction: discord.Interaction, membro: discord.Member = None):
+    alvo = membro or interaction.user
+    gid = str(interaction.guild.id)
+    with db() as con:
+        points = con.execute("SELECT COALESCE(SUM(points),0) FROM hallow_staff_points WHERE guild_id=? AND user_id=?", (gid,str(alvo.id))).fetchone()[0]
+        tickets = con.execute("SELECT COUNT(*) FROM hallow_tickets WHERE guild_id=? AND assigned_to=? AND status='closed'", (gid,str(alvo.id))).fetchone()[0]
+        cases = con.execute("SELECT action,COUNT(*) FROM hallow_moderation_cases WHERE guild_id=? AND moderator_id=? GROUP BY action", (gid,str(alvo.id))).fetchall()
+        warnings = con.execute("SELECT COUNT(*) FROM avisos WHERE user_id=?", (alvo.id,)).fetchone()[0]
+    roles = [r.mention for r in reversed(alvo.roles) if not r.is_default()][:12]
+    case_text = "\n".join(f"• {name}: {count}" for name,count in cases) or "Nenhuma ação registrada"
+    embed = discord.Embed(title=f"👤 Perfil de {alvo.display_name}",color=RED)
+    embed.set_thumbnail(url=alvo.display_avatar.url)
+    embed.add_field(name="Conta",value=f"ID: `{alvo.id}`\nEntrou: <t:{int(alvo.joined_at.timestamp())}:D>" if alvo.joined_at else f"ID: `{alvo.id}`")
+    embed.add_field(name="Desempenho",value=f"⭐ {points} pontos\n🎫 {tickets} tickets assumidos e concluídos")
+    embed.add_field(name="Moderação",value=f"⚠️ {warnings} avisos recebidos\n{case_text}",inline=False)
+    embed.add_field(name="Cargos",value=" ".join(roles)[:1000] or "Nenhum",inline=False)
+    await interaction.response.send_message(embed=embed,ephemeral=True)
+
+
+class SuggestionModal(discord.ui.Modal, title="Enviar sugestão"):
+    suggestion = discord.ui.TextInput(label="Sua ideia",style=discord.TextStyle.paragraph,max_length=1500,placeholder="Explique sua sugestão...")
+    async def on_submit(self, interaction: discord.Interaction):
+        channel = interaction.channel
+        if not channel or not interaction.guild:
+            await interaction.response.send_message("Canal inválido.",ephemeral=True); return
+        with db() as con:
+            cur = con.execute("INSERT INTO hallow_suggestions (guild_id,channel_id,author_id,content,created_at) VALUES (?,?,?,?,?)",(str(interaction.guild.id),str(channel.id),str(interaction.user.id),str(self.suggestion),datetime.now(timezone.utc).isoformat()))
+            sid = cur.lastrowid
+        embed = discord.Embed(title=f"💡 Sugestão #{sid}",description=str(self.suggestion),color=RED)
+        embed.add_field(name="Autor",value=interaction.user.mention)
+        embed.add_field(name="Estado",value="Em análise")
+        msg = await channel.send(embed=embed,view=SuggestionVoteView())
+        with db() as con: con.execute("UPDATE hallow_suggestions SET message_id=? WHERE id=?",(str(msg.id),sid))
+        await interaction.response.send_message(f"Sugestão enviada! Número **#{sid}**.",ephemeral=True)
+
+
+class SuggestionPanelView(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=None)
+    @discord.ui.button(label="Enviar sugestão",style=discord.ButtonStyle.primary,emoji="💡",custom_id="hallow:suggestion:submit")
+    async def submit(self,interaction,button):
+        await interaction.response.send_modal(SuggestionModal())
+
+
+class SuggestionVoteView(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=None)
+    async def vote(self,interaction,value):
+        with db() as con:
+            row=con.execute("SELECT id,upvotes,downvotes,status FROM hallow_suggestions WHERE message_id=?",(str(interaction.message.id),)).fetchone()
+            if not row or row[3] != "pending":
+                await interaction.response.send_message("Esta sugestão não está mais recebendo votos.",ephemeral=True); return
+            sid,up,down,_=row
+            old=con.execute("SELECT vote FROM hallow_suggestion_votes WHERE suggestion_id=? AND user_id=?",(sid,str(interaction.user.id))).fetchone()
+            if old and old[0]==value:
+                await interaction.response.send_message("Seu voto já está registrado.",ephemeral=True); return
+            if old:
+                con.execute("UPDATE hallow_suggestion_votes SET vote=? WHERE suggestion_id=? AND user_id=?",(value,sid,str(interaction.user.id)))
+            else:
+                con.execute("INSERT INTO hallow_suggestion_votes (suggestion_id,user_id,vote) VALUES (?,?,?)",(sid,str(interaction.user.id),value))
+            up=con.execute("SELECT COUNT(*) FROM hallow_suggestion_votes WHERE suggestion_id=? AND vote=1",(sid,)).fetchone()[0]
+            down=con.execute("SELECT COUNT(*) FROM hallow_suggestion_votes WHERE suggestion_id=? AND vote=-1",(sid,)).fetchone()[0]
+            con.execute("UPDATE hallow_suggestions SET upvotes=?,downvotes=? WHERE id=?",(up,down,sid))
+        embed=interaction.message.embeds[0]
+        embed.set_field_at(1,name="Votos",value=f"👍 {up}  •  👎 {down}",inline=False) if len(embed.fields)>1 else embed.add_field(name="Votos",value=f"👍 {up}  •  👎 {down}")
+        await interaction.response.edit_message(embed=embed,view=self)
+    @discord.ui.button(label="Apoiar",style=discord.ButtonStyle.success,emoji="👍",custom_id="hallow:suggestion:up")
+    async def up(self,interaction,button): await self.vote(interaction,1)
+    @discord.ui.button(label="Não apoiar",style=discord.ButtonStyle.secondary,emoji="👎",custom_id="hallow:suggestion:down")
+    async def down(self,interaction,button): await self.vote(interaction,-1)
+
+
+@app_commands.command(name="sugestoes",description="Publica o painel para receber sugestões")
+@app_commands.default_permissions(manage_guild=True)
+async def sugestoes(interaction: discord.Interaction):
+    embed=discord.Embed(title="💡 Central de Sugestões",description="Compartilhe ideias para melhorar o servidor. A comunidade pode apoiar ou não apoiar cada proposta.",color=RED)
+    await interaction.channel.send(embed=embed,view=SuggestionPanelView())
+    await interaction.response.send_message("Painel de sugestões publicado neste canal.",ephemeral=True)
+
+
+class GiveawayJoinView(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=None)
+    @discord.ui.button(label="Participar",style=discord.ButtonStyle.success,emoji="🎉",custom_id="hallow:giveaway:join")
+    async def join(self,interaction,button):
+        with db() as con:
+            row=con.execute("SELECT id,required_role_id,status FROM hallow_giveaways WHERE message_id=?",(str(interaction.message.id),)).fetchone()
+            if not row or row[2]!="active":
+                await interaction.response.send_message("Este sorteio não está mais ativo.",ephemeral=True); return
+            if row[1] and not any(r.id==int(row[1]) for r in getattr(interaction.user,"roles",[])):
+                await interaction.response.send_message("Você não possui o cargo necessário para participar.",ephemeral=True); return
+            cur=con.execute("INSERT OR IGNORE INTO hallow_giveaway_entries (giveaway_id,user_id) VALUES (?,?)",(row[0],str(interaction.user.id)))
+        await interaction.response.send_message("🎉 Sua participação foi registrada!" if cur.rowcount else "Você já está participando.",ephemeral=True)
+
+
+class GiveawayGroup(app_commands.Group):
+    def __init__(self):
+        super().__init__(name="sorteio",description="Gerencie sorteios da comunidade")
+    @app_commands.command(name="criar",description="Cria um sorteio com botão de participação")
+    @app_commands.describe(premio="Prêmio",duracao_min="Duração em minutos",vencedores="Quantidade de vencedores",canal="Canal de publicação",cargo="Cargo obrigatório (opcional)")
+    async def criar(self,interaction:discord.Interaction,premio:str,duracao_min:app_commands.Range[int,1,10080],vencedores:app_commands.Range[int,1,10]=1,canal:discord.TextChannel=None,cargo:discord.Role=None):
+        if not staff_check(interaction): await interaction.response.send_message("Somente a administração pode criar sorteios.",ephemeral=True); return
+        target=canal or interaction.channel
+        end=datetime.now(timezone.utc)+timedelta(minutes=duracao_min)
+        with db() as con:
+            cur=con.execute("INSERT INTO hallow_giveaways (guild_id,channel_id,host_id,prize,winners,ends_at,required_role_id) VALUES (?,?,?,?,?,?,?)",(str(interaction.guild.id),str(target.id),str(interaction.user.id),premio[:180],vencedores,end.isoformat(),str(cargo.id) if cargo else None))
+            gid=cur.lastrowid
+        embed=discord.Embed(title="🎉 SORTEIO HALLOW",description=f"**Prêmio:** {premio[:180]}\n**Vencedores:** {vencedores}\n**Encerra:** <t:{int(end.timestamp())}:R>\n**Participantes:** 0",color=RED)
+        if cargo: embed.add_field(name="Requisito",value=cargo.mention)
+        msg=await target.send(embed=embed,view=GiveawayJoinView())
+        with db() as con: con.execute("UPDATE hallow_giveaways SET message_id=? WHERE id=?",(str(msg.id),gid))
+        await interaction.response.send_message(f"Sorteio **#{gid}** publicado em {target.mention}.",ephemeral=True)
+    @app_commands.command(name="encerrar",description="Encerra um sorteio e escolhe os vencedores")
+    async def encerrar(self,interaction:discord.Interaction,numero:int):
+        await finish_giveaway(interaction,numero,reroll=False)
+    @app_commands.command(name="rerolar",description="Sorteia novos vencedores entre os participantes")
+    async def rerolar(self,interaction:discord.Interaction,numero:int):
+        await finish_giveaway(interaction,numero,reroll=True)
+
+
+async def finish_giveaway(interaction,gid,reroll=False):
+    if not staff_check(interaction): await interaction.response.send_message("Somente a administração pode fazer isso.",ephemeral=True); return
+    with db() as con:
+        row=con.execute("SELECT channel_id,message_id,prize,winners,status FROM hallow_giveaways WHERE id=? AND guild_id=?",(gid,str(interaction.guild.id))).fetchone()
+        entries=con.execute("SELECT user_id FROM hallow_giveaway_entries WHERE giveaway_id=?",(gid,)).fetchall()
+    if not row or (row[4]!="active" and not reroll):
+        await interaction.response.send_message("Sorteio não encontrado ou já encerrado.",ephemeral=True); return
+    channel=interaction.guild.get_channel(int(row[0])); msg=None
+    if channel:
+        try: msg=await channel.fetch_message(int(row[1]))
+        except (discord.NotFound,discord.HTTPException): pass
+    pool=[int(x[0]) for x in entries]
+    winners=random.sample(pool,min(row[3],len(pool))) if pool else []
+    if not reroll:
+        with db() as con: con.execute("UPDATE hallow_giveaways SET status='ended' WHERE id=?",(gid,))
+        if msg:
+            embed=msg.embeds[0]; embed.title="🏁 SORTEIO ENCERRADO"
+            embed.description=f"**Prêmio:** {row[2]}\n**Vencedores:** "+(", ".join(f"<@{x}>" for x in winners) if winners else "Ninguém participou.")
+            await msg.edit(embed=embed,view=None)
+    await interaction.response.send_message(("Novos vencedores: " if reroll else "Sorteio encerrado. Vencedores: ")+(", ".join(f"<@{x}>" for x in winners) if winners else "nenhum participante."))
+
+
+@app_commands.command(name="antiraid",description="Ativa ou configura a proteção contra entradas em massa")
+@app_commands.describe(ativo="Ativar ou desativar",limite="Entradas para disparar alerta (3 a 30)",janela="Janela em segundos (5 a 120)",canal_alertas="Canal para alertas")
+@app_commands.default_permissions(manage_guild=True)
+async def antiraid(interaction:discord.Interaction,ativo:bool,limite:app_commands.Range[int,3,30]=8,janela:app_commands.Range[int,5,120]=20,canal_alertas:discord.TextChannel=None):
+    if not interaction.guild: await interaction.response.send_message("Use em um servidor.",ephemeral=True); return
+    if not interaction.user.guild_permissions.manage_guild and interaction.user.id!=interaction.guild.owner_id:
+        await interaction.response.send_message("Você precisa de Gerenciar Servidor.",ephemeral=True); return
+    with db() as con:
+        con.execute("INSERT INTO hallow_feature_settings (guild_id,raid_enabled,raid_limit,raid_window,raid_alert_channel_id) VALUES (?,?,?,?,?) ON CONFLICT(guild_id) DO UPDATE SET raid_enabled=excluded.raid_enabled,raid_limit=excluded.raid_limit,raid_window=excluded.raid_window,raid_alert_channel_id=COALESCE(excluded.raid_alert_channel_id,hallow_feature_settings.raid_alert_channel_id)",(str(interaction.guild.id),int(ativo),limite,janela,str(canal_alertas.id) if canal_alertas else None))
+    await interaction.response.send_message(f"🛡️ Anti-raid **{'ativado' if ativo else 'desativado'}**. Limite: **{limite} entradas em {janela}s**.\nPor segurança, a primeira versão alerta a equipe e não expulsa membros automaticamente.",ephemeral=True)
+
+
+async def on_feature_member_join(member):
+    now=time.monotonic()
+    window=RAID_WINDOWS[member.guild.id]
+    window.append(now)
+    with db() as con:
+        row=con.execute("SELECT raid_enabled,raid_limit,raid_window,raid_alert_channel_id FROM hallow_feature_settings WHERE guild_id=?",(str(member.guild.id),)).fetchone()
+    if not row or not row[0]: return
+    enabled,limit_count,seconds,channel_id=row
+    while window and now-window[0]>seconds: window.popleft()
+    if len(window)<limit_count: return
+    key=f"raid:{member.guild.id}:{int(now//seconds)}"
+    # Uma notificação por janela, sem repetir para cada entrada do ataque.
+    with db() as con:
+        con.execute("CREATE TABLE IF NOT EXISTS hallow_raid_alerts (alert_key TEXT PRIMARY KEY, created_at TEXT NOT NULL)")
+        cur=con.execute("INSERT OR IGNORE INTO hallow_raid_alerts (alert_key,created_at) VALUES (?,?)",(key,datetime.now(timezone.utc).isoformat()))
+    if cur.rowcount:
+        channel=member.guild.get_channel(int(channel_id)) if channel_id and str(channel_id).isdigit() else None
+        if channel is None:
+            channel=member.guild.system_channel
+        if channel:
+            try: await channel.send(f"🚨 **Possível raid detectada!** {len(window)} membros entraram em aproximadamente {seconds}s.\nA equipe deve verificar as contas e ativar o modo de emergência se necessário.")
+            except discord.HTTPException: pass
+
+
+def feature_commands():
+    init_features()
+    return [PerformanceGroup(), GiveawayGroup(), perfil, sugestoes, antiraid]
+
+
+def feature_views():
+    init_features()
+    return [SuggestionPanelView(), SuggestionVoteView(), GiveawayJoinView()]
