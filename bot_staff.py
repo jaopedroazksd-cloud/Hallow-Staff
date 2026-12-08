@@ -11,6 +11,7 @@ from util import DB_PATH, eh_staff, eh_superior, iniciar_db, q, tem_cargo
 from boas_vindas import enviar_boas_vindas
 from hallow_ai import responder_hallow
 from control_api import iniciar_api, executar_comando_personalizado
+from hallow_features import feature_commands, feature_views, award_points
 
 TOKEN = os.getenv('DISCORD_TOKEN')  # o token vem de variável de ambiente
 COR = 0x5865F2
@@ -642,7 +643,7 @@ async def dashboard(interaction: discord.Interaction):
     await interaction.response.send_message(embed=embed, view=view)
 
 
-COMANDOS = [staff, ausencia, voltei, ausencias, aviso, avisos, remover_aviso, zerar_avisos, dashboard, help_hallow] + COMANDOS_EXTRAS
+COMANDOS = [staff, ausencia, voltei, ausencias, aviso, avisos, remover_aviso, zerar_avisos, dashboard, help_hallow] + COMANDOS_EXTRAS + feature_commands()
 
 
 # ============================================================
