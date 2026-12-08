@@ -5,7 +5,7 @@ if(introScreen){
 }
 const pages=[...document.querySelectorAll(".page")];const links=[...document.querySelectorAll(".nav-link")];const crumb=document.getElementById("crumb");const sidebar=document.getElementById("sidebar");const toast=document.getElementById("toast");
 function notify(message){toast.textContent=message;toast.classList.add("show");clearTimeout(notify.timer);notify.timer=setTimeout(()=>toast.classList.remove("show"),2600)}
-function openPage(name){const target=document.getElementById("page-"+name);if(!target)return;pages.forEach(p=>p.classList.toggle("active",p===target));links.forEach(l=>l.classList.toggle("active",l.dataset.page===name));const active=links.find(l=>l.dataset.page===name);crumb.textContent=active?active.textContent.trim():name;sidebar.classList.remove("open");window.scrollTo({top:0,behavior:"smooth"});if(name==="live")startLiveMonitor();else stopLiveMonitor();if(name==="logs")loadCentralLogs();if(name==="infrastructure")loadInfrastructure();if(name==="analytics")loadAnalytics();if(name==="security")loadAccessServers();if(name==="commands"){if(!hallowGuilds.length)loadHallowServers().then(loadCommandWorkspace);else loadCommandWorkspace();}if(name==="flows"){if(!hallowGuilds.length)loadHallowServers().then(loadFlowWorkspace);else loadFlowWorkspace();}if(name==="overview")loadOverview();if(name==="ai")loadAiModule();if(name==="memory")fillModuleServers("memoryServer");if(name==="knowledge")fillModuleServers("knowledgeServer");if(name==="sandbox")fillModuleServers("sandboxServer");if(name==="extensions")loadExtensionsModule();if(name==="moderation")fillModuleServers("moderationServer");if(name==="tickets")fillModuleServers("ticketsServer");if(name==="settings")loadSettingsModule();}
+function openPage(name){const target=document.getElementById("page-"+name);if(!target)return;pages.forEach(p=>p.classList.toggle("active",p===target));links.forEach(l=>l.classList.toggle("active",l.dataset.page===name));const active=links.find(l=>l.dataset.page===name);crumb.textContent=active?active.textContent.trim():name;sidebar.classList.remove("open");window.scrollTo({top:0,behavior:"smooth"});if(name==="live")startLiveMonitor();else stopLiveMonitor();if(name==="logs")loadCentralLogs();if(name==="infrastructure")loadInfrastructure();if(name==="analytics")loadAnalytics();if(name==="security")loadAccessServers();if(name==="commands"){if(!hallowGuilds.length)loadHallowServers().then(loadCommandWorkspace);else loadCommandWorkspace();}if(name==="flows"){if(!hallowGuilds.length)loadHallowServers().then(loadFlowWorkspace);else loadFlowWorkspace();}if(name==="overview")loadOverview();if(name==="ai")loadAiModule();if(name==="memory")fillModuleServers("memoryServer");if(name==="knowledge")fillModuleServers("knowledgeServer");if(name==="sandbox")fillModuleServers("sandboxServer");if(name==="extensions")loadExtensionsModule();if(name==="moderation")fillModuleServers("moderationServer");if(name==="tickets")fillModuleServers("ticketsServer");if(name==="community")fillModuleServers("communityServer");if(name==="settings")loadSettingsModule();}
 links.forEach(link=>link.addEventListener("click",()=>{openPage(link.dataset.page);if(link.dataset.page==="servers")loadHallowServers();}));
 document.querySelectorAll("[data-go]").forEach(button=>button.addEventListener("click",()=>openPage(button.dataset.go)));
 document.getElementById("menuToggle").addEventListener("click",()=>sidebar.classList.toggle("open"));
@@ -89,6 +89,29 @@ async function fillModuleServers(selectId) {
     if(hallowGuilds.length===1){select.value=hallowGuilds[0].id;select.dispatchEvent(new Event("change"));}
   } catch(error) {select.innerHTML='<option value="">'+escapeHtml(error.message)+'</option>';}
 }
+
+async function loadCommunityModule(){
+  const guildId=document.getElementById("communityServer")?.value;
+  const status=document.getElementById("communityStatus");
+  if(!guildId){if(status)status.textContent="SELECIONE UM SERVIDOR";return;}
+  if(status)status.textContent="CARREGANDO DADOS DA COMUNIDADE...";
+  try{
+    const d=await moduleRequest("community","GET",null,guildId);
+    const raid=d.raid||{};
+    document.getElementById("communityMetrics").innerHTML=
+      '<article class="metric-card"><span>Proteção anti-raid</span><strong>'+(raid.enabled?"ATIVA":"DESATIVADA")+'</strong><small>'+(raid.enabled?(raid.limit+" entradas / "+raid.window_seconds+"s"):"Use /antiraid para ativar")+'</small></article>'+
+      '<article class="metric-card"><span>Tickets abertos</span><strong>'+Number(d.tickets?.open||0).toLocaleString("pt-BR")+'</strong></article>'+
+      '<article class="metric-card"><span>Tickets concluídos</span><strong>'+Number(d.tickets?.closed||0).toLocaleString("pt-BR")+'</strong></article>'+
+      '<article class="metric-card"><span>Sorteios ativos</span><strong>'+Number(d.giveaways?.length||0).toLocaleString("pt-BR")+'</strong></article>';
+    document.getElementById("communityRanking").innerHTML=(d.ranking||[]).map((x,i)=>'<div class="resource-row"><span><b>'+(i+1)+'. <@'+escapeHtml(x.user_id)+'</b><small>Desempenho registrado</small></span><em>'+Number(x.points).toLocaleString("pt-BR")+' pts</em></div>').join("")||'<div class="empty-state">Ainda não há pontuação registrada.</div>';
+    document.getElementById("communityGiveaways").innerHTML=(d.giveaways||[]).map(x=>'<div class="resource-row"><span><b>#'+x.id+' · '+escapeHtml(x.prize)+'</b><small>'+x.winners+' vencedor(es) · encerra '+new Date(x.ends_at).toLocaleString("pt-BR")+'</small></span><em>ATIVO</em></div>').join("")||'<div class="empty-state">Nenhum sorteio ativo.</div>';
+    const statusNames={pending:"Em análise",approved:"Aprovada",rejected:"Rejeitada"};
+    document.getElementById("communitySuggestions").innerHTML=(d.suggestions||[]).map(x=>'<div class="resource-row"><span><b>#'+x.id+' · '+escapeHtml(x.content)+'</b><small>Por <@'+escapeHtml(x.author_id)+' · '+(statusNames[x.status]||x.status)+'</small></span><em>👍 '+x.upvotes+' · 👎 '+x.downvotes+'</em></div>').join("")||'<div class="empty-state">Nenhuma sugestão recebida.</div>';
+    if(status)status.textContent=d.guild_name+" · dados atualizados";
+  }catch(error){if(status)status.textContent="FALHA AO CARREGAR: "+error.message;}
+}
+document.getElementById("communityServer")?.addEventListener("change",loadCommunityModule);
+document.getElementById("refreshCommunity")?.addEventListener("click",loadCommunityModule);
 
 async function loadAiModule(){
   const status=document.getElementById("aiApiStatus"), save=document.getElementById("saveAiConfig");
