@@ -39,11 +39,14 @@ def init_features():
         )""")
         con.execute("""CREATE TABLE IF NOT EXISTS hallow_suggestions (
             id INTEGER PRIMARY KEY AUTOINCREMENT, guild_id TEXT NOT NULL,
-            channel_id TEXT NOT NULL, message_id TEXT, author_id TEXT NOT NULL,
-            content TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending',
+            channel_id TEXT NOT NULL, message_id TEXT, thread_id TEXT,
+            author_id TEXT NOT NULL, content TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending',
             upvotes INTEGER NOT NULL DEFAULT 0, downvotes INTEGER NOT NULL DEFAULT 0,
             created_at TEXT NOT NULL
         )""")
+        suggestion_columns = {row[1] for row in con.execute("PRAGMA table_info(hallow_suggestions)")}
+        if "thread_id" not in suggestion_columns:
+            con.execute("ALTER TABLE hallow_suggestions ADD COLUMN thread_id TEXT")
         con.execute("""CREATE TABLE IF NOT EXISTS hallow_suggestion_votes (
             suggestion_id INTEGER NOT NULL, user_id TEXT NOT NULL, vote INTEGER NOT NULL,
             PRIMARY KEY(suggestion_id,user_id)
@@ -176,20 +179,41 @@ async def perfil(interaction: discord.Interaction, membro: discord.Member = None
 
 
 class SuggestionModal(discord.ui.Modal, title="Enviar sugestão"):
-    suggestion = discord.ui.TextInput(label="Sua ideia",style=discord.TextStyle.paragraph,max_length=1500,placeholder="Explique sua sugestão...")
+    suggestion = discord.ui.TextInput(label="Sua ideia", style=discord.TextStyle.paragraph, max_length=1500, min_length=10, placeholder="Explique sua ideia e como ela ajudaria a comunidade...")
+
     async def on_submit(self, interaction: discord.Interaction):
         channel = interaction.channel
-        if not channel or not interaction.guild:
-            await interaction.response.send_message("Canal inválido.",ephemeral=True); return
+        if not interaction.guild or not isinstance(channel, discord.TextChannel):
+            await interaction.response.send_message("As sugestões precisam ser enviadas em um canal de texto do servidor.", ephemeral=True)
+            return
+        content = str(self.suggestion).strip()
         with db() as con:
-            cur = con.execute("INSERT INTO hallow_suggestions (guild_id,channel_id,author_id,content,created_at) VALUES (?,?,?,?,?)",(str(interaction.guild.id),str(channel.id),str(interaction.user.id),str(self.suggestion),datetime.now(timezone.utc).isoformat()))
+            cur = con.execute("INSERT INTO hallow_suggestions (guild_id,channel_id,author_id,content,created_at) VALUES (?,?,?,?,?)", (str(interaction.guild.id), str(channel.id), str(interaction.user.id), content, datetime.now(timezone.utc).isoformat()))
             sid = cur.lastrowid
-        embed = discord.Embed(title=f"💡 Sugestão #{sid}",description=str(self.suggestion),color=RED)
-        embed.add_field(name="Autor",value=interaction.user.mention)
-        embed.add_field(name="Estado",value="Em análise")
-        msg = await channel.send(embed=embed,view=SuggestionVoteView())
-        with db() as con: con.execute("UPDATE hallow_suggestions SET message_id=? WHERE id=?",(str(msg.id),sid))
-        await interaction.response.send_message(f"Sugestão enviada! Número **#{sid}**.",ephemeral=True)
+        embed = discord.Embed(title=f"💡 PROPOSTA DA COMUNIDADE · #{sid}", description=f"> {content[:1500]}", color=RED, timestamp=datetime.now(timezone.utc))
+        embed.set_author(name=f"{interaction.user.display_name} • Nova sugestão", icon_url=interaction.user.display_avatar.url)
+        embed.add_field(name="📌 Status", value="🟡 **Em análise**", inline=True)
+        embed.add_field(name="🗳️ Votos", value="👍 **0** · 👎 **0**", inline=True)
+        embed.add_field(name="👤 Autor", value=interaction.user.mention, inline=True)
+        embed.add_field(name="💬 Discussão", value="Criando tópico público...", inline=False)
+        embed.set_footer(text=f"Hallow Community • Sugestão #{sid} • Vote e participe da discussão")
+        msg = await channel.send(embed=embed, view=SuggestionVoteView())
+        thread = None
+        try:
+            thread_title = f"💬 Sugestão #{sid} • {content.replace(chr(10), " ")[:75]}"
+            thread = await msg.create_thread(name=thread_title[:100], auto_archive_duration=1440)
+            await thread.send(f"💡 **Discussão da sugestão #{sid}**\nAutor: {interaction.user.mention}\n\nEste é o espaço público para conversar sobre a proposta. Mantenha o respeito, apresente argumentos e ajude a equipe a avaliar a ideia.", allowed_mentions=discord.AllowedMentions(users=True))
+            embed.set_field_at(3, name="💬 Discussão", value=f"[Entrar no tópico]({thread.jump_url})", inline=False)
+        except (discord.Forbidden, discord.HTTPException) as error:
+            print(f"[Sugestões] Não foi possível criar tópico para #{sid}: {error}")
+            embed.set_field_at(3, name="💬 Discussão", value="⚠️ Tópico não criado. Verifique a permissão **Criar tópicos públicos** do bot.", inline=False)
+        await msg.edit(embed=embed)
+        with db() as con:
+            con.execute("UPDATE hallow_suggestions SET message_id=?, thread_id=? WHERE id=?", (str(msg.id), str(thread.id) if thread else None, sid))
+        if thread:
+            await interaction.response.send_message(f"✅ Sugestão **#{sid}** publicada! Discussão: {thread.mention}", ephemeral=True)
+        else:
+            await interaction.response.send_message(f"⚠️ Sugestão **#{sid}** publicada, mas o tópico falhou. Libere **Criar tópicos públicos** para o Hallow.", ephemeral=True)
 
 
 class SuggestionPanelView(discord.ui.View):
@@ -220,7 +244,11 @@ class SuggestionVoteView(discord.ui.View):
             down=con.execute("SELECT COUNT(*) FROM hallow_suggestion_votes WHERE suggestion_id=? AND vote=-1",(sid,)).fetchone()[0]
             con.execute("UPDATE hallow_suggestions SET upvotes=?,downvotes=? WHERE id=?",(up,down,sid))
         embed=interaction.message.embeds[0]
-        embed.set_field_at(1,name="Votos",value=f"👍 {up}  •  👎 {down}",inline=False) if len(embed.fields)>1 else embed.add_field(name="Votos",value=f"👍 {up}  •  👎 {down}")
+        vote_field=next((i for i,field in enumerate(embed.fields) if field.name in ("🗳️ Votos","Votos")),None)
+        if vote_field is not None:
+            embed.set_field_at(vote_field,name="🗳️ Votos",value=f"👍 **{up}** · 👎 **{down}**",inline=True)
+        else:
+            embed.add_field(name="🗳️ Votos",value=f"👍 **{up}** · 👎 **{down}**",inline=True)
         await interaction.response.edit_message(embed=embed,view=self)
     @discord.ui.button(label="Apoiar",style=discord.ButtonStyle.success,emoji="👍",custom_id="hallow:suggestion:up")
     async def up(self,interaction,button): await self.vote(interaction,1)
@@ -231,9 +259,26 @@ class SuggestionVoteView(discord.ui.View):
 @app_commands.command(name="sugestoes",description="Publica o painel para receber sugestões")
 @app_commands.default_permissions(manage_guild=True)
 async def sugestoes(interaction: discord.Interaction):
-    embed=discord.Embed(title="💡 Central de Sugestões",description="Compartilhe ideias para melhorar o servidor. A comunidade pode apoiar ou não apoiar cada proposta.",color=RED)
-    await interaction.channel.send(embed=embed,view=SuggestionPanelView())
-    await interaction.response.send_message("Painel de sugestões publicado neste canal.",ephemeral=True)
+    if not interaction.guild or not isinstance(interaction.channel, discord.TextChannel):
+        await interaction.response.send_message("Publique o painel em um canal de texto do servidor.", ephemeral=True)
+        return
+    embed = discord.Embed(
+        title="💡 CENTRAL DE SUGESTÕES",
+        description=("### Sua ideia pode melhorar nossa comunidade.\n"
+                     "Compartilhe propostas, ajude a comunidade a evoluir e participe das decisões.\n\n"
+                     "**Como funciona**\n"
+                     "1. Clique em **Enviar sugestão** e descreva sua ideia.\n"
+                     "2. Uma publicação exclusiva será criada para sua proposta.\n"
+                     "3. Um **tópico público individual** será aberto automaticamente para discussão.\n"
+                     "4. A comunidade poderá votar e a equipe acompanhará a avaliação."),
+        color=RED
+    )
+    embed.add_field(name="🧠 Seja construtivo", value="Explique o que propõe e por que isso seria útil.", inline=True)
+    embed.add_field(name="🤝 Respeite a comunidade", value="Debata ideias com educação. Ataques pessoais não serão tolerados.", inline=True)
+    embed.add_field(name="📋 Acompanhamento", value="A equipe atualizará o status de cada proposta quando houver uma decisão.", inline=False)
+    embed.set_footer(text="HALLOW COMMUNITY • Ideias, participação e evolução")
+    await interaction.channel.send(embed=embed, view=SuggestionPanelView())
+    await interaction.response.send_message("✨ Painel de sugestões publicado neste canal.", ephemeral=True)
 
 
 class GiveawayJoinView(discord.ui.View):
