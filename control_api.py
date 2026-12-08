@@ -1165,7 +1165,11 @@ async def control_moderation(request):
             elif action=="ban":
                 await target.ban(reason=reason,delete_message_seconds=0)
         with sqlite3.connect(DB_PATH,timeout=5) as con:
-            con.execute("INSERT INTO hallow_moderation_cases (guild_id,target_id,moderator_id,action,reason,duration_minutes,created_at) VALUES (?,?,?,?,?,?,?)",(gid,target_id,uid,action,reason,duration_minutes,datetime.now(timezone.utc).isoformat()))
+            cur = con.execute("INSERT INTO hallow_moderation_cases (guild_id,target_id,moderator_id,action,reason,duration_minutes,created_at) VALUES (?,?,?,?,?,?,?)",(gid,target_id,uid,action,reason,duration_minutes,datetime.now(timezone.utc).isoformat()))
+            case_id = cur.lastrowid
+        score = 1 if action == "timeout" else 2 if action in ("kick", "ban") else 0
+        if score:
+            award_points(guild.id, uid, score, "moderation_" + action, case_id)
         _event("moderation_"+action,guild,f"{action} aplicado ao usuário {target_id} por {moderator}")
         return web.json_response({"ok":True,"action":action,"target_id":target_id})
     except discord.Forbidden:
