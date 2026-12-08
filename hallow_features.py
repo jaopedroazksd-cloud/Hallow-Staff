@@ -236,6 +236,33 @@ class GiveawayGroup(app_commands.Group):
         await finish_giveaway(interaction,numero,reroll=True)
 
 
+
+async def run_giveaway_scheduler(bot):
+    await bot.wait_until_ready()
+    while not bot.is_closed():
+        now=datetime.now(timezone.utc).isoformat()
+        with db() as con:
+            rows=con.execute("SELECT id,guild_id,channel_id,message_id,prize,winners FROM hallow_giveaways WHERE status='active' AND ends_at<=?",(now,)).fetchall()
+            for row in rows:
+                con.execute("UPDATE hallow_giveaways SET status='ended' WHERE id=? AND status='active'",(row[0],))
+        for gid,guild_id,channel_id,message_id,prize,winner_count in rows:
+            with db() as con:
+                entries=con.execute("SELECT user_id FROM hallow_giveaway_entries WHERE giveaway_id=?",(gid,)).fetchall()
+            winners=random.sample([int(x[0]) for x in entries],min(winner_count,len(entries))) if entries else []
+            guild=bot.get_guild(int(guild_id))
+            channel=guild.get_channel(int(channel_id)) if guild else None
+            if channel and message_id:
+                try:
+                    msg=await channel.fetch_message(int(message_id))
+                    embed=msg.embeds[0]
+                    embed.title="🏁 SORTEIO ENCERRADO"
+                    embed.description=f"**Prêmio:** {prize}\\n**Vencedores:** "+(", ".join(f"<@{x}>" for x in winners) if winners else "Ninguém participou.")
+                    await msg.edit(embed=embed,view=None)
+                    if winners: await channel.send("🎉 Parabéns aos vencedores: "+", ".join(f"<@{x}>" for x in winners))
+                except (discord.NotFound,discord.HTTPException):
+                    pass
+        await asyncio.sleep(30)
+
 async def finish_giveaway(interaction,gid,reroll=False):
     if not staff_check(interaction): await interaction.response.send_message("Somente a administração pode fazer isso.",ephemeral=True); return
     with db() as con:
