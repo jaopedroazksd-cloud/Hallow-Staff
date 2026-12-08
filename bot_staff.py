@@ -471,6 +471,136 @@ async def zerar_avisos(interaction: discord.Interaction, membro: discord.Member)
     await registrar_log(interaction.guild, content=f'🧼 {interaction.user.mention} zerou os avisos de {membro.mention}.')
 
 
+
+# ============================================================
+# Demissão de membro da Staff
+# ============================================================
+CARGOS_STAFF_DEMISSAO = {rid for grupo in HIERARQUIA for rid in grupo}
+
+
+class ConfirmarDemissaoView(discord.ui.View):
+    def __init__(self, executor, alvo, motivo):
+        super().__init__(timeout=60)
+        self.executor_id = executor.id
+        self.executor = executor
+        self.alvo = alvo
+        self.motivo = motivo
+        self.finalizado = False
+
+    @discord.ui.button(label='Confirmar demissão', style=discord.ButtonStyle.danger, emoji='🔨')
+    async def confirmar(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if interaction.user.id != self.executor_id:
+            await interaction.response.send_message('❌ Somente quem iniciou a demissão pode confirmá-la.', ephemeral=True)
+            return
+        if self.finalizado:
+            await interaction.response.send_message('Esta demissão já foi processada.', ephemeral=True)
+            return
+        self.finalizado = True
+        await interaction.response.defer(ephemeral=True)
+        try:
+            atuais = [role for role in self.alvo.roles if role.id in CARGOS_STAFF_DEMISSAO]
+            if not atuais:
+                await interaction.edit_original_response(content='⚠️ O membro já não possui cargos da Staff.', embed=None, view=None)
+                return
+            await self.alvo.remove_roles(*atuais, reason=f'Demissão da Staff por {self.executor} ({self.executor.id}): {self.motivo}')
+            dm_embed = discord.Embed(
+                title='🔴 Você foi desligado(a) da Staff',
+                description=(
+                    f'Olá, **{self.alvo.display_name}**.\n\n'
+                    'Informamos que você foi **demitido(a) da equipe Staff** deste servidor. '
+                    'Os cargos relacionados à equipe foram removidos.\n\n'
+                    f'**Motivo informado:**\n{self.motivo}'
+                ),
+                color=0xE53945,
+                timestamp=discord.utils.utcnow(),
+            )
+            dm_embed.set_author(name=f'{interaction.guild.name} • Administração')
+            dm_embed.set_footer(text='HALLOW STAFF • COMUNICADO OFICIAL')
+            dm_ok = True
+            try:
+                await self.alvo.send(embed=dm_embed)
+            except (discord.Forbidden, discord.HTTPException):
+                dm_ok = False
+
+            log = discord.Embed(title='🔴 Demissão de membro da Staff', color=0xE53945, timestamp=discord.utils.utcnow())
+            log.add_field(name='Membro desligado', value=f'{self.alvo.mention} ({self.alvo.id})', inline=False)
+            log.add_field(name='Responsável', value=f'{self.executor.mention} ({self.executor.id})', inline=True)
+            log.add_field(name='Cargos removidos', value='\n'.join(f'• {role.name}' for role in atuais)[:1024], inline=False)
+            log.add_field(name='Motivo', value=self.motivo[:1024], inline=False)
+            log.add_field(name='Mensagem privada', value='✅ Enviada' if dm_ok else '⚠️ Não foi possível enviar (DM fechada ou bloqueada)', inline=False)
+            log.set_footer(text='HALLOW STAFF • REGISTRO ADMINISTRATIVO')
+            await registrar_log(interaction.guild, embed=log)
+            status_dm = 'A DM foi enviada.' if dm_ok else '⚠️ Não consegui enviar a DM; provavelmente está fechada ou bloqueada.'
+            await interaction.edit_original_response(
+                content=f'✅ **Demissão concluída.** Removi {len(atuais)} cargo(s) de Staff de {self.alvo.mention}. {status_dm}',
+                embed=log,
+                view=None,
+            )
+        except discord.Forbidden:
+            await interaction.edit_original_response(
+                content='❌ Não consegui remover os cargos. Verifique se o cargo mais alto do Hallow está acima dos cargos da Staff e se ele tem **Gerenciar cargos**.',
+                embed=None,
+                view=None,
+            )
+        except discord.HTTPException as error:
+            await interaction.edit_original_response(content=f'❌ O Discord recusou a operação: {str(error)[:250]}', embed=None, view=None)
+
+    @discord.ui.button(label='Cancelar', style=discord.ButtonStyle.secondary, emoji='✖️')
+    async def cancelar(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if interaction.user.id != self.executor_id:
+            await interaction.response.send_message('❌ Somente quem iniciou a demissão pode cancelar.', ephemeral=True)
+            return
+        self.finalizado = True
+        for item in self.children:
+            item.disabled = True
+        await interaction.response.edit_message(content='Demissão cancelada. Nenhum cargo foi alterado.', embed=None, view=self)
+
+
+@app_commands.command(name='demitir', description='Desliga um membro da Staff e remove seus cargos de equipe')
+@app_commands.describe(membro='Membro da Staff que será demitido', motivo='Motivo oficial do desligamento')
+async def demitir(interaction: discord.Interaction, membro: discord.Member, motivo: str):
+    if not eh_superior(interaction.user):
+        await interaction.response.send_message(NEGADO, ephemeral=True)
+        return
+    if membro.bot or membro.id == interaction.user.id:
+        await interaction.response.send_message('❌ Você não pode demitir bots ou a si mesmo.', ephemeral=True)
+        return
+    if membro.id == interaction.guild.owner_id:
+        await interaction.response.send_message('❌ O proprietário do servidor não pode ser demitido por este comando.', ephemeral=True)
+        return
+    if interaction.user.id != interaction.guild.owner_id and membro.top_role >= interaction.user.top_role:
+        await interaction.response.send_message('❌ Você não pode demitir alguém com cargo igual ou superior ao seu.', ephemeral=True)
+        return
+    if interaction.guild.me and membro.top_role >= interaction.guild.me.top_role:
+        await interaction.response.send_message('❌ Não consigo remover os cargos: o cargo mais alto do membro está acima ou no mesmo nível do Hallow.', ephemeral=True)
+        return
+    cargos = [role for role in membro.roles if role.id in CARGOS_STAFF_DEMISSAO]
+    if not cargos:
+        await interaction.response.send_message('⚠️ Esse membro não possui nenhum cargo cadastrado na hierarquia da Staff.', ephemeral=True)
+        return
+    motivo = motivo.strip()[:500]
+    if not motivo:
+        await interaction.response.send_message('❌ Informe o motivo da demissão.', ephemeral=True)
+        return
+    embed = discord.Embed(
+        title='⚠️ Confirmar desligamento da Staff',
+        description=(
+            f'Você está prestes a demitir {membro.mention}.\n\n'
+            '**A ação irá:**\n'
+            '• Remover todos os cargos cadastrados na hierarquia da Staff.\n'
+            '• Preservar cargos comuns e outros cargos não relacionados à Staff.\n'
+            '• Enviar uma DM com comunicado em embed vermelho.\n'
+            '• Registrar a ação nos logs configurados do Hallow.\n\n'
+            f'**Motivo:** {motivo}'
+        ),
+        color=0xE53945,
+    )
+    embed.add_field(name='Cargos que serão removidos', value='\n'.join(f'• {role.name}' for role in cargos)[:1024], inline=False)
+    embed.set_footer(text='A operação só acontece após sua confirmação.')
+    view = ConfirmarDemissaoView(interaction.user, membro, motivo)
+    await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+
+
 @app_commands.command(name='help', description='Mostra tudo o que o Hallow Staff pode fazer')
 async def help_hallow(interaction: discord.Interaction):
     cor = 0xE83F59
@@ -657,7 +787,7 @@ async def dashboard(interaction: discord.Interaction):
     await interaction.response.send_message(embed=embed, view=view)
 
 
-COMANDOS = [staff, ausencia, voltei, ausencias, aviso, avisos, remover_aviso, zerar_avisos, dashboard, help_hallow] + COMANDOS_EXTRAS + feature_commands()
+COMANDOS = [staff, ausencia, voltei, ausencias, aviso, avisos, remover_aviso, zerar_avisos, demitir, dashboard, help_hallow] + COMANDOS_EXTRAS + feature_commands()
 
 
 # ============================================================
