@@ -381,7 +381,8 @@ async def on_feature_message(message):
             try: await channel.send(f"⚠️ **Possível spam detectado**: {message.author.mention} enviou mensagens em sequência ou repetidas em <#{message.channel.id}>. A equipe deve revisar.")
             except discord.HTTPException: pass
 
-\ndef feature_commands():
+
+def feature_commands():
     init_features()
     return [PerformanceGroup(), GiveawayGroup(), perfil, sugestoes, sugestao_revisar, antiraid]
 
