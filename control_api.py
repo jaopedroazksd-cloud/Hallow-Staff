@@ -1125,6 +1125,34 @@ async def control_ticket_panel(request):
     return web.json_response({"ok":True,"channel_id":channel_id,"channel_name":channel.name})
 
 
+
+async def control_community(request):
+    if not _authorized(request):
+        return web.json_response({"error":"unauthorized"},status=401)
+    bot=request.app["discord_bot"]
+    gid=str(request.query.get("guild_id",""))
+    guild=bot.get_guild(int(gid)) if gid.isdigit() else None
+    if guild is None:
+        return web.json_response({"error":"server_not_found"},status=404)
+    if not await _resolve_access(request,guild,"view_logs"):
+        return web.json_response({"error":"forbidden"},status=403)
+    with sqlite3.connect(DB_PATH,timeout=5) as con:
+        raid=con.execute("SELECT raid_enabled,raid_limit,raid_window,raid_alert_channel_id FROM hallow_feature_settings WHERE guild_id=?",(gid,)).fetchone()
+        ranking=con.execute("SELECT user_id,SUM(points) FROM hallow_staff_points WHERE guild_id=? GROUP BY user_id ORDER BY SUM(points) DESC LIMIT 10",(gid,)).fetchall()
+        giveaways=con.execute("SELECT id,prize,winners,ends_at,channel_id FROM hallow_giveaways WHERE guild_id=? AND status='active' ORDER BY id DESC LIMIT 10",(gid,)).fetchall()
+        suggestions=con.execute("SELECT id,author_id,content,status,upvotes,downvotes,created_at FROM hallow_suggestions WHERE guild_id=? ORDER BY id DESC LIMIT 10",(gid,)).fetchall()
+        ticket_counts=con.execute("SELECT status,COUNT(*) FROM hallow_tickets WHERE guild_id=? GROUP BY status",(gid,)).fetchall()
+    return web.json_response({
+        "guild_id":gid,
+        "guild_name":guild.name,
+        "raid":{"enabled":bool(raid[0]),"limit":raid[1],"window_seconds":raid[2],"alert_channel_id":raid[3]} if raid else {"enabled":False,"limit":8,"window_seconds":20,"alert_channel_id":None},
+        "ranking":[{"user_id":r[0],"points":r[1]} for r in ranking],
+        "giveaways":[{"id":r[0],"prize":r[1],"winners":r[2],"ends_at":r[3],"channel_id":r[4]} for r in giveaways],
+        "suggestions":[{"id":r[0],"author_id":r[1],"content":r[2],"status":r[3],"upvotes":r[4],"downvotes":r[5],"created_at":r[6]} for r in suggestions],
+        "tickets":{"open":sum(r[1] for r in ticket_counts if r[0]=="open"),"closed":sum(r[1] for r in ticket_counts if r[0]=="closed")}
+    })
+
+
 async def control_moderation(request):
     if not _authorized(request): return web.json_response({"error":"unauthorized"},status=401)
     bot=request.app["discord_bot"]; gid=str(request.query.get("guild_id",""))
@@ -1355,6 +1383,7 @@ async def iniciar_api(bot):
     app.router.add_post("/api/control/sandbox", control_sandbox)
     app.router.add_get("/api/control/settings", control_settings)
     app.router.add_put("/api/control/settings", control_settings)
+    app.router.add_get("/api/control/community", control_community)
     app.router.add_get("/api/control/moderation", control_moderation)
     app.router.add_post("/api/control/moderation", control_moderation)
     app.router.add_get("/api/control/tickets", control_tickets)
