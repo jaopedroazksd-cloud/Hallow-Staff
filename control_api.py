@@ -1116,6 +1116,11 @@ async def control_moderation(request):
     action=str(body.get("action","")).lower(); target_id=str(body.get("target_id","")); reason=str(body.get("reason","")).strip()[:500] or "Ação aplicada pela Hallow Control"
     if not target_id.isdigit() or action not in ("timeout","kick","ban","unban"): return web.json_response({"error":"invalid_action_or_target"},status=400)
     if target_id==uid: return web.json_response({"error":"cannot_moderate_self"},status=400)
+    duration_minutes=None
+    if action=="timeout":
+        try: duration_minutes=int(body.get("duration_minutes",10))
+        except (TypeError,ValueError): return web.json_response({"error":"invalid_duration"},status=400)
+        if not 1<=duration_minutes<=40320: return web.json_response({"error":"duration_must_be_1_to_40320"},status=400)
     moderator=guild.get_member(int(uid)) if uid.isdigit() else None
     if moderator is None:
         try: moderator=await guild.fetch_member(int(uid))
@@ -1129,15 +1134,13 @@ async def control_moderation(request):
             if target.id==guild.owner_id or (guild.me and target.top_role>=guild.me.top_role): return web.json_response({"error":"bot_role_hierarchy_blocked"},status=403)
             if moderator.id!=guild.owner_id and target.top_role>=moderator.top_role: return web.json_response({"error":"moderator_role_hierarchy_blocked"},status=403)
             if action=="timeout":
-                minutes=int(body.get("duration_minutes",10))
-                if not 1<=minutes<=40320: return web.json_response({"error":"duration_must_be_1_to_40320"},status=400)
-                await target.timeout(timedelta(minutes=minutes),reason=reason)
+                await target.timeout(timedelta(minutes=duration_minutes),reason=reason)
             elif action=="kick":
                 await target.kick(reason=reason)
             elif action=="ban":
                 await target.ban(reason=reason,delete_message_seconds=0)
         with sqlite3.connect(DB_PATH,timeout=5) as con:
-            con.execute("INSERT INTO hallow_moderation_cases (guild_id,target_id,moderator_id,action,reason,duration_minutes,created_at) VALUES (?,?,?,?,?,?,?)",(gid,target_id,uid,action,reason,int(body.get("duration_minutes",0)) if action=="timeout" else None,datetime.now(timezone.utc).isoformat()))
+            con.execute("INSERT INTO hallow_moderation_cases (guild_id,target_id,moderator_id,action,reason,duration_minutes,created_at) VALUES (?,?,?,?,?,?,?)",(gid,target_id,uid,action,reason,duration_minutes,datetime.now(timezone.utc).isoformat()))
         _event("moderation_"+action,guild,f"{action} aplicado ao usuário {target_id} por {moderator}")
         return web.json_response({"ok":True,"action":action,"target_id":target_id})
     except discord.Forbidden:
