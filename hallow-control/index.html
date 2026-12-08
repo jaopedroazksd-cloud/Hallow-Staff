@@ -50,6 +50,8 @@
           <button class="nav-link" data-page="flows"><span class="nav-icon">⌘</span>Flow Studio</button>
           <button class="nav-link" data-page="sandbox"><span class="nav-icon">⚗</span>Sandbox</button>
           <button class="nav-link" data-page="extensions"><span class="nav-icon">⊞</span>Extensões</button>
+          <button class="nav-link" data-page="moderation"><span class="nav-icon">⚖</span>Hallow Moderation</button>
+          <button class="nav-link" data-page="tickets"><span class="nav-icon">🎫</span>Hallow Tickets</button>
         </div>
         <div class="nav-group">
           <span class="nav-caption">ADMINISTRAÇÃO</span>
@@ -60,7 +62,7 @@
         </div>
       </nav>
       <div class="sidebar-bottom">
-        <div class="connection-card"><span class="pulse"></span><span><b>Interface demonstrativa</b><small>Integrações ainda não conectadas</small></span></div>
+        <div class="connection-card"><span class="pulse"></span><span><b>Hallow Control</b><small>Integrações operacionais</small></span></div>
         <div class="profile"><img class="avatar" id="profileAvatar" alt="" hidden><div class="avatar" id="profileFallback">H</div><span><b id="profileName">Conta Discord</b><small id="profileRole">Sessão autorizada</small></span><button class="more-btn" id="logoutButton" aria-label="Sair da conta" title="Sair">↪</button></div>
       </div>
     </aside>
@@ -147,6 +149,33 @@
       </section>
       <section class="page" id="page-sandbox"><div class="page-heading"><div><div class="eyebrow">SAFE EXPERIMENTS</div><h1>Sandbox<span class="accent">.</span></h1><p>Prévia isolada sem publicar mensagens ou alterar servidores.</p></div></div><div class="panel form-panel"><label>Servidor de contexto<select id="sandboxServer"><option value="">Carregando servidores...</option></select></label><label class="field-label">Resposta de comando<textarea id="sandboxResponse" rows="3" placeholder="Olá {user}, bem-vindo a {server}!"></textarea></label><button class="outline-btn" id="sandboxCommandTest">Testar variáveis</button><hr><label class="field-label">Teste da Hallow AI<textarea id="sandboxAiPrompt" rows="3" placeholder="Faça um resumo do que é uma equipe de staff."></textarea></label><button class="primary-btn" id="sandboxAiTest">Testar modelo</button><div class="preview-box" id="sandboxResult">Os testes não enviam mensagens ao Discord.</div></div></section>
       <section class="page" id="page-extensions"><div class="page-heading"><div><div class="eyebrow">HALLOW ECOSYSTEM</div><h1>Extensões<span class="accent">.</span></h1><p>Catálogo com estado real de instalação no bot.</p></div><button class="outline-btn" id="refreshExtensions">↻ Atualizar</button></div><div class="feature-grid" id="extensionsList"><div class="empty-state">Consultando módulos registrados...</div></div></section>
+      <section class="page" id="page-moderation">
+        <div class="page-heading"><div><div class="eyebrow">SAFETY & ENFORCEMENT</div><h1>Hallow Moderation<span class="accent">.</span></h1><p>Ações administrativas com registro de casos, validação de hierarquia e permissões do Discord.</p></div><button class="outline-btn" id="refreshModeration">↻ Atualizar</button></div>
+        <div class="panel form-panel">
+          <label>Servidor<select id="moderationServer"><option value="">Carregando servidores...</option></select></label>
+          <div class="form-grid">
+            <label>ID do membro<input id="moderationTarget" inputmode="numeric" placeholder="ID do usuário"></label>
+            <label>Ação<select id="moderationAction"><option value="timeout">Timeout</option><option value="kick">Expulsar</option><option value="ban">Banir</option><option value="unban">Desbanir por ID</option></select></label>
+            <label>Duração do timeout (minutos)<input id="moderationDuration" type="number" min="1" max="40320" value="10"></label>
+          </div>
+          <label class="field-label">Motivo<textarea id="moderationReason" rows="3" maxlength="500" placeholder="Descreva o motivo da ação."></textarea></label>
+          <div class="form-actions"><button class="danger-btn" id="applyModeration">Aplicar ação</button><small id="moderationStatus" aria-live="polite">Apenas cargos autorizados podem executar ações.</small></div>
+        </div>
+        <div class="panel form-panel"><div class="section-title"><div><h2>Histórico de moderação</h2><p>Últimos 50 casos registrados neste servidor.</p></div></div><div id="moderationCases" class="resource-list">Selecione um servidor.</div></div>
+      </section>
+      <section class="page" id="page-tickets">
+        <div class="page-heading"><div><div class="eyebrow">SUPPORT OPERATIONS</div><h1>Hallow Tickets<span class="accent">.</span></h1><p>Configure atendimento privado, cargos de suporte e publique o painel de abertura.</p></div><button class="outline-btn" id="refreshTickets">↻ Atualizar</button></div>
+        <div class="panel form-panel">
+          <label>Servidor<select id="ticketsServer"><option value="">Carregando servidores...</option></select></label>
+          <label class="access-permission"><input type="checkbox" id="ticketsEnabled"><span>Ativar sistema de tickets</span></label>
+          <div class="form-grid"><label>Categoria dos tickets<select id="ticketsCategory"><option value="">Selecione categoria</option></select></label><label>Canal de logs (opcional)<select id="ticketsLogChannel"><option value="">Sem canal de logs</option></select></label></div>
+          <label>Título do painel<input id="ticketsTitle" maxlength="100" value="Central de atendimento"></label>
+          <label class="field-label">Texto do painel<textarea id="ticketsText" rows="3" maxlength="1500">Abra um ticket para falar com a equipe.</textarea></label>
+          <div class="access-subtitle">Cargos de suporte</div><div id="ticketsRoles" class="access-role-list">Selecione um servidor.</div>
+          <div class="form-actions"><button class="primary-btn" id="saveTickets">Salvar configuração</button><small id="ticketsStatus" aria-live="polite"></small></div>
+        </div>
+        <div class="panel form-panel"><div class="section-title"><div><h2>Publicar painel</h2><p>Envia a mensagem com o botão Abrir ticket no canal escolhido.</p></div></div><label>Canal para publicar<select id="ticketsPanelChannel"><option value="">Selecione canal</option></select></label><button class="outline-btn" id="publishTicketsPanel">Publicar painel</button><div id="ticketsHistory" class="resource-list" style="margin-top:18px">Tickets recentes serão exibidos aqui.</div></div>
+      </section>
       <section class="page" id="page-analytics"><div class="page-heading"><div><div class="eyebrow">NETWORK INTELLIGENCE</div><h1>Analytics<span class="accent">.</span></h1><p>Atividade real registrada nos servidores que você pode acompanhar.</p></div><button class="outline-btn" id="refreshAnalytics">↻ Atualizar</button></div><div class="toolbar analytics-toolbar"><span class="muted-label" id="analyticsStatus">CARREGANDO INDICADORES...</span><select id="analyticsRange" class="control-select compact-select"><option value="7">Últimos 7 dias</option><option value="30" selected>Últimos 30 dias</option><option value="90">Últimos 90 dias</option></select></div><div class="metric-grid analytics-metrics" id="analyticsMetrics"><div class="metric-card"><span>Eventos registrados</span><strong>—</strong></div><div class="metric-card"><span>Entradas</span><strong>—</strong></div><div class="metric-card"><span>Saídas</span><strong>—</strong></div><div class="metric-card"><span>Comandos</span><strong>—</strong></div></div><div class="panel analytics-chart-panel"><div class="panel-heading"><div><h3>Atividade ao longo do tempo</h3><p>Eventos registrados por dia</p></div><span class="chart-legend"><i></i> Eventos</span></div><div id="analyticsChart" class="analytics-chart"><div class="empty-state"><b>Preparando gráfico</b></div></div></div><div class="overview-grid analytics-lower"><article class="panel"><div class="panel-heading"><div><h3>Tipos de evento</h3><p>Distribuição no período selecionado</p></div></div><div id="analyticsTypes" class="analytics-breakdown"></div></article><article class="panel"><div class="panel-heading"><div><h3>Servidores mais ativos</h3><p>Por volume de eventos</p></div></div><div id="analyticsServers" class="analytics-breakdown"></div></article></div><div class="footnote" id="analyticsFootnote">Indicadores baseados em eventos efetivamente registrados pelo Hallow Staff.</div></section>
       <section class="page" id="page-security"><div class="page-heading"><div><div class="eyebrow">ACCESS & AUDIT</div><h1>Segurança<span class="accent">.</span></h1><p>Defina quais cargos podem acessar cada servidor e o que podem fazer.</p></div></div>
 <div class="panel detail-panel access-panel"><h3>Permissões da equipe</h3><p class="detail-note">O proprietário do servidor sempre mantém acesso total. Selecione cargos para conceder permissões personalizadas aos membros da equipe.</p>
