@@ -913,7 +913,7 @@ async def control_extensions(request):
         {"id":"analytics","name":"Analytics","status":"active","description":"Indicadores baseados em eventos persistidos."},
         {"id":"hallow-ai","name":"Hallow AI","status":"active" if __import__("hallow_ai").ROTEIA_API_KEY else "needs_configuration","description":"IA via Roteia; chave protegida no Railway."},
         {"id":"moderation-suite","name":"Hallow Moderation","status":"active","description":"Timeout, expulsão, banimento e histórico de casos com checagem de permissões e hierarquia."},
-        {"id":"tickets-suite","name":"Hallow Tickets","status":"active","description":"Tickets privados por botão, cargos de suporte, painel publicável e fechamento com registro."}
+        {"id":"tickets-suite","name":"Hallow Tickets","status":"needs_configuration","description":"Módulo instalado: configure categoria e cargos por servidor, depois publique o painel de abertura."}
     ]})
 
 
