@@ -79,23 +79,25 @@ async def register_points(bot, guild_id, user_id, points, action, reference_id):
     if row and row[0]:
         guild = bot.get_guild(int(guild_id))
         channel = guild.get_channel(int(row[0])) if guild else None
+        if guild and channel is None:
+            try:
+                channel = await guild.fetch_channel(int(row[0]))
+            except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+                channel = None
         if channel:
             labels = {
-                "ticket_closed":"Ticket assumido e concluído",
                 "warning_applied":"Aviso aplicado",
                 "moderation_timeout":"Timeout aplicado",
                 "moderation_kick":"Membro expulso",
                 "moderation_ban":"Membro banido",
-                "giveaway_created":"Sorteio criado",
-                "suggestion_reviewed":"Sugestão revisada",
             }
             embed = discord.Embed(title="⭐ Ponto registrado", description=f"<@{user_id}> recebeu **+{points} ponto(s)**.", color=RED)
             embed.add_field(name="Ação", value=labels.get(action, action.replace("_"," ").title()), inline=True)
             embed.add_field(name="Total acumulado", value=f"**{total} pontos**", inline=True)
             try:
                 await channel.send(embed=embed, allowed_mentions=discord.AllowedMentions(users=True))
-            except discord.HTTPException:
-                pass
+            except discord.HTTPException as error:
+                print(f"[Pontuação] Não consegui anunciar no canal {row[0]}: {error}")
     return True
 
 
@@ -265,7 +267,6 @@ class GiveawayGroup(app_commands.Group):
         if cargo: embed.add_field(name="Requisito",value=cargo.mention)
         msg=await target.send(embed=embed,view=GiveawayJoinView())
         with db() as con: con.execute("UPDATE hallow_giveaways SET message_id=? WHERE id=?",(str(msg.id),gid))
-        await register_points(interaction.client, interaction.guild.id, interaction.user.id, 1, "giveaway_created", gid)
         await interaction.response.send_message(f"Sorteio **#{gid}** publicado em {target.mention}.",ephemeral=True)
     @app_commands.command(name="encerrar",description="Encerra um sorteio e escolhe os vencedores")
     async def encerrar(self,interaction:discord.Interaction,numero:int):
@@ -352,7 +353,6 @@ async def sugestao_revisar(interaction: discord.Interaction, numero: int, status
         else: embed.set_field_at(field,name="Decisão",value=label,inline=False)
         if resposta: embed.add_field(name="Resposta da equipe",value=resposta[:900],inline=False)
         await msg.edit(embed=embed,view=SuggestionVoteView() if status.value=="pending" else None)
-    await register_points(interaction.client,interaction.guild.id,interaction.user.id,1,"suggestion_reviewed",numero)
     await interaction.response.send_message(f"Sugestão **#{numero}** atualizada: {label}.",ephemeral=True)
 
 @app_commands.command(name="antiraid",description="Ativa ou configura a proteção contra entradas em massa")
