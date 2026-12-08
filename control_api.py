@@ -9,7 +9,7 @@ import time
 from aiohttp import web
 import discord
 from util import DB_PATH
-from hallow_features import award_points, init_features, on_feature_member_join
+from hallow_features import award_points, init_features, on_feature_member_join, on_feature_message
 
 
 def _authorized(request):
@@ -1415,6 +1415,7 @@ async def iniciar_api(bot):
             await previous_message_handler(message)
         if message.guild and not message.author.bot:
             await _run_flows(message.guild, "message_contains", message)
+            await on_feature_message(message)
     bot.on_message = combined_message
     runner = web.AppRunner(app, access_log=None)
     await runner.setup()
