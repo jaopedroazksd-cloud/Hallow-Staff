@@ -467,6 +467,140 @@ async def zerar_avisos(interaction: discord.Interaction, membro: discord.Member)
     await registrar_log(interaction.guild, content=f'🧼 {interaction.user.mention} zerou os avisos de {membro.mention}.')
 
 
+@app_commands.command(name='help', description='Mostra tudo o que o Hallow Staff pode fazer')
+async def help_hallow(interaction: discord.Interaction):
+    cor = 0xE83F59
+    dashboard_url = 'https://hallow-control.vercel.app'
+
+    geral = discord.Embed(
+        title='🩸 HALLOW STAFF • CENTRAL DE AJUDA',
+        description=(
+            'O **Hallow Staff** reúne ferramentas para organizar a equipe, '
+            'automatizar tarefas e acompanhar seu servidor.\n\n'
+            'Use os comandos abaixo para descobrir cada recurso. '
+            'Algumas funções são restritas a administradores ou cargos autorizados.'
+        ),
+        color=cor,
+    )
+    geral.add_field(
+        name='🏛️ Central da Staff',
+        value=(
+            '`/staff` — publica o painel interativo da equipe.\n'
+            'No painel: hierarquia, termos, funções e tags. '
+            'As opções abrem tópicos privados; em Tags, o bot pode atualizar seu apelido.'
+        ),
+        inline=False,
+    )
+    geral.add_field(
+        name='🗓️ Ausências e avisos',
+        value=(
+            '`/ausencia` — registra sua ausência (1 a 30 dias).\n'
+            '`/voltei` — encerra sua ausência.\n'
+            '`/ausencias` — consulta ausências ativas (superiores).\n'
+            '`/aviso` — aplica aviso a um membro da staff (superiores).\n'
+            '`/avisos` — consulta avisos.\n'
+            '`/remover_aviso` — remove um aviso (superiores).\n'
+            '`/zerar_avisos` — zera avisos de um membro (superiores).'
+        ),
+        inline=False,
+    )
+
+    comunidade = discord.Embed(title='🧩 COMUNIDADE E ATENDIMENTO', color=cor)
+    comunidade.add_field(
+        name='👋 Boas-vindas automáticas',
+        value=(
+            'O bot envia uma mensagem de boas-vindas quando alguém entra, '
+            'no canal configurado.\n'
+            '`/boas_vindas` — consulta o estado e configura um banner (administradores).'
+        ),
+        inline=False,
+    )
+    comunidade.add_field(
+        name='📋 Formulário Staff',
+        value=(
+            '`/formulario` — publica o painel de candidatura.\n'
+            '`/formulario_abrir` — abre o recebimento de candidaturas.\n'
+            '`/formulario_fechar` — fecha o recebimento.\n'
+            'O formulário tem 10 perguntas em duas etapas; as respostas chegam à equipe '
+            'para análise, com opções de aprovação ou reprovação.'
+        ),
+        inline=False,
+    )
+    comunidade.add_field(
+        name='📜 Regras do servidor',
+        value='`/regras` — publica as regras, opcionalmente com imagem (administradores).',
+        inline=False,
+    )
+    comunidade.add_field(
+        name='🤖 Hallow AI',
+        value=(
+            'Mencione o bot em uma mensagem para conversar com o Hallow. '
+            'Ele responde em português, usa a base de conhecimento do servidor e mantém '
+            'histórico separado por usuário e servidor.'
+        ),
+        inline=False,
+    )
+    comunidade.add_field(
+        name='⌨️ Comandos personalizados',
+        value=(
+            'Comandos de texto podem ser criados e gerenciados no Command Lab do painel. '
+            'Quando ativos, são acionados pelo gatilho configurado (por padrão, prefixo `!`).'
+        ),
+        inline=False,
+    )
+
+    painel = discord.Embed(
+        title='🌐 HALLOW CONTROL • PAINEL WEB',
+        description=(
+            'Acesse a central para administrar os recursos conectados ao bot. '
+            'O que aparece e pode ser alterado depende das permissões da sua conta e '
+            'da configuração de cada servidor.'
+        ),
+        color=cor,
+        url=dashboard_url,
+    )
+    painel.add_field(
+        name='📊 Operação e acompanhamento',
+        value=(
+            '• Visão geral e lista de servidores\n'
+            '• Monitoramento, eventos e logs\n'
+            '• Analytics com indicadores dos eventos registrados\n'
+            '• Infraestrutura e configurações'
+        ),
+        inline=False,
+    )
+    painel.add_field(
+        name='⚙️ Ferramentas e automação',
+        value=(
+            '• Command Lab — comandos personalizados e permissões\n'
+            '• Flow Studio — gatilhos, condições e ações automáticas\n'
+            '• Hallow AI, memória e base de conhecimento\n'
+            '• Sandbox e catálogo de extensões'
+        ),
+        inline=False,
+    )
+    painel.add_field(
+        name='🛡️ Segurança e módulos',
+        value=(
+            '• Gestão de acessos e permissões da staff\n'
+            '• Hallow Moderation — ferramentas de moderação disponíveis conforme configuração\n'
+            '• Hallow Tickets — painel e atendimento por tickets após configurar o servidor'
+        ),
+        inline=False,
+    )
+    painel.set_footer(text='HALLOW ECOSYSTEM • GLOBAL OPERATIONS')
+    painel.timestamp = discord.utils.utcnow()
+
+    view = discord.ui.View(timeout=180)
+    view.add_item(discord.ui.Button(
+        label='Abrir Hallow Control',
+        emoji='🌐',
+        style=discord.ButtonStyle.link,
+        url=dashboard_url,
+    ))
+    await interaction.response.send_message(embeds=[geral, comunidade, painel], view=view, ephemeral=True)
+
+
 @app_commands.command(name='dashboard', description='Abre a central de operações Hallow Control')
 async def dashboard(interaction: discord.Interaction):
     embed = discord.Embed(
@@ -508,7 +642,7 @@ async def dashboard(interaction: discord.Interaction):
     await interaction.response.send_message(embed=embed, view=view)
 
 
-COMANDOS = [staff, ausencia, voltei, ausencias, aviso, avisos, remover_aviso, zerar_avisos, dashboard] + COMANDOS_EXTRAS
+COMANDOS = [staff, ausencia, voltei, ausencias, aviso, avisos, remover_aviso, zerar_avisos, dashboard, help_hallow] + COMANDOS_EXTRAS
 
 
 # ============================================================
