@@ -704,66 +704,41 @@ class Bot(discord.Client):
         if message.guild is None:
             return
 
-        # Integração com os logs do Zend App: pontua quem assumiu, quando o ticket é encerrado.
+        # Zend App: o texto chega no embed como Markdown na descrição.
         if message.author.bot and message.embeds:
             for embed in message.embeds:
-                campos = {str(campo.name or "").strip().casefold(): str(campo.value or "").strip()
-                          for campo in embed.fields}
-                texto = "\n".join(
-                    [embed.title or "", embed.description or "",
-                     *[f"{campo.name}: {campo.value}" for campo in embed.fields]]
-                ).casefold()
+                partes = [embed.title or "", embed.description or ""]
+                partes.extend(f"{x.name}: {x.value}" for x in embed.fields)
+                bruto = "\n".join(partes)
+                normalizado = re.sub(r"[\\*_~#]", "", bruto).casefold()
 
-                titulo = (embed.title or "").casefold()
-                encerrado = (
-                    ("ticket" in texto and any(palavra in texto for palavra in
-                     ("encerrado", "fechado", "finalizado", "closed")))
-                    or ("fechado por" in campos and "assumido por" in campos)
-                    or ("closed by" in campos and "claimed by" in campos)
-                )
-                if not encerrado:
+                if "ticket encerrado" not in normalizado:
                     continue
 
-                valor_atendente = (
-                    campos.get("assumido por")
-                    or campos.get("assignee")
-                    or campos.get("claimed by")
-                    or campos.get("atendente")
-                    or ""
+                # O Zend coloca a menção na linha "Assumido por".
+                match = re.search(
+                    r"assumido\\s+por\\s*:\\s*<@!?(\\d{15,22})>",
+                    bruto,
+                    flags=re.IGNORECASE,
                 )
-                # Primeiro tenta ID/menção no campo; depois tenta resolver o nome no servidor.
-                id_match = re.search(r"<@!?(\d{15,22})>|(?<!\d)(\d{15,22})(?!\d)", valor_atendente)
-                atendente_id = int(id_match.group(1) or id_match.group(2)) if id_match else None
-
-                if atendente_id is None and valor_atendente:
-                    nome = re.sub(r"[*_`~]", "", valor_atendente).strip()
-                    nome = re.sub(r"\s*\\([^)]*\\)\s*$", "", nome).strip()
-                    membro = discord.utils.find(
-                        lambda m: nome.casefold() in {
-                            m.display_name.casefold(), m.name.casefold(),
-                            str(m).casefold()
-                        },
-                        message.guild.members
-                    )
-                    if membro:
-                        atendente_id = membro.id
-
-                if atendente_id is None:
+                if not match:
                     print(
-                        f"[Zend App] Não consegui resolver 'Assumido por'. "
-                        f"Mensagem={message.id} | título={embed.title!r} | "
-                        f"campos={[(c.name, c.value) for c in embed.fields]!r}"
+                        f"[Zend App] Log de encerramento detectado, mas não encontrei "
+                        f"o ID em Assumido por. mensagem={message.id}; "
+                        f"description={embed.description!r}; fields="
+                        f"{[(x.name, x.value) for x in embed.fields]!r}"
                     )
                     continue
 
+                atendente_id = int(match.group(1))
                 registrado = await register_points(
                     self, message.guild.id, atendente_id, 1,
                     "ticket_closed", message.id
                 )
-                if registrado:
-                    print(f"[Zend App] +1 ponto para {atendente_id} pelo ticket encerrado (log {message.id}).")
-                else:
-                    print(f"[Zend App] Log {message.id} já pontuado ou não registrado.")
+                print(
+                    f"[Zend App] Ticket encerrado: atendente={atendente_id}; "
+                    f"ponto_registrado={registrado}; log={message.id}"
+                )
                 break
 
         if message.author.bot:
