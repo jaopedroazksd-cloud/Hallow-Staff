@@ -14,7 +14,7 @@ module.exports = async (req, res) => {
   const user = readSession(req);
   if (!user) { res.status(401).json({ error: "Unauthorized" }); return; }
 
-  const base = (process.env.HALLOW_BOT_API_URL || "").replace(/\\/+$/, "");
+  let base = process.env.HALLOW_BOT_API_URL || ""; while (base.endsWith("/")) base = base.slice(0, -1);
   const secret = process.env.HALLOW_BOT_API_SECRET;
   if (!base || !secret) { res.status(503).json({ error: "Bot API not configured" }); return; }
 
@@ -35,7 +35,7 @@ module.exports = async (req, res) => {
     if (req.query.guild_id) target.searchParams.set("guild_id", String(req.query.guild_id));
   } else {
     const id = String(req.query.id || "");
-    if (!/^\\d{15,22}$/.test(id)) { res.status(400).json({ error: "Invalid server ID" }); return; }
+    if (!/^[0-9]{15,22}$/.test(id)) { res.status(400).json({ error: "Invalid server ID" }); return; }
     target = new URL("/api/servers/" + id, base);
   }
 
