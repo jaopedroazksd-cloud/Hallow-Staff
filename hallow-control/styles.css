@@ -144,3 +144,30 @@
 .overview-bar-value{font-size:10px;color:var(--text-muted,#858997)}
 .overview-bar-wrap small{font-size:10px;color:var(--text-muted,#858997)}
 .status-online{display:inline-block;width:7px;height:7px;border-radius:50%;background:#55d6a0}
+
+
+/* Cinematic Hallow entrance */
+.intro-screen{position:fixed;inset:0;z-index:100000;display:grid;place-items:center;overflow:hidden;background:radial-gradient(ellipse at 50% 42%,rgba(148,24,43,.38),transparent 48%),radial-gradient(ellipse at 50% 100%,rgba(79,13,28,.42),transparent 56%),#08070b;opacity:1;transition:opacity .85s ease,visibility .85s ease}
+.intro-screen::before{content:"";position:absolute;inset:-35%;background:repeating-conic-gradient(from 0deg at 50% 50%,rgba(255,75,91,.08) 0deg 2deg,transparent 2deg 15deg);mask-image:radial-gradient(ellipse,black,transparent 66%);animation:intro-rays 28s linear infinite}
+.intro-screen::after{content:"";position:absolute;width:min(90vw,620px);aspect-ratio:1;border:1px solid rgba(255,105,120,.18);border-radius:50%;box-shadow:0 0 90px rgba(231,42,67,.18),inset 0 0 70px rgba(231,42,67,.12);animation:intro-ring 4s ease-in-out infinite}
+.intro-screen.is-leaving{opacity:0;visibility:hidden;pointer-events:none}
+.intro-content{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;text-align:center;padding:24px;animation:intro-content-in 1.1s cubic-bezier(.16,1,.3,1) both}
+.intro-logo-wrap{width:min(68vw,330px);aspect-ratio:1;display:grid;place-items:center;position:relative;filter:drop-shadow(0 0 32px rgba(242,50,76,.35))}
+.intro-logo-wrap::after{content:"";position:absolute;inset:-7%;border-radius:50%;background:radial-gradient(circle,transparent 48%,rgba(255,74,95,.16) 65%,transparent 72%);animation:intro-pulse 2s ease-in-out infinite}
+.intro-logo{width:100%;height:100%;object-fit:contain;border-radius:22px;animation:intro-logo-in 1.35s cubic-bezier(.16,1,.3,1) both}
+.intro-kicker{margin-top:8px;color:#ff9aa7;font:600 10px/1.4 "DM Sans",sans-serif;letter-spacing:.34em;animation:intro-text-in .7s .65s both}
+.intro-title{margin-top:13px;color:#fff;font:700 clamp(25px,7vw,42px)/1 "Space Grotesk",sans-serif;letter-spacing:.12em;text-shadow:0 0 30px rgba(245,69,90,.45);animation:intro-text-in .8s .85s both}
+.intro-title span{color:#ff6377}
+.intro-subtitle{margin-top:11px;color:rgba(255,255,255,.52);font:500 9px/1.5 "DM Sans",sans-serif;letter-spacing:.32em;animation:intro-text-in .8s 1s both}
+.intro-loader{width:118px;height:2px;margin-top:27px;background:rgba(255,255,255,.13);overflow:hidden;border-radius:9px;animation:intro-text-in .6s 1.1s both}
+.intro-loader i{display:block;width:38%;height:100%;background:#ff6679;box-shadow:0 0 12px #ff6679;animation:intro-load 3.2s .5s ease-in-out forwards}
+.intro-snow{position:absolute;inset:-100px;opacity:.7;background-image:radial-gradient(2px 2px at 30px 40px,#fff 45%,transparent 55%),radial-gradient(1.5px 1.5px at 110px 130px,rgba(255,255,255,.9) 45%,transparent 55%),radial-gradient(2px 2px at 210px 80px,rgba(255,210,215,.9) 45%,transparent 55%),radial-gradient(1px 1px at 170px 220px,#fff 45%,transparent 55%);background-size:260px 260px;animation:intro-snowfall 8s linear infinite}
+@keyframes intro-content-in{from{opacity:0;transform:translateY(18px) scale(.96)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes intro-logo-in{0%{opacity:0;transform:scale(.72) rotate(-7deg);filter:blur(10px)}65%{opacity:1;transform:scale(1.045) rotate(1deg);filter:blur(0)}100%{transform:scale(1) rotate(0)}}
+@keyframes intro-text-in{from{opacity:0;transform:translateY(12px);filter:blur(5px)}to{opacity:1;transform:translateY(0);filter:blur(0)}}
+@keyframes intro-rays{to{transform:rotate(360deg)}}
+@keyframes intro-ring{0%,100%{transform:scale(.9);opacity:.35}50%{transform:scale(1.05);opacity:.8}}
+@keyframes intro-pulse{0%,100%{opacity:.4;transform:scale(.96)}50%{opacity:1;transform:scale(1.04)}}
+@keyframes intro-snowfall{to{background-position:0 520px}}
+@keyframes intro-load{from{transform:translateX(-120%)}to{transform:translateX(340%)}}
+@media(prefers-reduced-motion:reduce){.intro-screen::before,.intro-screen::after,.intro-logo,.intro-content,.intro-kicker,.intro-title,.intro-subtitle,.intro-loader,.intro-snow,.intro-logo-wrap::after,.intro-loader i{animation:none!important}.intro-screen{transition:none}}
