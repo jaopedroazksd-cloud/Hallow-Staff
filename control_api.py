@@ -987,7 +987,8 @@ def _ticket_settings(guild_id):
     if not row:
         return {"guild_id":str(guild_id),"enabled":False,"category_id":None,"archive_category_id":None,"log_channel_id":None,"support_role_ids":[],"panel_title":"Central de atendimento","panel_text":"Abra um ticket para falar com a equipe.","log_title":"Ticket encerrado","log_description":"O atendimento foi encerrado e arquivado.","log_color":"#8B6CFF","transcript_button_label":"Ver transcript","require_close_reason":False}
     data=dict(row)
-    data["enabled"]=bool(data["enabled"])\n    data["require_close_reason"]=bool(data.get("require_close_reason", 0))
+    data["enabled"]=bool(data["enabled"])
+    data["require_close_reason"]=bool(data.get("require_close_reason", 0))
     try: data["support_role_ids"]=json.loads(data["support_role_ids"] or "[]")
     except (TypeError,ValueError): data["support_role_ids"]=[]
     return data
