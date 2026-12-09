@@ -8,7 +8,6 @@ from datetime import datetime, timezone, timedelta
 import discord
 from discord import app_commands
 from util import DB_PATH, eh_superior, eh_staff
-from textos import HIERARQUIA
 
 RED = 0xE83F59
 RAID_WINDOWS = defaultdict(lambda: deque())
@@ -107,130 +106,6 @@ async def register_points(bot, guild_id, user_id, points, action, reference_id):
 
 def staff_check(interaction):
     return interaction.guild and (eh_superior(interaction.user) or interaction.user.guild_permissions.manage_guild)
-
-
-class PerformanceGroup(app_commands.Group):
-    def __init__(self):
-        super().__init__(name="desempenho", description="Pontuação e ranking da equipe")
-
-    @app_commands.command(name="canal", description="Define o canal que recebe cada ponto registrado")
-    @app_commands.describe(canal="Canal de avisos de pontuação")
-    async def canal(self, interaction: discord.Interaction, canal: discord.TextChannel):
-        if not staff_check(interaction):
-            await interaction.response.send_message("Somente a administração pode configurar este canal.", ephemeral=True); return
-        with db() as con:
-            con.execute("INSERT INTO hallow_feature_settings (guild_id,points_channel_id) VALUES (?,?) ON CONFLICT(guild_id) DO UPDATE SET points_channel_id=excluded.points_channel_id", (str(interaction.guild.id),str(canal.id)))
-        await interaction.response.send_message(f"Pronto! Cada ponto registrado será anunciado em {canal.mention}.", ephemeral=True)
-
-    @app_commands.command(name="ranking", description="Mostra o ranking de desempenho da staff")
-    @app_commands.describe(periodo="Período do ranking")
-    @app_commands.choices(periodo=[
-        app_commands.Choice(name="Geral", value="all"),
-        app_commands.Choice(name="Este mês", value="month"),
-        app_commands.Choice(name="Esta semana", value="week"),
-    ])
-    async def ranking(self, interaction: discord.Interaction, periodo: app_commands.Choice[str] = None):
-        if not interaction.guild:
-            await interaction.response.send_message("Use em um servidor.", ephemeral=True); return
-        mode = periodo.value if periodo else "all"
-        since = None
-        now = datetime.now(timezone.utc)
-        if mode == "month": since = (now.replace(day=1)).isoformat()
-        elif mode == "week": since = (now - timedelta(days=7)).isoformat()
-        with db() as con:
-            if since:
-                rows = con.execute("SELECT user_id,SUM(points) FROM hallow_staff_points WHERE guild_id=? AND created_at>=? GROUP BY user_id ORDER BY SUM(points) DESC LIMIT 10", (str(interaction.guild.id), since)).fetchall()
-            else:
-                rows = con.execute("SELECT user_id,SUM(points) FROM hallow_staff_points WHERE guild_id=? GROUP BY user_id ORDER BY SUM(points) DESC LIMIT 10", (str(interaction.guild.id),)).fetchall()
-        if not rows:
-            await interaction.response.send_message("Ainda não há pontos registrados para este período.", ephemeral=True); return
-        lines = [f"**{i}.** <@{uid}> — **{score}** pontos" for i,(uid,score) in enumerate(rows,1)]
-        embed = discord.Embed(title="🏆 Desempenho da Staff", description="\n".join(lines), color=RED)
-        embed.set_footer(text="Pontos registrados por ações verificadas do Hallow Staff")
-        await interaction.response.send_message(embed=embed)
-
-    @app_commands.command(name="equipe", description="Compara tickets e atividade de todos os staffs")
-    @app_commands.describe(periodo="Período da análise")
-    @app_commands.choices(periodo=[
-        app_commands.Choice(name="Geral", value="all"),
-        app_commands.Choice(name="Este mês", value="month"),
-        app_commands.Choice(name="Esta semana", value="week"),
-    ])
-    async def equipe(self, interaction: discord.Interaction, periodo: app_commands.Choice[str] = None):
-        if not interaction.guild:
-            await interaction.response.send_message("Use em um servidor.", ephemeral=True)
-            return
-        if not staff_check(interaction):
-            await interaction.response.send_message("Somente superiores ou administradores podem consultar o desempenho da equipe.", ephemeral=True)
-            return
-        await interaction.response.defer(ephemeral=True)
-        mode = periodo.value if periodo else "all"
-        since = None
-        now = datetime.now(timezone.utc)
-        if mode == "month":
-            since = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0).isoformat()
-        elif mode == "week":
-            since = (now - timedelta(days=7)).isoformat()
-        staff_ids = set()
-        role_ids = {role_id for group in HIERARQUIA for role_id in group}
-        try:
-            async for member in interaction.guild.fetch_members(limit=None):
-                if not member.bot and any(role.id in role_ids for role in member.roles):
-                    staff_ids.add(member.id)
-        except (discord.Forbidden, discord.HTTPException):
-            for role_id in role_ids:
-                role = interaction.guild.get_role(role_id)
-                if role:
-                    staff_ids.update(member.id for member in role.members if not member.bot)
-            if not staff_ids:
-                await interaction.followup.send("Não consegui listar toda a equipe. Ative Server Members Intent no Discord Developer Portal e configure INTENT_MEMBROS=1 no Railway.", ephemeral=True)
-                return
-        if not staff_ids:
-            await interaction.followup.send("Não localizei membros nos cargos configurados em HIERARQUIA. Confira os IDs dos cargos.", ephemeral=True)
-            return
-        gid = str(interaction.guild.id)
-        stats = {}
-        with db() as con:
-            for uid in staff_ids:
-                ticket_sql = "SELECT COUNT(*), SUM(CASE WHEN status='closed' THEN 1 ELSE 0 END), SUM(CASE WHEN status='open' THEN 1 ELSE 0 END) FROM hallow_tickets WHERE guild_id=? AND assigned_to=?"
-                ticket_params = [gid, str(uid)]
-                if since:
-                    ticket_sql += " AND created_at>=?"
-                    ticket_params.append(since)
-                ticket_row = con.execute(ticket_sql, ticket_params).fetchone()
-                mod_sql = "SELECT COUNT(*) FROM hallow_moderation_cases WHERE guild_id=? AND moderator_id=?"
-                mod_params = [gid, str(uid)]
-                if since:
-                    mod_sql += " AND created_at>=?"
-                    mod_params.append(since)
-                mod_row = con.execute(mod_sql, mod_params).fetchone()
-                warning_sql = "SELECT COUNT(*) FROM avisos WHERE autor_id=?"
-                warning_params = [uid]
-                if since:
-                    warning_sql += " AND ts>=?"
-                    warning_params.append(int(datetime.fromisoformat(since).timestamp()))
-                warning_row = con.execute(warning_sql, warning_params).fetchone()
-                claimed, closed, opened = ticket_row or (0, 0, 0)
-                stats[uid] = (claimed or 0, closed or 0, opened or 0, (mod_row[0] if mod_row else 0) + (warning_row[0] if warning_row else 0))
-        ordered = sorted(stats.items(), key=lambda item: (item[1][0], item[1][1], -item[1][3]))
-        labels = {"all": "Geral", "month": "Este mês", "week": "Últimos 7 dias"}
-        lines = []
-        for uid, (claimed, closed, opened, actions) in ordered[:25]:
-            member = interaction.guild.get_member(uid)
-            name = member.mention if member else f"<@{uid}>"
-            lines.append(f"{name}\n> 🎫 **{claimed}** assumidos · 🔒 **{closed}** concluídos · 🟢 **{opened}** abertos\n> 🛡️ **{actions}** ações de moderação/avisos")
-        embed = discord.Embed(title="📋 Auditoria de atividade da Staff", description="\n\n".join(lines)[:4000], color=RED)
-        embed.add_field(name="Critério", value="Ordenado de quem menos assumiu tickets para quem mais assumiu.", inline=False)
-        embed.set_footer(text=f"Período: {labels[mode]} • Inclui staffs com zero tickets • Máximo de 25")
-        await interaction.followup.send(embed=embed, ephemeral=True)
-
-    @app_commands.command(name="ver", description="Consulta a pontuação de um membro")
-    async def ver(self, interaction: discord.Interaction, membro: discord.Member):
-        with db() as con:
-            total = con.execute("SELECT COALESCE(SUM(points),0) FROM hallow_staff_points WHERE guild_id=? AND user_id=?", (str(interaction.guild.id),str(membro.id))).fetchone()[0]
-            rows = con.execute("SELECT action,COUNT(*),SUM(points) FROM hallow_staff_points WHERE guild_id=? AND user_id=? GROUP BY action ORDER BY SUM(points) DESC", (str(interaction.guild.id),str(membro.id))).fetchall()
-        desc = "\n".join(f"• {action.replace('_',' ').title()}: {count} ação(ões), +{points}" for action,count,points in rows) or "Nenhuma ação pontuada ainda."
-        await interaction.response.send_message(embed=discord.Embed(title=f"📊 Desempenho de {membro.display_name}",description=f"**Total: {total} pontos**\n\n{desc}",color=RED),ephemeral=True)
 
 
 @app_commands.command(name="perfil", description="Mostra o perfil completo de um membro")
@@ -548,7 +423,7 @@ async def on_feature_message(message):
 
 def feature_commands():
     init_features()
-    return [PerformanceGroup(), GiveawayGroup(), perfil, sugestoes, sugestao_revisar, antiraid]
+    return [GiveawayGroup(), perfil, sugestoes, sugestao_revisar, antiraid]
 
 
 def feature_views():
