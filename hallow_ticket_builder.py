@@ -854,7 +854,8 @@ class TicketOpeningMessageModal(discord.ui.Modal, title="Mensagem dentro do tick
     title_text = discord.ui.TextInput(label="Título", max_length=256, default="Atendimento aberto")
     description_text = discord.ui.TextInput(
         label="Mensagem", style=discord.TextStyle.paragraph, max_length=1500,
-        default="Olá! Conte à equipe como podemos ajudar. Um atendente responderá assim que possível.")
+        default="Olá! Conte à equipe como podemos ajudar. Um atendente responderá assim que possível.",
+        placeholder="Variáveis: {usuario}, {categoria}, {canal}, {servidor}...")
     color_text = discord.ui.TextInput(label="Cor HEX", max_length=7, default="#8B6CFF")
     footer_text = discord.ui.TextInput(label="Rodapé", max_length=2048, required=False,
                                        default="Aguarde o atendimento da equipe.")
@@ -877,7 +878,7 @@ class TicketOpeningMessageModal(discord.ui.Modal, title="Mensagem dentro do tick
             "ticket_message_footer": self.footer_text.value.strip(),
         })
         await interaction.response.edit_message(
-            content="Mensagem interna do ticket atualizada. Salve o rascunho ou publique o painel para aplicar.",
+            content="Mensagem interna atualizada. Variáveis disponíveis: {usuario}, {usuario_id}, {atendente}, {atendente_id}, {categoria}, {categoria_id}, {canal}, {canal_id}, {servidor}. Salve o rascunho ou publique o painel para aplicar.",
             embed=preview(self.editor.config), view=self.editor)
 
 
@@ -1073,7 +1074,7 @@ class TicketEditor(discord.ui.View):
 
     @discord.ui.button(label="Canal de atendimentos e emojis", style=discord.ButtonStyle.primary, row=4)
     async def thread_settings(self, interaction, button):
-        await interaction.response.edit_message(content="Defina o canal onde cada atendimento será aberto como um tópico e personalize os emojis do fluxo.", embed=None, view=TicketThreadSettings(self))
+        await interaction.response.edit_message(content="Defina o canal onde cada atendimento será aberto como tópico. Os tópicos são privados: para a equipe vê-los sem ser adicionada individualmente, os cargos staff precisam da permissão **Gerenciar tópicos** no canal de atendimentos. Ninguém da staff será adicionado automaticamente.", embed=None, view=TicketThreadSettings(self))
 
     @discord.ui.button(label="Mensagem dentro do ticket", style=discord.ButtonStyle.primary, row=4)
     async def opening_message(self, interaction, button):
