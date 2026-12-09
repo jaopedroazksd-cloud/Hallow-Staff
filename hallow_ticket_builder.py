@@ -271,14 +271,13 @@ class PublishView(discord.ui.View):
         except discord.HTTPException as error:
             await interaction.response.send_message(f"Falha ao publicar: {str(error)[:160]}", ephemeral=True)
             return
-        all_support_roles = sorted({rid.strip() for item in cfg["categories"] for rid in item["role_ids"].split(",") if rid.strip().isdigit()})
         with db() as con:
             con.execute("INSERT INTO hallow_ticket_panels VALUES(?,?,?,?,?,?)",
                         (panel_id, str(interaction.guild.id), str(channel.id), str(message.id),
                          json.dumps(cfg, ensure_ascii=False), datetime.now(timezone.utc).isoformat()))
             con.execute("""INSERT INTO hallow_ticket_settings(guild_id,enabled,category_id,log_channel_id,support_role_ids,panel_title,panel_text)
-                VALUES(?,1,?,NULL,?,?,?) ON CONFLICT(guild_id) DO UPDATE SET enabled=1,support_role_ids=excluded.support_role_ids,panel_title=excluded.panel_title,panel_text=excluded.panel_text""",
-                        (str(interaction.guild.id), cfg["categories"][0]["category_id"] or None, json.dumps(all_support_roles), cfg["title"], cfg["description"]))
+                VALUES(?,1,?,NULL,'[]',?,?) ON CONFLICT(guild_id) DO UPDATE SET enabled=1,panel_title=excluded.panel_title,panel_text=excluded.panel_text""",
+                        (str(interaction.guild.id), cfg["categories"][0]["category_id"] or None, cfg["title"], cfg["description"]))
         await interaction.response.edit_message(content=f"✅ Painel publicado em {channel.mention}.", embed=preview(cfg), view=None)
 
 
@@ -351,8 +350,8 @@ async def open_ticket(interaction, option):
         channel = await guild.create_text_channel(f"ticket-{name}", category=category, overwrites=overwrites,
                                                    reason=f"Ticket {option['label']} aberto por {interaction.user}")
         with db() as con:
-            con.execute("INSERT INTO hallow_tickets(guild_id,channel_id,user_id,status,created_at,option_id) VALUES(?,?,?,'open',?,?)",
-                        (str(guild.id), str(channel.id), str(interaction.user.id), datetime.now(timezone.utc).isoformat(), option["key"]))
+            con.execute("INSERT INTO hallow_tickets(guild_id,channel_id,user_id,status,created_at,option_id,support_role_ids) VALUES(?,?,?,'open',?,?,?)",
+                        (str(guild.id), str(channel.id), str(interaction.user.id), datetime.now(timezone.utc).isoformat(), option["key"], json.dumps(role_ids)))
         from control_api import HallowTicketCloseView, _event
         embed = discord.Embed(title=f"🎫 {option['label']}", description=f"{interaction.user.mention}, conte à equipe como podemos ajudar.\n\n**Categoria:** {option['description']}", color=0x8B6CFF)
         await channel.send(content=interaction.user.mention, embed=embed, view=HallowTicketCloseView(),
@@ -471,6 +470,8 @@ def register_ticket_views(bot):
         cols = {r[1] for r in con.execute("PRAGMA table_info(hallow_tickets)")}
         if cols and "option_id" not in cols:
             con.execute("ALTER TABLE hallow_tickets ADD COLUMN option_id TEXT")
+        if cols and "support_role_ids" not in cols:
+            con.execute("ALTER TABLE hallow_tickets ADD COLUMN support_role_ids TEXT NOT NULL DEFAULT '[]'")
         rows = con.execute("SELECT panel_id,guild_id,config_json FROM hallow_ticket_panels").fetchall()
     for panel_id, guild_id, raw in rows:
         try:
