@@ -311,6 +311,16 @@ class CategoryManager(discord.ui.View):
         self.previous.disabled = page <= 0
         self.next.disabled = page >= self.emoji_pages - 1
 
+    @discord.ui.button(label="Categorias em dropdown", style=discord.ButtonStyle.primary, row=1)
+    async def use_dropdown(self, interaction, button):
+        self.editor.config["layout"] = "select"
+        await interaction.response.edit_message(content="As categorias serão exibidas em um menu dropdown.", embed=preview(self.editor.config), view=self)
+
+    @discord.ui.button(label="Categorias em botões", style=discord.ButtonStyle.secondary, row=1)
+    async def use_buttons(self, interaction, button):
+        self.editor.config["layout"] = "buttons"
+        await interaction.response.edit_message(content="As categorias serão exibidas em botões.", embed=preview(self.editor.config), view=self)
+
     @discord.ui.button(label="Adicionar", style=discord.ButtonStyle.success, row=2)
     async def add(self, interaction, button):
         await interaction.response.send_modal(CategoryModal(self.editor))
@@ -840,6 +850,18 @@ class TicketLifecycleSettings(discord.ui.View):
             enabled = not bool(row[0]) if row else True
         _save_lifecycle_settings(self.editor.guild_id, require_close_reason=int(enabled))
         await interaction.response.send_message("Motivo obrigatório: **" + ("ativado" if enabled else "desativado") + "**.", ephemeral=True)
+    @discord.ui.button(label="Salvar configurações", style=discord.ButtonStyle.success, row=3)
+    async def save_settings(self, interaction, button):
+        _save_lifecycle_settings(self.editor.guild_id)
+        with db() as con:
+            row = con.execute("SELECT guild_id FROM hallow_ticket_settings WHERE guild_id=?",
+                              (self.editor.guild_id,)).fetchone()
+            con.commit()
+        if not row:
+            await interaction.response.send_message("Não foi possível confirmar o salvamento. Tente novamente.", ephemeral=True)
+            return
+        await interaction.response.send_message("✅ Configurações de fechamento e logs salvas no banco de dados.", ephemeral=True)
+
     @discord.ui.button(label="Voltar ao editor", style=discord.ButtonStyle.secondary, row=2)
     async def back(self, interaction, button):
         await interaction.response.edit_message(content="Editor avançado de tickets.", embed=preview(self.editor.config), view=self.editor)
