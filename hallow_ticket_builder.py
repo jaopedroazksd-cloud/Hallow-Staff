@@ -555,6 +555,65 @@ async def open_ticket(interaction, option):
         await interaction.followup.send(f"Não foi possível criar o ticket: {str(error)[:160]}", ephemeral=True)
 
 
+
+
+class TicketAIModal(discord.ui.Modal, title="Assistente IA • Criar ticket"):
+    pedido = discord.ui.TextInput(
+        label="Descreva o atendimento que deseja criar",
+        style=discord.TextStyle.paragraph,
+        placeholder="Ex.: servidor gamer, suporte, denúncias e parcerias; tom profissional...",
+        max_length=1800,
+        required=True,
+    )
+
+    def __init__(self, editor):
+        super().__init__()
+        self.editor = editor
+
+    async def on_submit(self, interaction):
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        try:
+            from hallow_ai import gerar_config_ticket
+            suggestion = await gerar_config_ticket(self.pedido.value, interaction.guild.name)
+            categories = []
+            for item in suggestion.get("categories", [])[:8]:
+                label = str(item.get("label", "")).strip()[:80]
+                if not label:
+                    continue
+                categories.append({
+                    "key": uuid.uuid4().hex[:8],
+                    "label": label,
+                    "description": str(item.get("description", "")).strip()[:90],
+                    "emoji": "",
+                    "category_id": "",
+                    "role_ids": "",
+                })
+            if not categories:
+                raise RuntimeError("A IA não sugeriu nenhuma categoria válida.")
+            cfg = self.editor.config
+            cfg.update({
+                "title": str(suggestion.get("title", cfg["title"]))[:256],
+                "description": str(suggestion.get("description", cfg["description"]))[:4000],
+                "footer": str(suggestion.get("footer", cfg["footer"]))[:2048],
+                "color": str(suggestion.get("color", cfg["color"]))[:7],
+                "layout": suggestion.get("layout", cfg["layout"]),
+                "categories": categories,
+            })
+            self.editor.config = clean(cfg)
+            await interaction.followup.send(
+                "✨ **Sugestão da IA aplicada ao rascunho!** Confira a prévia e complete as pastas/cargos de cada categoria. Nada foi publicado.",
+                embed=preview(self.editor.config),
+                view=self.editor,
+                ephemeral=True,
+            )
+        except Exception as error:
+            print(f"[Hallow Tickets AI] {type(error).__name__}: {error}")
+            await interaction.followup.send(
+                f"Não consegui gerar a configuração agora: {str(error)[:220]}",
+                ephemeral=True,
+            )
+
+
 class TicketEditor(discord.ui.View):
     def __init__(self, owner_id, guild, config):
         super().__init__(timeout=900)
@@ -565,6 +624,10 @@ class TicketEditor(discord.ui.View):
             await interaction.response.send_message("Este editor pertence ao administrador que o iniciou.", ephemeral=True)
             return False
         return True
+
+    @discord.ui.button(label="Criar com IA", style=discord.ButtonStyle.success, row=0)
+    async def ai_create(self, interaction, button):
+        await interaction.response.send_modal(TicketAIModal(self))
 
     @discord.ui.button(label="Editar visual", style=discord.ButtonStyle.primary, row=0)
     async def edit_panel(self, interaction, button):
@@ -651,7 +714,7 @@ async def ticket_builder(interaction):
         except (TypeError, ValueError):
             pass
     await interaction.response.send_message(
-        "## HALLOW TICKETS • EDITOR AVANÇADO\nPersonalize o embed, configure categorias e veja a prévia antes de publicar.\n\nPara cada categoria, informe o ID de uma categoria do Discord e, opcionalmente, IDs dos cargos autorizados.",
+        "## HALLOW TICKETS • EDITOR AVANÇADO\nPersonalize o embed, configure categorias e veja a prévia antes de publicar. Use **Criar com IA** para gerar uma primeira versão e depois ajuste pastas e cargos nas listas.",
         embed=preview(config), view=TicketEditor(interaction.user.id, interaction.guild, config), ephemeral=True)
 
 
