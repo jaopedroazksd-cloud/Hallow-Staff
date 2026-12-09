@@ -181,7 +181,7 @@ class CategorySelect(discord.ui.Select):
         self.manager = manager
         opts = [discord.SelectOption(label=x["label"], value=x["key"], description=(x["description"] or "Categoria")[:100],
                                      emoji=x["emoji"] or None) for x in manager.editor.config["categories"]]
-        super().__init__(placeholder="Selecione uma categoria", options=opts[:25])
+        super().__init__(placeholder="Selecione uma categoria", options=opts[:25], row=0)
 
     async def callback(self, interaction):
         self.manager.selected = self.values[0]
@@ -196,7 +196,7 @@ class ServerEmojiSelect(discord.ui.Select):
             discord.SelectOption(label=e.name[:100], value=str(e.id), emoji=e)
             for e in manager.editor.guild.emojis[:25]
         ]
-        super().__init__(placeholder="Aplicar emoji personalizado do servidor", options=options[:25], row=0)
+        super().__init__(placeholder="Aplicar emoji personalizado do servidor", options=options[:25], row=1)
 
     async def callback(self, interaction):
         if not self.manager.selected:
@@ -222,11 +222,11 @@ class CategoryManager(discord.ui.View):
         if editor.guild.emojis:
             self.add_item(ServerEmojiSelect(self))
 
-    @discord.ui.button(label="Adicionar", style=discord.ButtonStyle.success, row=1)
+    @discord.ui.button(label="Adicionar", style=discord.ButtonStyle.success, row=2)
     async def add(self, interaction, button):
         await interaction.response.send_modal(CategoryModal(self.editor))
 
-    @discord.ui.button(label="Editar selecionada", style=discord.ButtonStyle.primary, row=1)
+    @discord.ui.button(label="Editar selecionada", style=discord.ButtonStyle.primary, row=2)
     async def edit(self, interaction, button):
         item = next((x for x in self.editor.config["categories"] if x["key"] == self.selected), None)
         if not item:
@@ -234,7 +234,7 @@ class CategoryManager(discord.ui.View):
             return
         await interaction.response.send_modal(CategoryModal(self.editor, item))
 
-    @discord.ui.button(label="Remover", style=discord.ButtonStyle.danger, row=1)
+    @discord.ui.button(label="Remover", style=discord.ButtonStyle.danger, row=2)
     async def remove(self, interaction, button):
         if not self.selected:
             await interaction.response.send_message("Selecione uma categoria primeiro.", ephemeral=True)
@@ -243,7 +243,7 @@ class CategoryManager(discord.ui.View):
         self.selected = None
         await interaction.response.edit_message(content="Categoria removida.", embed=preview(self.editor.config), view=CategoryManager(self.editor))
 
-    @discord.ui.button(label="Voltar", style=discord.ButtonStyle.secondary, row=2)
+    @discord.ui.button(label="Voltar", style=discord.ButtonStyle.secondary, row=3)
     async def back(self, interaction, button):
         await interaction.response.edit_message(content="Editor • Prévia atualizada", embed=preview(self.editor.config), view=self.editor)
 
