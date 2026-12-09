@@ -61,7 +61,6 @@ async def process_community_message(message: discord.Message):
         return
     if len((message.content or "").strip()) < 5:
         return
-    init_community()
     gid, uid = str(message.guild.id), str(message.author.id)
     now = time.monotonic()
     key = (gid, uid)
@@ -87,6 +86,11 @@ async def process_community_message(message: discord.Message):
                 updated_at=excluded.updated_at
         """, (gid, uid, gained, datetime.now(timezone.utc).isoformat()))
     _last_award[key] = now
+    if len(_last_award) > 5000:
+        cutoff = now - (COOLDOWN_SECONDS * 2)
+        for old_key, last_seen in list(_last_award.items()):
+            if last_seen < cutoff:
+                _last_award.pop(old_key, None)
 
 
 @app_commands.command(name="rank", description="Mostra seu nível e XP neste servidor")
