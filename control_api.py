@@ -1080,16 +1080,9 @@ async def close_ticket_process(interaction, reason):
     log_id = str(config.get("log_channel_id") or "")
     log = guild.get_channel(int(log_id)) if log_id.isdigit() else None
     if isinstance(log, discord.TextChannel):
-        desc = (
-            "### <:riverticket:1580296904766660628> Ticket encerrado\n"
-            "-# Logs › Tickets\n"
-            "<:setabranca:1550059933582499913> **Canal:** \`-{canal}\`\n"
-            "<:setabranca:1550059933582499913> **Aberto por:** {usuario_id} (\`{usuario}.\`)\n"
-            "<:setabranca:1550059933582499913> **Assumido por:** \`{atendente}\`\n"
-            "<:setabranca:1550059933582499913> **Fechado por:** {fechado_por}\n"
-            "<:setabranca:1550059933582499913> **Categoria:** \`{categoria}\`\n"
-            "-# <:emoji_148:1579508355666550794> O registro completo da conversa está no botão abaixo."
-        )
+        log_title = str(config.get("log_title") or "Ticket encerrado").strip()
+        log_description = str(config.get("log_description") or "").strip()
+        desc = f"### {log_title}\n{log_description}" if log_description else f"### {log_title}"
         values = {"{ticket}": channel.name, "{ticket_id}": str(channel.id),
                   "{usuario}": f"<@{row[1]}>", "{usuario_id}": str(row[1]),
                   "{atendente}": f"<@{row[2]}>" if row[2] else "Não assumido",
