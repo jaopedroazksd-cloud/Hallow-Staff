@@ -1080,29 +1080,34 @@ async def close_ticket_process(interaction, reason):
     log_id = str(config.get("log_channel_id") or "")
     log = guild.get_channel(int(log_id)) if log_id.isdigit() else None
     if isinstance(log, discord.TextChannel):
-        title = str(config.get("log_title") or "Ticket encerrado")
-        desc = str(config.get("log_description") or "O atendimento foi encerrado e arquivado.")
+        title = "🎫 Ticket encerrado"
+        desc = (
+            "### <:riverticket:1580296904766660628> Ticket encerrado\n"
+            "-# Logs › Tickets\n"
+            "<:setabranca:1550059933582499913> **Canal:** \`-{canal}\`\n"
+            "<:setabranca:1550059933582499913> **Aberto por:** {usuario_id} (\`{usuario}.\`)\n"
+            "<:setabranca:1550059933582499913> **Assumido por:** \`{atendente}\`\n"
+            "<:setabranca:1550059933582499913> **Fechado por:** {fechado_por}\n"
+            "<:setabranca:1550059933582499913> **Categoria:** \`{categoria}\`\n"
+            "-# <:emoji_148:1579508355666550794> O registro completo da conversa está no botão abaixo."
+        )
         values = {"{ticket}": channel.name, "{ticket_id}": str(channel.id),
                   "{usuario}": f"<@{row[1]}>", "{usuario_id}": str(row[1]),
                   "{atendente}": f"<@{row[2]}>" if row[2] else "Não assumido",
                   "{atendente_id}": str(row[2] or "Não assumido"),
                   "{fechado_por}": interaction.user.mention, "{fechado_por_id}": str(interaction.user.id),
                   "{categoria}": ticket_category_name, "{categoria_id}": ticket_category_id,
-                  "{canal}": f"{ticket_category_name} • {channel.name[7:] if channel.name.lower().startswith('ticket-') else channel.name} • {channel.id}",
+                  "{canal}": f"{ticket_category_name} • {channel.name} • {channel.id}",
                   "{motivo}": reason or "Não informado", "{servidor}": guild.name}
         for key, val in values.items():
             title, desc = title.replace(key, val), desc.replace(key, val)
         embed = discord.Embed(title=title[:256], description=desc[:4000],
                               color=_ticket_color(config.get("log_color")), timestamp=datetime.now(timezone.utc))
-        embed.add_field(name=f"{config.get('log_emoji_ticket', '🎫')} Ticket", value=f"{channel.mention} (ID: {channel.id})", inline=True)
-        embed.add_field(name=f"{config.get('log_emoji_usuario', '👤')} Aberto por", value=f"<@{row[1]}> (ID: {row[1]})", inline=True)
-        embed.add_field(name=f"{config.get('log_emoji_atendente', '🛠️')} Assumido por", value=(f"<@{row[2]}> (ID: {row[2]})" if row[2] else "Não assumido"), inline=True)
-        embed.add_field(name=f"{config.get('log_emoji_fechado_por', '🔒')} Fechado por", value=f"{interaction.user.mention} (ID: {interaction.user.id})", inline=True)
-        embed.add_field(name=f"{config.get('log_emoji_motivo', '📝')} Motivo", value=(reason or "Não informado")[:1024], inline=False)
+        embed.set_footer(text=f"𝑯𝒂𝒍𝒍𝒐𝒘 𝑻𝒓𝒂𝒅𝒆𝒔 / 𝑪𝒉𝒓𝒊𝒔𝒕𝒎𝒂𝒔🎄 • {datetime.now(timezone.utc).astimezone().strftime('%d/%m/%Y • %H:%M')}")
         try:
             sent = await log.send(embed=embed, file=transcript, allowed_mentions=discord.AllowedMentions.none()) if transcript else await log.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
             if sent.attachments:
-                await sent.edit(view=TicketTranscriptLink(sent.attachments[0].url, config.get("transcript_button_label") or "Ver transcript"))
+                await sent.edit(view=TicketTranscriptLink(sent.attachments[0].url, config.get("transcript_button_label") or "O registro completo"))
         except discord.HTTPException as error: print(f"[Hallow Tickets] Falha no log: {error}")
     channel_id = channel.id
     channel_name = channel.name
