@@ -598,12 +598,18 @@ async def open_ticket(interaction, option, panel_config=None):
         with db() as con:
             con.execute("INSERT INTO hallow_tickets(guild_id,channel_id,user_id,status,created_at,option_id,support_role_ids,ticket_config_json) VALUES(?,?,?,'open',?,?,?,?)", (str(guild.id), str(channel.id), str(interaction.user.id), datetime.now(timezone.utc).isoformat(), option["key"], json.dumps(role_ids), json.dumps(cfg, ensure_ascii=False)))
         from control_api import HallowTicketThreadView, _event
-        greeting = f"{cfg['ticket_emoji_greeting']} Olá, {interaction.user.mention}. Em que podemos ajudar?\n{cfg['ticket_emoji_wait']} Por favor, aguarde enquanto um membro da nossa equipe venha lhe atender."
-        embed = discord.Embed(title=cfg["ticket_message_title"], description=f"{greeting}\n\n{cfg['ticket_message_description']}\n\n**Categoria:** {option['label']}", color=int(cfg["ticket_message_color"].lstrip("#"), 16))
-        if cfg["ticket_message_footer"]: embed.set_footer(text=cfg["ticket_message_footer"])
+        category_obj = guild.get_channel(int(option.get("category_id") or 0)) if str(option.get("category_id") or "").isdigit() else None
+        variables = {"{usuario}": interaction.user.mention, "{usuario_id}": str(interaction.user.id), "{categoria}": option["label"], "{categoria_id}": str(category_obj.id) if category_obj else "Não categorizado", "{canal}": f"{option['label']} • {channel.name} • {channel.id}", "{canal_id}": str(channel.id), "{servidor}": guild.name, "{atendente}": "Não assumido", "{atendente_id}": "Não assumido"}
+        def ticket_text(value):
+            text = str(value or "")
+            for key, val in variables.items(): text = text.replace(key, val)
+            return text
+        greeting = f"{cfg['ticket_emoji_greeting']} Olá, {ticket_text('{usuario}')}. Em que podemos ajudar?\n{cfg['ticket_emoji_wait']} {ticket_text(cfg['ticket_message_description'])}"
+        embed = discord.Embed(title=ticket_text(cfg["ticket_message_title"]), description=f"{greeting}\n\n**Categoria:** {ticket_text(option['label'])}", color=int(cfg["ticket_message_color"].lstrip("#"), 16))
+        if cfg["ticket_message_footer"]: embed.set_footer(text=ticket_text(cfg["ticket_message_footer"]))
         if cfg["ticket_message_image"].startswith(("http://", "https://")): embed.set_image(url=cfg["ticket_message_image"])
         if cfg["ticket_message_thumbnail"].startswith(("http://", "https://")): embed.set_thumbnail(url=cfg["ticket_message_thumbnail"])
-        await channel.send(embed=embed, view=HallowTicketThreadView(), allowed_mentions=discord.AllowedMentions(users=True))
+        await channel.send(embed=embed, view=HallowTicketThreadView(cfg), allowed_mentions=discord.AllowedMentions(users=True))
         await interaction.followup.send(f"Seu ticket foi criado: {channel.mention}", ephemeral=True)
         _event("ticket_open", guild, f"Ticket {option['label']} criado por {interaction.user}")
     except (discord.HTTPException, sqlite3.Error) as error:
