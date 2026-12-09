@@ -1,5 +1,6 @@
 import asyncio
 import hmac
+import json
 import os
 import sqlite3
 from collections import deque
@@ -988,14 +989,19 @@ class HallowTicketCloseView(discord.ui.View):
         if interaction.guild is None or interaction.channel is None:
             await interaction.response.send_message("Use este botão dentro de um servidor.", ephemeral=True); return
         config = _ticket_settings(interaction.guild.id)
-        allowed = {int(x) for x in config.get("support_role_ids", []) if str(x).isdigit()}
-        is_staff = interaction.user.id == interaction.guild.owner_id or interaction.user.guild_permissions.manage_channels or any(r.id in allowed for r in getattr(interaction.user, "roles", []))
-        if not is_staff:
-            await interaction.response.send_message("Somente a equipe de atendimento pode assumir tickets.", ephemeral=True); return
         with sqlite3.connect(DB_PATH, timeout=5) as con:
-            row = con.execute("SELECT id,assigned_to FROM hallow_tickets WHERE channel_id=? AND guild_id=? AND status='open'", (str(interaction.channel.id),str(interaction.guild.id))).fetchone()
+            row = con.execute("SELECT id,assigned_to,support_role_ids,option_id FROM hallow_tickets WHERE channel_id=? AND guild_id=? AND status='open'", (str(interaction.channel.id),str(interaction.guild.id))).fetchone()
             if not row:
                 await interaction.response.send_message("Ticket não encontrado ou já fechado.", ephemeral=True); return
+            try:
+                allowed = {int(x) for x in json.loads(row[2] or "[]") if str(x).isdigit()}
+            except (TypeError, ValueError):
+                allowed = set()
+            if not allowed and not row[3]:
+                allowed = {int(x) for x in config.get("support_role_ids", []) if str(x).isdigit()}
+            is_staff = interaction.user.id == interaction.guild.owner_id or interaction.user.guild_permissions.manage_channels or any(r.id in allowed for r in getattr(interaction.user, "roles", []))
+            if not is_staff:
+                await interaction.response.send_message("Somente a equipe autorizada para esta categoria pode assumir tickets.", ephemeral=True); return
             if row[1] and str(row[1]) != str(interaction.user.id):
                 await interaction.response.send_message(f"Este ticket já foi assumido por <@{row[1]}>.", ephemeral=True); return
             con.execute("UPDATE hallow_tickets SET assigned_to=? WHERE id=? AND (assigned_to IS NULL OR assigned_to=?)", (str(interaction.user.id),row[0],str(interaction.user.id)))
@@ -1005,11 +1011,16 @@ class HallowTicketCloseView(discord.ui.View):
         if interaction.guild is None or interaction.channel is None:
             await interaction.response.send_message("Este botão só funciona dentro de um servidor.", ephemeral=True); return
         with sqlite3.connect(DB_PATH, timeout=5) as con:
-            row=con.execute("SELECT id,user_id,assigned_to FROM hallow_tickets WHERE channel_id=? AND guild_id=? AND status='open'",(str(interaction.channel.id),str(interaction.guild.id))).fetchone()
+            row=con.execute("SELECT id,user_id,assigned_to,support_role_ids,option_id FROM hallow_tickets WHERE channel_id=? AND guild_id=? AND status='open'",(str(interaction.channel.id),str(interaction.guild.id))).fetchone()
         if not row:
             await interaction.response.send_message("Este ticket já está fechado ou não foi reconhecido.",ephemeral=True); return
         config=_ticket_settings(interaction.guild.id)
-        allowed={int(x) for x in config.get("support_role_ids",[]) if str(x).isdigit()}
+        try:
+            allowed={int(x) for x in json.loads(row[3] or "[]") if str(x).isdigit()}
+        except (TypeError,ValueError):
+            allowed=set()
+        if not allowed and not row[4]:
+            allowed={int(x) for x in config.get("support_role_ids",[]) if str(x).isdigit()}
         is_owner=interaction.user.id==interaction.guild.owner_id
         is_staff=is_owner or any(role.id in allowed for role in getattr(interaction.user,"roles",[])) or interaction.user.guild_permissions.manage_channels
         if interaction.user.id!=int(row[1]) and not is_staff:
