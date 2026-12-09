@@ -674,6 +674,90 @@ class TicketAIRefineModal(discord.ui.Modal, title="Hallow AI • Refinar rascunh
             print(f"[Hallow Tickets AI] {type(error).__name__}: {error}")
             await interaction.followup.send(f"Não consegui refinar agora: {str(error)[:220]}", ephemeral=True)
 
+def _save_lifecycle_settings(guild_id, **values):
+    allowed = {"archive_category_id", "log_channel_id", "log_title", "log_description", "log_color",
+               "transcript_button_label", "require_close_reason"}
+    values = {k: v for k, v in values.items() if k in allowed}
+    if not values:
+        return
+    with db() as con:
+        row = con.execute("SELECT guild_id FROM hallow_ticket_settings WHERE guild_id=?", (str(guild_id),)).fetchone()
+        if not row:
+            con.execute("""INSERT INTO hallow_ticket_settings
+                (guild_id, archive_category_id, log_channel_id, log_title, log_description, log_color, transcript_button_label, require_close_reason)
+                VALUES (?, NULL, NULL, 'Ticket encerrado', 'O atendimento foi encerrado e arquivado.', '#8B6CFF', 'Ver transcript', 0)""",
+                (str(guild_id),))
+        assignments = ", ".join(f"{key}=?" for key in values)
+        con.execute(f"UPDATE hallow_ticket_settings SET {assignments} WHERE guild_id=?",
+                    (*values.values(), str(guild_id)))
+
+
+class LifecycleArchiveSelect(discord.ui.ChannelSelect):
+    def __init__(self, editor):
+        self.editor = editor
+        super().__init__(placeholder="Categoria onde os tickets serão arquivados",
+                         channel_types=[discord.ChannelType.category], min_values=1, max_values=1, row=0)
+    async def callback(self, interaction):
+        category = self.values[0]
+        _save_lifecycle_settings(self.editor.guild_id, archive_category_id=str(category.id))
+        await interaction.response.send_message(f"📁 Arquivamento configurado: **{category.name}**.", ephemeral=True)
+
+
+class LifecycleLogSelect(discord.ui.ChannelSelect):
+    def __init__(self, editor):
+        self.editor = editor
+        super().__init__(placeholder="Canal que receberá logs e transcripts",
+                         channel_types=[discord.ChannelType.text], min_values=1, max_values=1, row=1)
+    async def callback(self, interaction):
+        channel = self.values[0]
+        _save_lifecycle_settings(self.editor.guild_id, log_channel_id=str(channel.id))
+        await interaction.response.send_message(f"🧾 Logs configurados em {channel.mention}.", ephemeral=True)
+
+
+class TicketLogMessageModal(discord.ui.Modal, title="Mensagem de logs e transcript"):
+    title_text = discord.ui.TextInput(label="Título", max_length=256, default="Ticket encerrado")
+    description_text = discord.ui.TextInput(label="Descrição", style=discord.TextStyle.paragraph, max_length=1500,
+                                            default="O atendimento foi encerrado e arquivado.")
+    color_text = discord.ui.TextInput(label="Cor HEX", max_length=7, default="#8B6CFF")
+    button_text = discord.ui.TextInput(label="Texto do botão", max_length=80, default="Ver transcript")
+    def __init__(self, editor):
+        super().__init__()
+        self.editor = editor
+    async def on_submit(self, interaction):
+        color = self.color_text.value.strip()
+        raw = color.lstrip("#")
+        if len(raw) != 6 or any(ch not in "0123456789abcdefABCDEF" for ch in raw):
+            await interaction.response.send_message("Cor inválida. Use HEX, por exemplo #8B6CFF.", ephemeral=True)
+            return
+        _save_lifecycle_settings(self.editor.guild_id, log_title=self.title_text.value.strip() or "Ticket encerrado",
+            log_description=self.description_text.value.strip(), log_color="#" + raw.upper(),
+            transcript_button_label=self.button_text.value.strip() or "Ver transcript")
+        await interaction.response.send_message("✅ Mensagem de logs salva. Variáveis disponíveis: {ticket}, {usuario}, {atendente}, {fechado_por}, {motivo}, {servidor}.", ephemeral=True)
+
+
+class TicketLifecycleSettings(discord.ui.View):
+    def __init__(self, editor):
+        super().__init__(timeout=300)
+        self.editor = editor
+        self.add_item(LifecycleArchiveSelect(editor))
+        self.add_item(LifecycleLogSelect(editor))
+    async def interaction_check(self, interaction):
+        return await self.editor.interaction_check(interaction)
+    @discord.ui.button(label="Editar mensagem de logs", style=discord.ButtonStyle.primary, row=2)
+    async def edit_log(self, interaction, button):
+        await interaction.response.send_modal(TicketLogMessageModal(self.editor))
+    @discord.ui.button(label="Exigir motivo ao fechar: alternar", style=discord.ButtonStyle.secondary, row=2)
+    async def toggle_reason(self, interaction, button):
+        with db() as con:
+            row = con.execute("SELECT require_close_reason FROM hallow_ticket_settings WHERE guild_id=?", (self.editor.guild_id,)).fetchone()
+            enabled = not bool(row[0]) if row else True
+        _save_lifecycle_settings(self.editor.guild_id, require_close_reason=int(enabled))
+        await interaction.response.send_message("Motivo obrigatório: **" + ("ativado" if enabled else "desativado") + "**.", ephemeral=True)
+    @discord.ui.button(label="Voltar ao editor", style=discord.ButtonStyle.secondary, row=2)
+    async def back(self, interaction, button):
+        await interaction.response.edit_message(content="Editor avançado de tickets.", embed=preview(self.editor.config), view=self.editor)
+
+
 class TicketEditor(discord.ui.View):
     def __init__(self, owner_id, guild, config):
         super().__init__(timeout=900)
@@ -692,6 +776,11 @@ class TicketEditor(discord.ui.View):
     @discord.ui.button(label="Refinar com IA", style=discord.ButtonStyle.success, row=3)
     async def ai_refine(self, interaction, button):
         await interaction.response.send_modal(TicketAIRefineModal(self))
+
+    @discord.ui.button(label="Fechamento e logs", style=discord.ButtonStyle.primary, row=3)
+    async def lifecycle_settings(self, interaction, button):
+        view = TicketLifecycleSettings(self)
+        await interaction.response.edit_message(content="## CONFIGURAÇÃO INTERNA DO TICKET\nDefina a categoria de arquivamento, o canal de logs, a mensagem enviada com o transcript e a exigência de motivo.", embed=None, view=view)
 
     @discord.ui.button(label="Editar visual", style=discord.ButtonStyle.primary, row=0)
     async def edit_panel(self, interaction, button):
