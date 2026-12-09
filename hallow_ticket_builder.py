@@ -593,8 +593,23 @@ async def open_ticket(interaction, option, panel_config=None):
     await interaction.response.defer(ephemeral=True, thinking=True)
     channel = None
     try:
-        channel = await parent.create_thread(name=f"{option['label']} • {name}"[:100], type=discord.ChannelType.private_thread, auto_archive_duration=1440, reason=f"Ticket {option['label']} aberto por {interaction.user}")
-        await channel.add_user(interaction.user)
+        overwrites = {
+            guild.default_role: discord.PermissionOverwrite(view_channel=False),
+            interaction.user: discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True, attach_files=True, embed_links=True),
+        }
+        bot_member = guild.me or guild.get_member(getattr(getattr(interaction, "client", None), "user", None).id)
+        if bot_member:
+            overwrites[bot_member] = discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True, manage_channels=True, manage_messages=True, attach_files=True, embed_links=True)
+        for role_id in role_ids:
+            staff_role = guild.get_role(int(role_id))
+            if staff_role:
+                overwrites[staff_role] = discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True, attach_files=True, embed_links=True)
+        channel = await guild.create_text_channel(
+            name=f"{option['label']} • {name}"[:100],
+            category=parent.category,
+            overwrites=overwrites,
+            reason=f"Ticket {option['label']} aberto por {interaction.user}",
+        )
         with db() as con:
             con.execute("INSERT INTO hallow_tickets(guild_id,channel_id,user_id,status,created_at,option_id,support_role_ids,ticket_config_json) VALUES(?,?,?,'open',?,?,?,?)", (str(guild.id), str(channel.id), str(interaction.user.id), datetime.now(timezone.utc).isoformat(), option["key"], json.dumps(role_ids), json.dumps(cfg, ensure_ascii=False)))
         from control_api import HallowTicketThreadView, _event
