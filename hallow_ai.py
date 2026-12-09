@@ -1,4 +1,5 @@
 import os
+import json
 import asyncio
 import time
 
@@ -65,6 +66,50 @@ def carregar_historico(guild_id, user_id):
         fetch=True,
     )
     return [{"role": role, "content": content} for role, content in rows]
+
+
+async def gerar_config_ticket(pedido, guild_name="servidor"):
+    """Gera uma sugestão de painel de tickets em JSON; nunca publica por conta própria."""
+    aplicar_configuracao_control()
+    if not ROTEIA_API_KEY:
+        raise RuntimeError("A API da IA não está configurada no Railway (ROTEIA_API_KEY).")
+    system = (
+        "Você é um especialista em configuração de atendimento para Discord. "
+        "Responda SOMENTE com JSON válido, sem markdown. "
+        "Formato: {title, description, footer, color, layout, categories}. "
+        "categories é uma lista de 1 a 8 objetos com label, description e emoji (string vazia). "
+        "color é hexadecimal com #. layout deve ser select ou buttons. "
+        "Crie textos claros em português brasileiro. Não invente IDs, cargos, canais ou emojis. "
+        "Não inclua category_id nem role_ids. "
+        "Mantenha title até 100 caracteres, description até 900, footer até 150, "
+        "label até 80 e description de categoria até 90 caracteres."
+    )
+    payload = {
+        "model": ROTEIA_MODEL,
+        "messages": [
+            {"role": "system", "content": system},
+            {"role": "user", "content": f"Servidor: {guild_name[:100]}\nPedido do administrador: {pedido[:1800]}"},
+        ],
+        "max_tokens": 900,
+        "temperature": 0.5,
+    }
+    headers = {"Authorization": f"Bearer {ROTEIA_API_KEY}", "Content-Type": "application/json"}
+    timeout = aiohttp.ClientTimeout(total=55)
+    async with aiohttp.ClientSession(timeout=timeout) as session:
+        async with session.post(ROTEIA_URL, headers=headers, json=payload) as response:
+            data = await response.json(content_type=None)
+            if response.status >= 400:
+                raise RuntimeError(f"API retornou HTTP {response.status}.")
+    try:
+        raw = data["choices"][0]["message"]["content"].strip()
+        if raw.startswith("```"):
+            raw = raw.split("\n", 1)[1].rsplit("```", 1)[0].strip()
+        result = json.loads(raw)
+    except (KeyError, IndexError, TypeError, ValueError) as error:
+        raise RuntimeError("A IA retornou uma configuração inválida. Tente reformular o pedido.") from error
+    if not isinstance(result, dict) or not isinstance(result.get("categories"), list):
+        raise RuntimeError("A IA não retornou as categorias do painel.")
+    return result
 
 
 async def responder_hallow(message, bot_user):
