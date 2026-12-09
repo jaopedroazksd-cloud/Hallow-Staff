@@ -593,7 +593,7 @@ async def open_ticket(interaction, option, panel_config=None):
     await interaction.response.defer(ephemeral=True, thinking=True)
     channel = None
     try:
-        channel = await parent.create_thread(name=f"{option['label']} • {name}"[:100], type=discord.ChannelType.public_thread, auto_archive_duration=1440, reason=f"Ticket {option['label']} aberto por {interaction.user}")
+        channel = await parent.create_thread(name=f"{option['label']} • {name}"[:100], type=discord.ChannelType.private_thread, auto_archive_duration=1440, reason=f"Ticket {option['label']} aberto por {interaction.user}")
         await channel.add_user(interaction.user)
         with db() as con:
             con.execute("INSERT INTO hallow_tickets(guild_id,channel_id,user_id,status,created_at,option_id,support_role_ids,ticket_config_json) VALUES(?,?,?,'open',?,?,?,?)", (str(guild.id), str(channel.id), str(interaction.user.id), datetime.now(timezone.utc).isoformat(), option["key"], json.dumps(role_ids), json.dumps(cfg, ensure_ascii=False)))
