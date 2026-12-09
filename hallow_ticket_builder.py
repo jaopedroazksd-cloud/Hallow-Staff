@@ -590,6 +590,9 @@ async def open_ticket(interaction, option, panel_config=None):
         return
     role_ids = [x.strip() for x in option["role_ids"].split(",") if x.strip().isdigit()]
     name = "".join(c.lower() if c.isalnum() else "-" for c in interaction.user.name)[:18].strip("-") or "membro"
+    category_obj = guild.get_channel(int(option.get("category_id") or 0)) if str(option.get("category_id") or "").isdigit() else None
+    target_category = category_obj if isinstance(category_obj, discord.CategoryChannel) else parent.category
+    category_slug = "".join(c.lower() if c.isalnum() else "-" for c in option["label"]).strip("-") or "ticket"
     await interaction.response.defer(ephemeral=True, thinking=True)
     channel = None
     try:
@@ -605,15 +608,14 @@ async def open_ticket(interaction, option, panel_config=None):
             if staff_role:
                 overwrites[staff_role] = discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True, attach_files=True, embed_links=True)
         channel = await guild.create_text_channel(
-            name=f"{option['label']} • {name}"[:100],
-            category=parent.category,
+            name=f"{category_slug}-{name}"[:100],
+            category=target_category,
             overwrites=overwrites,
             reason=f"Ticket {option['label']} aberto por {interaction.user}",
         )
         with db() as con:
             con.execute("INSERT INTO hallow_tickets(guild_id,channel_id,user_id,status,created_at,option_id,support_role_ids,ticket_config_json) VALUES(?,?,?,'open',?,?,?,?)", (str(guild.id), str(channel.id), str(interaction.user.id), datetime.now(timezone.utc).isoformat(), option["key"], json.dumps(role_ids), json.dumps(cfg, ensure_ascii=False)))
         from control_api import HallowTicketThreadView, _event
-        category_obj = guild.get_channel(int(option.get("category_id") or 0)) if str(option.get("category_id") or "").isdigit() else None
         variables = {"{usuario}": interaction.user.mention, "{usuario_id}": str(interaction.user.id), "{categoria}": option["label"], "{categoria_id}": str(category_obj.id) if category_obj else "Não categorizado", "{canal}": f"{option['label']} • {channel.name} • {channel.id}", "{canal_id}": str(channel.id), "{servidor}": guild.name, "{atendente}": "Não assumido", "{atendente_id}": "Não assumido"}
         def ticket_text(value):
             text = str(value or "")
