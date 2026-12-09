@@ -1188,11 +1188,23 @@ class HallowTicketThreadView(discord.ui.View):
         e_staff = ui.get("ticket_emoji_staff", "📋")
         e_category = ui.get("ticket_emoji_category", "🎟️")
         e_user = ui.get("ticket_emoji_user", "⚠️")
-        description = f"────────────────────────────────\n{e_staff} **Atendente:** {interaction.user.mention}\n{e_category} **Ticket:** `{category}`\n-# {e_user} <@{row[1]}> Agora o atendimento está em andamento."
-        embed = discord.Embed(title=f"{e_title} Ticket assumido", description=description, color=0x8B6CFF)
-        # A menção fica em spoiler, sem espaços entre os delimitadores e o cargo.
         staff_role_ping = " ".join(f"||<@&{role_id}>||" for role_id in sorted(allowed))
-        await interaction.response.send_message(content=staff_role_ping or None, embed=embed, allowed_mentions=discord.AllowedMentions(users=True, roles=True))
+        layout = discord.ui.LayoutView(timeout=None)
+        if staff_role_ping:
+            layout.add_item(discord.ui.TextDisplay(staff_role_ping))
+        box = discord.ui.Container(accent_colour=0x8B6CFF)
+        box.add_item(discord.ui.TextDisplay(f"## {e_title} Ticket assumido"))
+        box.add_item(discord.ui.Separator(visible=True, spacing=discord.SeparatorSpacing.small))
+        box.add_item(discord.ui.TextDisplay(
+            f"{e_staff} **Atendente:** {interaction.user.mention}\n"
+            f"{e_category} **Ticket:** `{category}`\n"
+            f"-# {e_user} <@{row[1]}> Agora o atendimento está em andamento."
+        ))
+        layout.add_item(box)
+        await interaction.response.send_message(
+            view=layout,
+            allowed_mentions=discord.AllowedMentions(users=True, roles=True),
+        )
     @discord.ui.button(label="Fechar ticket", style=discord.ButtonStyle.danger, emoji="🔒", custom_id="hallow:ticket:thread:close")
     async def close_thread(self, interaction, button):
         await interaction.response.send_modal(TicketCloseModal())
