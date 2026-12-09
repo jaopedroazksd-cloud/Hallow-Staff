@@ -1080,7 +1080,6 @@ async def close_ticket_process(interaction, reason):
     log_id = str(config.get("log_channel_id") or "")
     log = guild.get_channel(int(log_id)) if log_id.isdigit() else None
     if isinstance(log, discord.TextChannel):
-        title = "🎫 Ticket encerrado"
         desc = (
             "### <:riverticket:1580296904766660628> Ticket encerrado\n"
             "-# Logs › Tickets\n"
@@ -1101,9 +1100,10 @@ async def close_ticket_process(interaction, reason):
                   "{motivo}": reason or "Não informado", "{servidor}": guild.name}
         for key, val in values.items():
             title, desc = title.replace(key, val), desc.replace(key, val)
-        embed = discord.Embed(title=title[:256], description=desc[:4000],
-                              color=_ticket_color(config.get("log_color")), timestamp=datetime.now(timezone.utc))
-        embed.set_footer(text=f"𝑯𝒂𝒍𝒍𝒐𝒘 𝑻𝒓𝒂𝒅𝒆𝒔 / 𝑪𝒉𝒓𝒊𝒔𝒕𝒎𝒂𝒔🎄 • {datetime.now(timezone.utc).astimezone().strftime('%d/%m/%Y • %H:%M')}")
+        now_br = datetime.now(timezone(timedelta(hours=-3)))
+        embed = discord.Embed(description=desc[:4000],
+                              color=_ticket_color(config.get("log_color")), timestamp=now_br)
+        embed.set_footer(text=f"𝑯𝒂𝒍𝒍𝒐𝒘 𝑻𝒓𝒂𝒅𝒆𝒔 / 𝑪𝒉𝒓𝒊𝒔𝒕𝒎𝒂𝒔🎄 • {now_br.strftime('%d/%m/%Y • %H:%M')}")
         try:
             sent = await log.send(embed=embed, file=transcript, allowed_mentions=discord.AllowedMentions.none()) if transcript else await log.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
             if sent.attachments:
