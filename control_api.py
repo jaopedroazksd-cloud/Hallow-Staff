@@ -1077,10 +1077,11 @@ async def close_ticket_process(interaction, reason):
     except Exception as error: print(f"[Hallow Tickets] Transcript: {type(error).__name__}: {error}")
     # Bloqueia envio em todos os overwrites atuais e mantém o histórico acessível.
     locked = {}
-    for target, overwrite in channel.overwrites.items():
-        overwrite.send_messages = False
-        overwrite.add_reactions = False
-        locked[target] = overwrite
+    if isinstance(channel, discord.TextChannel):
+        for target, overwrite in channel.overwrites.items():
+            overwrite.send_messages = False
+            overwrite.add_reactions = False
+            locked[target] = overwrite
     try:
         if isinstance(channel, discord.Thread):
             await channel.edit(archived=True, locked=True, reason=f"Ticket arquivado por {interaction.user}")
