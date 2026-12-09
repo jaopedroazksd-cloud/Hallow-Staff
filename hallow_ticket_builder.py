@@ -311,12 +311,12 @@ class CategoryManager(discord.ui.View):
         self.previous.disabled = page <= 0
         self.next.disabled = page >= self.emoji_pages - 1
 
-    @discord.ui.button(label="Categorias em dropdown", style=discord.ButtonStyle.primary, row=1)
+    @discord.ui.button(label="Categorias em dropdown", style=discord.ButtonStyle.primary, row=2)
     async def use_dropdown(self, interaction, button):
         self.editor.config["layout"] = "select"
         await interaction.response.edit_message(content="As categorias serão exibidas em um menu dropdown.", embed=preview(self.editor.config), view=self)
 
-    @discord.ui.button(label="Categorias em botões", style=discord.ButtonStyle.secondary, row=1)
+    @discord.ui.button(label="Categorias em botões", style=discord.ButtonStyle.secondary, row=2)
     async def use_buttons(self, interaction, button):
         self.editor.config["layout"] = "buttons"
         await interaction.response.edit_message(content="As categorias serão exibidas em botões.", embed=preview(self.editor.config), view=self)
@@ -852,14 +852,25 @@ class TicketLifecycleSettings(discord.ui.View):
         await interaction.response.send_message("Motivo obrigatório: **" + ("ativado" if enabled else "desativado") + "**.", ephemeral=True)
     @discord.ui.button(label="Salvar configurações", style=discord.ButtonStyle.success, row=3)
     async def save_settings(self, interaction, button):
-        _save_lifecycle_settings(self.editor.guild_id)
+        fields = ("archive_category_id", "log_channel_id", "log_title", "log_description",
+                  "log_color", "transcript_button_label", "require_close_reason",
+                  "log_emoji_ticket", "log_emoji_usuario", "log_emoji_atendente",
+                  "log_emoji_fechado_por", "log_emoji_motivo")
+        defaults = {"archive_category_id": None, "log_channel_id": None,
+                    "log_title": "Ticket encerrado",
+                    "log_description": "O atendimento foi encerrado e arquivado.",
+                    "log_color": "#8B6CFF", "transcript_button_label": "Ver transcript",
+                    "require_close_reason": 0, "log_emoji_ticket": "🎫",
+                    "log_emoji_usuario": "👤", "log_emoji_atendente": "🛠️",
+                    "log_emoji_fechado_por": "🔒", "log_emoji_motivo": "📝"}
         with db() as con:
-            row = con.execute("SELECT guild_id FROM hallow_ticket_settings WHERE guild_id=?",
+            row = con.execute("SELECT * FROM hallow_ticket_settings WHERE guild_id=?",
                               (self.editor.guild_id,)).fetchone()
+            columns = [item[0] for item in con.execute("PRAGMA table_info(hallow_ticket_settings)").fetchall()]
+            current = dict(zip(columns, row)) if row else {}
+            values = {key: current.get(key, defaults[key]) for key in fields}
+            _save_lifecycle_settings(self.editor.guild_id, **values)
             con.commit()
-        if not row:
-            await interaction.response.send_message("Não foi possível confirmar o salvamento. Tente novamente.", ephemeral=True)
-            return
         await interaction.response.send_message("✅ Configurações de fechamento e logs salvas no banco de dados.", ephemeral=True)
 
     @discord.ui.button(label="Voltar ao editor", style=discord.ButtonStyle.secondary, row=2)
