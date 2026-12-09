@@ -17,7 +17,7 @@ DEFAULT = {
     "button_style": "primary",
     "layout": "select",
     "categories": [
-        {"key": "geral", "label": "Atendimento geral", "description": "Dúvidas e suporte", "emoji": "🎫", "category_id": "", "role_ids": ""}
+        {"key": "geral", "label": "Atendimento geral", "description": "Dúvidas e suporte", "emoji": "", "category_id": "", "role_ids": ""}
     ],
 }
 
@@ -78,7 +78,7 @@ def preview(config):
         embed.set_thumbnail(url=cfg["thumbnail"])
     if cfg["categories"]:
         embed.add_field(name="Categorias disponíveis", value="\n".join(
-            f"{x['emoji'] or '▫️'} **{x['label']}** — {x['description'] or 'Abra um atendimento'}"
+            f"{x['emoji'] + ' ' if x['emoji'] else ''}**{x['label']}** — {x['description'] or 'Abra um atendimento'}"
             for x in cfg["categories"])[:1024], inline=False)
     embed.add_field(name="Formato", value="Menu de seleção" if cfg["layout"] == "select" else "Botões", inline=True)
     embed.add_field(name="Opções", value=str(len(cfg["categories"])), inline=True)
@@ -136,7 +136,7 @@ class CategoryModal(discord.ui.Modal, title="Categoria de ticket"):
     description_field = discord.ui.TextInput(label="Descrição curta", max_length=100, required=False)
     emoji_field = discord.ui.TextInput(label="Emoji (opcional)", max_length=32, required=False)
     category_field = discord.ui.TextInput(label="ID da categoria do Discord", max_length=24, required=False)
-    roles_field = discord.ui.TextInput(label="IDs dos cargos de atendimento (separados por vírgula)", style=discord.TextStyle.paragraph, required=False, max_length=500)
+    roles_field = discord.ui.TextInput(label="IDs dos cargos (separados por vírgula)", style=discord.TextStyle.paragraph, required=False, max_length=500)
 
     def __init__(self, editor, existing=None):
         super().__init__()
@@ -185,11 +185,11 @@ class CategoryManager(discord.ui.View):
         if editor.config["categories"]:
             self.add_item(CategorySelect(self))
 
-    @discord.ui.button(label="Adicionar", style=discord.ButtonStyle.success, emoji="➕", row=1)
+    @discord.ui.button(label="Adicionar", style=discord.ButtonStyle.success, row=1)
     async def add(self, interaction, button):
         await interaction.response.send_modal(CategoryModal(self.editor))
 
-    @discord.ui.button(label="Editar selecionada", style=discord.ButtonStyle.primary, emoji="✏️", row=1)
+    @discord.ui.button(label="Editar selecionada", style=discord.ButtonStyle.primary, row=1)
     async def edit(self, interaction, button):
         item = next((x for x in self.editor.config["categories"] if x["key"] == self.selected), None)
         if not item:
@@ -197,7 +197,7 @@ class CategoryManager(discord.ui.View):
             return
         await interaction.response.send_modal(CategoryModal(self.editor, item))
 
-    @discord.ui.button(label="Remover", style=discord.ButtonStyle.danger, emoji="🗑️", row=1)
+    @discord.ui.button(label="Remover", style=discord.ButtonStyle.danger, row=1)
     async def remove(self, interaction, button):
         if not self.selected:
             await interaction.response.send_message("Selecione uma categoria primeiro.", ephemeral=True)
@@ -206,7 +206,7 @@ class CategoryManager(discord.ui.View):
         self.selected = None
         await interaction.response.edit_message(content="Categoria removida.", embed=preview(self.editor.config), view=CategoryManager(self.editor))
 
-    @discord.ui.button(label="Voltar", style=discord.ButtonStyle.secondary, emoji="↩️", row=2)
+    @discord.ui.button(label="Voltar", style=discord.ButtonStyle.secondary, row=2)
     async def back(self, interaction, button):
         await interaction.response.edit_message(content="Editor • Prévia atualizada", embed=preview(self.editor.config), view=self.editor)
 
@@ -235,7 +235,7 @@ class PublishView(discord.ui.View):
             return False
         return True
 
-    @discord.ui.button(label="Confirmar publicação", style=discord.ButtonStyle.success, emoji="🚀", row=1)
+    @discord.ui.button(label="Confirmar publicação", style=discord.ButtonStyle.success, row=1)
     async def confirm(self, interaction, button):
         if not self.channel_id:
             await interaction.response.send_message("Escolha um canal primeiro.", ephemeral=True)
@@ -353,7 +353,7 @@ async def open_ticket(interaction, option):
             con.execute("INSERT INTO hallow_tickets(guild_id,channel_id,user_id,status,created_at,option_id,support_role_ids) VALUES(?,?,?,'open',?,?,?)",
                         (str(guild.id), str(channel.id), str(interaction.user.id), datetime.now(timezone.utc).isoformat(), option["key"], json.dumps(role_ids)))
         from control_api import HallowTicketCloseView, _event
-        embed = discord.Embed(title=f"🎫 {option['label']}", description=f"{interaction.user.mention}, conte à equipe como podemos ajudar.\n\n**Categoria:** {option['description']}", color=0x8B6CFF)
+        embed = discord.Embed(title=option["label"], description=f"{interaction.user.mention}, conte à equipe como podemos ajudar.\n\n**Categoria:** {option['description']}", color=0x8B6CFF)
         await channel.send(content=interaction.user.mention, embed=embed, view=HallowTicketCloseView(),
                            allowed_mentions=discord.AllowedMentions(users=True))
         await interaction.followup.send(f"Seu ticket foi criado: {channel.mention}", ephemeral=True)
@@ -378,24 +378,24 @@ class TicketEditor(discord.ui.View):
             return False
         return True
 
-    @discord.ui.button(label="Editar visual", style=discord.ButtonStyle.primary, emoji="🎨", row=0)
+    @discord.ui.button(label="Editar visual", style=discord.ButtonStyle.primary, row=0)
     async def edit_panel(self, interaction, button):
         await interaction.response.send_modal(PanelModal(self))
 
-    @discord.ui.button(label="Categorias", style=discord.ButtonStyle.primary, emoji="🗂️", row=0)
+    @discord.ui.button(label="Categorias", style=discord.ButtonStyle.primary, row=0)
     async def categories(self, interaction, button):
         await interaction.response.edit_message(content="Adicione, edite ou remova categorias.", embed=preview(self.config), view=CategoryManager(self))
 
-    @discord.ui.button(label="Imagens", style=discord.ButtonStyle.secondary, emoji="🖼️", row=0)
+    @discord.ui.button(label="Imagens", style=discord.ButtonStyle.secondary, row=0)
     async def media(self, interaction, button):
         await interaction.response.send_modal(MediaModal(self))
 
-    @discord.ui.button(label="Alternar formato", style=discord.ButtonStyle.secondary, emoji="🔀", row=0)
+    @discord.ui.button(label="Alternar formato", style=discord.ButtonStyle.secondary, row=0)
     async def layout(self, interaction, button):
         self.config["layout"] = "buttons" if self.config["layout"] == "select" else "select"
         await interaction.response.edit_message(content="Formato atualizado.", embed=preview(self.config), view=self)
 
-    @discord.ui.button(label="Salvar rascunho", style=discord.ButtonStyle.secondary, emoji="💾", row=1)
+    @discord.ui.button(label="Salvar rascunho", style=discord.ButtonStyle.secondary, row=1)
     async def save(self, interaction, button):
         with db() as con:
             con.execute("""INSERT INTO hallow_ticket_drafts VALUES(?,?,?,?) ON CONFLICT(guild_id,user_id)
@@ -403,7 +403,7 @@ class TicketEditor(discord.ui.View):
                 (self.guild_id, str(self.owner_id), json.dumps(clean(self.config), ensure_ascii=False), datetime.now(timezone.utc).isoformat()))
         await interaction.response.send_message("Rascunho salvo. Você pode retomá-lo no próximo /ticket.", ephemeral=True)
 
-    @discord.ui.button(label="Prévia", style=discord.ButtonStyle.secondary, emoji="👁️", row=1)
+    @discord.ui.button(label="Prévia", style=discord.ButtonStyle.secondary, row=1)
     async def preview_button(self, interaction, button):
         await interaction.response.edit_message(content="Prévia atualizada — ainda não publicada.", embed=preview(self.config), view=self)
 
@@ -415,14 +415,14 @@ class TicketEditor(discord.ui.View):
         await interaction.response.edit_message(content="**Confirmação de publicação**\nEscolha o canal e confirme. O painel não será enviado antes disso.",
                                                 embed=preview(self.config), view=PublishView(self))
 
-    @discord.ui.button(label="Estilo dos botões", style=discord.ButtonStyle.secondary, emoji="🎛️", row=2)
+    @discord.ui.button(label="Estilo dos botões", style=discord.ButtonStyle.secondary, row=2)
     async def button_style(self, interaction, button):
         styles = ["primary", "secondary", "success", "danger"]
         current = styles.index(self.config["button_style"])
         self.config["button_style"] = styles[(current + 1) % len(styles)]
         await interaction.response.edit_message(content=f"Estilo dos botões: **{self.config['button_style']}**.", embed=preview(self.config), view=self)
 
-    @discord.ui.button(label="Carregar rascunho", style=discord.ButtonStyle.secondary, emoji="📂", row=2)
+    @discord.ui.button(label="Carregar rascunho", style=discord.ButtonStyle.secondary, row=2)
     async def load(self, interaction, button):
         with db() as con:
             row = con.execute("SELECT config_json FROM hallow_ticket_drafts WHERE guild_id=? AND user_id=?",
@@ -455,7 +455,7 @@ async def ticket_builder(interaction):
         except (TypeError, ValueError):
             pass
     await interaction.response.send_message(
-        "## 🎫 HALLOW TICKETS • EDITOR AVANÇADO\nPersonalize o embed, configure categorias e veja a prévia antes de publicar.\n\nPara cada categoria, informe o ID de uma categoria do Discord e, opcionalmente, IDs dos cargos autorizados.",
+        "## HALLOW TICKETS • EDITOR AVANÇADO\nPersonalize o embed, configure categorias e veja a prévia antes de publicar.\n\nPara cada categoria, informe o ID de uma categoria do Discord e, opcionalmente, IDs dos cargos autorizados.",
         embed=preview(config), view=TicketEditor(interaction.user.id, interaction.guild.id, config), ephemeral=True)
 
 
