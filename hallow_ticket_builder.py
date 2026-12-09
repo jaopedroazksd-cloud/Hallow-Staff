@@ -17,6 +17,10 @@ DEFAULT = {
     "color": "#8B6CFF",
     "image": "",
     "thumbnail": "",
+    "ticket_message_title": "Atendimento aberto",
+    "ticket_message_description": "Olá! Conte à equipe como podemos ajudar. Um atendente responderá assim que possível.",
+    "ticket_message_color": "#8B6CFF",
+    "ticket_message_footer": "Aguarde o atendimento da equipe.",
     "button_style": "primary",
     "layout": "select",
     "categories": [
@@ -42,7 +46,7 @@ def init_ticket_builder():
 
 def clean(config):
     result = json.loads(json.dumps(DEFAULT))
-    for key in ("title", "title_emoji", "description", "description_emoji", "footer", "footer_emoji", "color", "image", "thumbnail", "layout", "button_style"):
+    for key in ("title", "title_emoji", "description", "description_emoji", "footer", "footer_emoji", "color", "image", "thumbnail", "ticket_message_title", "ticket_message_description", "ticket_message_color", "ticket_message_footer", "layout", "button_style"):
         if key in config:
             result[key] = str(config[key])[:4000]
     result["title"] = result["title"][:256] or "Central de atendimento"
@@ -58,6 +62,13 @@ def clean(config):
     result["color"] = "#" + color.upper()
     result["image"] = result["image"][:500]
     result["thumbnail"] = result["thumbnail"][:500]
+    result["ticket_message_title"] = result["ticket_message_title"][:256] or "Atendimento aberto"
+    result["ticket_message_description"] = result["ticket_message_description"][:4000]
+    result["ticket_message_footer"] = result["ticket_message_footer"][:2048]
+    ticket_color = result["ticket_message_color"].strip().lstrip("#")
+    if len(ticket_color) != 6 or any(c not in "0123456789abcdefABCDEF" for c in ticket_color):
+        ticket_color = "8B6CFF"
+    result["ticket_message_color"] = "#" + ticket_color.upper()
     result["categories"] = []
     for item in config.get("categories", [])[:25]:
         label = str(item.get("label", "")).strip()[:100]
@@ -508,7 +519,8 @@ class PublishView(discord.ui.View):
 
 
 class TicketOpenSelect(discord.ui.Select):
-    def __init__(self, panel_id, categories):
+    def __init__(self, panel_id, categories, panel_config=None):
+        self.panel_config = clean(panel_config or {})
         self.categories = {x["key"]: x for x in categories}
         opts = [discord.SelectOption(label=x["label"], value=x["key"], description=(x["description"] or "Abrir ticket")[:100],
                                      emoji=x["emoji"] or None) for x in categories[:25]]
@@ -516,19 +528,20 @@ class TicketOpenSelect(discord.ui.Select):
                          custom_id=f"hallow:ticket:panel:{panel_id}")
 
     async def callback(self, interaction):
-        await open_ticket(interaction, self.categories[self.values[0]])
+        await open_ticket(interaction, self.categories[self.values[0]], self.panel_config)
 
 
 class TicketOpenButton(discord.ui.Button):
-    def __init__(self, panel_id, option, button_style="primary"):
+    def __init__(self, panel_id, option, button_style="primary", panel_config=None):
         self.option = option
+        self.panel_config = clean(panel_config or {})
         style = getattr(discord.ButtonStyle, button_style, discord.ButtonStyle.primary)
         super().__init__(label=option["label"][:80], emoji=option["emoji"] or None,
                          style=style,
                          custom_id=f"hallow:ticket:open:{panel_id}:{option['key']}")
 
     async def callback(self, interaction):
-        await open_ticket(interaction, self.option)
+        await open_ticket(interaction, self.option, self.panel_config)
 
 
 class TicketPanelView(discord.ui.View):
@@ -537,12 +550,12 @@ class TicketPanelView(discord.ui.View):
         cfg = clean(config)
         if cfg["layout"] == "buttons":
             for option in cfg["categories"][:5]:
-                self.add_item(TicketOpenButton(panel_id, option, cfg["button_style"]))
+                self.add_item(TicketOpenButton(panel_id, option, cfg["button_style"], cfg))
         else:
-            self.add_item(TicketOpenSelect(panel_id, cfg["categories"]))
+            self.add_item(TicketOpenSelect(panel_id, cfg["categories"], cfg))
 
 
-async def open_ticket(interaction, option):
+async def open_ticket(interaction, option, panel_config=None):
     guild = interaction.guild
     if guild is None:
         await interaction.response.send_message("Use o painel dentro de um servidor.", ephemeral=True)
@@ -579,7 +592,13 @@ async def open_ticket(interaction, option):
             con.execute("INSERT INTO hallow_tickets(guild_id,channel_id,user_id,status,created_at,option_id,support_role_ids) VALUES(?,?,?,'open',?,?,?)",
                         (str(guild.id), str(channel.id), str(interaction.user.id), datetime.now(timezone.utc).isoformat(), option["key"], json.dumps(role_ids)))
         from control_api import HallowTicketCloseView, _event
-        embed = discord.Embed(title=option["label"], description=f"{interaction.user.mention}, conte à equipe como podemos ajudar.\n\n**Categoria:** {option['description']}", color=0x8B6CFF)
+        cfg = clean(panel_config or {})
+        embed = discord.Embed(
+            title=cfg["ticket_message_title"],
+            description=f"{interaction.user.mention}\n\n{cfg['ticket_message_description']}\n\n**Categoria:** {option['label']} — {option['description']}",
+            color=int(cfg["ticket_message_color"].lstrip("#"), 16))
+        if cfg["ticket_message_footer"]:
+            embed.set_footer(text=cfg["ticket_message_footer"])
         await channel.send(content=interaction.user.mention, embed=embed, view=HallowTicketCloseView(),
                            allowed_mentions=discord.AllowedMentions(users=True))
         await interaction.followup.send(f"Seu ticket foi criado: {channel.mention}", ephemeral=True)
@@ -822,6 +841,37 @@ class LifecycleEmojiManager(discord.ui.View):
         await interaction.response.edit_message(content="Configuração interna do ticket.", view=TicketLifecycleSettings(self.editor))
 
 
+class TicketOpeningMessageModal(discord.ui.Modal, title="Mensagem dentro do ticket"):
+    title_text = discord.ui.TextInput(label="Título", max_length=256, default="Atendimento aberto")
+    description_text = discord.ui.TextInput(
+        label="Mensagem", style=discord.TextStyle.paragraph, max_length=1500,
+        default="Olá! Conte à equipe como podemos ajudar. Um atendente responderá assim que possível.")
+    color_text = discord.ui.TextInput(label="Cor HEX", max_length=7, default="#8B6CFF")
+    footer_text = discord.ui.TextInput(label="Rodapé", max_length=2048, required=False,
+                                       default="Aguarde o atendimento da equipe.")
+    def __init__(self, editor):
+        super().__init__()
+        self.editor = editor
+        self.title_text.default = editor.config["ticket_message_title"]
+        self.description_text.default = editor.config["ticket_message_description"][:1500]
+        self.color_text.default = editor.config["ticket_message_color"]
+        self.footer_text.default = editor.config["ticket_message_footer"]
+    async def on_submit(self, interaction):
+        color = self.color_text.value.strip().lstrip("#")
+        if len(color) != 6 or any(c not in "0123456789abcdefABCDEF" for c in color):
+            await interaction.response.send_message("Cor inválida. Use HEX, por exemplo #8B6CFF.", ephemeral=True)
+            return
+        self.editor.config.update({
+            "ticket_message_title": self.title_text.value.strip() or "Atendimento aberto",
+            "ticket_message_description": self.description_text.value.strip(),
+            "ticket_message_color": "#" + color.upper(),
+            "ticket_message_footer": self.footer_text.value.strip(),
+        })
+        await interaction.response.edit_message(
+            content="Mensagem interna do ticket atualizada. Salve o rascunho ou publique o painel para aplicar.",
+            embed=preview(self.editor.config), view=self.editor)
+
+
 class TicketLifecycleSettings(discord.ui.View):
     def __init__(self, editor):
         super().__init__(timeout=300)
@@ -895,6 +945,10 @@ class TicketEditor(discord.ui.View):
     @discord.ui.button(label="Refinar com IA", style=discord.ButtonStyle.success, row=3)
     async def ai_refine(self, interaction, button):
         await interaction.response.send_modal(TicketAIRefineModal(self))
+
+    @discord.ui.button(label="Mensagem dentro do ticket", style=discord.ButtonStyle.primary, row=4)
+    async def opening_message(self, interaction, button):
+        await interaction.response.send_modal(TicketOpeningMessageModal(self))
 
     @discord.ui.button(label="Fechamento e logs", style=discord.ButtonStyle.primary, row=3)
     async def lifecycle_settings(self, interaction, button):
