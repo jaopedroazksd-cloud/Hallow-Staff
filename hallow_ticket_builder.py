@@ -866,11 +866,10 @@ class TicketLifecycleSettings(discord.ui.View):
         with db() as con:
             row = con.execute("SELECT * FROM hallow_ticket_settings WHERE guild_id=?",
                               (self.editor.guild_id,)).fetchone()
-            columns = [item[0] for item in con.execute("PRAGMA table_info(hallow_ticket_settings)").fetchall()]
+            columns = [item[1] for item in con.execute("PRAGMA table_info(hallow_ticket_settings)").fetchall()]
             current = dict(zip(columns, row)) if row else {}
-            values = {key: current.get(key, defaults[key]) for key in fields}
-            _save_lifecycle_settings(self.editor.guild_id, **values)
-            con.commit()
+        values = {key: current.get(key, defaults[key]) for key in fields}
+        _save_lifecycle_settings(self.editor.guild_id, **values)
         await interaction.response.send_message("✅ Configurações de fechamento e logs salvas no banco de dados.", ephemeral=True)
 
     @discord.ui.button(label="Voltar ao editor", style=discord.ButtonStyle.secondary, row=2)
