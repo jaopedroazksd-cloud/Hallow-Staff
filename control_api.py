@@ -1077,32 +1077,6 @@ async def close_ticket_process(interaction, reason):
     transcript = None
     try: transcript = await _ticket_transcript(channel, row[1], interaction.user, reason)
     except Exception as error: print(f"[Hallow Tickets] Transcript: {type(error).__name__}: {error}")
-    # Bloqueia envio em todos os overwrites atuais e mantém o histórico acessível.
-    locked = {}
-    if isinstance(channel, discord.TextChannel):
-        for target, overwrite in channel.overwrites.items():
-            overwrite.send_messages = False
-            overwrite.add_reactions = False
-            locked[target] = overwrite
-    try:
-        if isinstance(channel, discord.Thread):
-            await channel.edit(archived=True, locked=True, reason=f"Ticket arquivado por {interaction.user}")
-        else:
-            archive_id = str(config.get("archive_category_id") or "")
-            archive = guild.get_channel(int(archive_id)) if archive_id.isdigit() else None
-            if isinstance(archive, discord.CategoryChannel):
-                for target, overwrite in archive.overwrites.items():
-                    overwrite.send_messages = False
-                    overwrite.add_reactions = False
-                    locked[target] = overwrite
-            everyone = locked.get(guild.default_role, discord.PermissionOverwrite())
-            everyone.send_messages = False
-            everyone.add_reactions = False
-            locked[guild.default_role] = everyone
-            await channel.edit(category=archive if isinstance(archive, discord.CategoryChannel) else channel.category,
-                               overwrites=locked, reason=f"Ticket arquivado por {interaction.user}")
-    except discord.HTTPException as error:
-        print(f"[Hallow Tickets] Falha ao arquivar canal: {error}")
     log_id = str(config.get("log_channel_id") or "")
     log = guild.get_channel(int(log_id)) if log_id.isdigit() else None
     if isinstance(log, discord.TextChannel):
@@ -1130,8 +1104,19 @@ async def close_ticket_process(interaction, reason):
             if sent.attachments:
                 await sent.edit(view=TicketTranscriptLink(sent.attachments[0].url, config.get("transcript_button_label") or "Ver transcript"))
         except discord.HTTPException as error: print(f"[Hallow Tickets] Falha no log: {error}")
-    _event("ticket_close", guild, f"Ticket {channel.id} arquivado por {interaction.user}; motivo: {reason or 'não informado'}")
-    await interaction.followup.send("Ticket encerrado e arquivado. O canal foi bloqueado e o transcript foi enviado ao log, se configurado.", ephemeral=True)
+    channel_id = channel.id
+    channel_name = channel.name
+    try:
+        await channel.delete(reason=f"Ticket encerrado por {interaction.user}; motivo: {reason or 'não informado'}")
+        deleted = True
+    except discord.HTTPException as error:
+        deleted = False
+        print(f"[Hallow Tickets] Falha ao excluir canal {channel_id}: {error}")
+    _event("ticket_close", guild, f"Ticket {channel_id} encerrado por {interaction.user}; canal excluído: {deleted}; motivo: {reason or 'não informado'}")
+    if deleted:
+        await interaction.followup.send("Ticket encerrado e canal excluído. O transcript foi enviado ao log, se configurado.", ephemeral=True)
+    else:
+        await interaction.followup.send("O ticket foi encerrado, mas não consegui excluir o canal. Verifique a permissão Gerenciar canais do bot.", ephemeral=True)
 
 
 class HallowTicketThreadView(discord.ui.View):
