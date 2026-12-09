@@ -88,7 +88,7 @@ async def gerar_config_ticket(pedido, guild_name="servidor"):
         "model": ROTEIA_MODEL,
         "messages": [
             {"role": "system", "content": system},
-            {"role": "user", "content": f"Servidor: {guild_name[:100]}\\nPedido do administrador: {pedido[:1800]}"},
+            {"role": "user", "content": f"Servidor: {guild_name[:100]}\nPedido do administrador: {pedido[:1800]}"},
         ],
         "max_tokens": 900,
         "temperature": 0.5,
@@ -103,7 +103,7 @@ async def gerar_config_ticket(pedido, guild_name="servidor"):
     try:
         raw = data["choices"][0]["message"]["content"].strip()
         if raw.startswith("```"):
-            raw = raw.split("\\n", 1)[1].rsplit("```", 1)[0].strip()
+            raw = raw.split("\n", 1)[1].rsplit("```", 1)[0].strip()
         result = json.loads(raw)
     except (KeyError, IndexError, TypeError, ValueError) as error:
         raise RuntimeError("A IA retornou uma configuração inválida. Tente reformular o pedido.") from error
