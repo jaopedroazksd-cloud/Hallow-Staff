@@ -195,12 +195,23 @@ class CategoryManager(discord.ui.View):
         await interaction.response.edit_message(content="Editor • Prévia atualizada", embed=preview(self.editor.config), view=self.editor)
 
 
+class PublishChannelSelect(discord.ui.ChannelSelect):
+    def __init__(self, parent):
+        self.parent = parent
+        super().__init__(placeholder="Escolha o canal de publicação",
+                         channel_types=[discord.ChannelType.text], min_values=1, max_values=1)
+
+    async def callback(self, interaction):
+        self.parent.channel_id = str(self.values[0].id)
+        await interaction.response.edit_message(content=f"Canal selecionado: {self.values[0].mention}. Confirme abaixo para publicar.",
+                                                embed=preview(self.parent.editor.config), view=self.parent)
+
+
 class PublishView(discord.ui.View):
     def __init__(self, editor):
         super().__init__(timeout=300)
         self.editor, self.channel_id = editor, None
-        self.add_item(discord.ui.ChannelSelect(placeholder="Escolha o canal de publicação",
-                                                channel_types=[discord.ChannelType.text], min_values=1, max_values=1))
+        self.add_item(PublishChannelSelect(self))
 
     async def interaction_check(self, interaction):
         if interaction.user.id != self.editor.owner_id or not is_admin(interaction):
@@ -216,6 +227,19 @@ class PublishView(discord.ui.View):
         cfg = clean(self.editor.config)
         if not cfg["categories"]:
             await interaction.response.send_message("Adicione ao menos uma categoria.", ephemeral=True)
+            return
+        for item in cfg["categories"]:
+            category_id = item["category_id"]
+            category = interaction.guild.get_channel(int(category_id)) if category_id.isdigit() else None
+            if not isinstance(category, discord.CategoryChannel):
+                await interaction.response.send_message(f"Configure uma categoria válida do Discord para: {item['label']}.", ephemeral=True)
+                return
+            role_ids = [x.strip() for x in item["role_ids"].split(",") if x.strip()]
+            if len(role_ids) > 20 or any(not rid.isdigit() or interaction.guild.get_role(int(rid)) is None for rid in role_ids):
+                await interaction.response.send_message(f"Revise os IDs dos cargos de atendimento em: {item['label']}.", ephemeral=True)
+                return
+        if cfg["layout"] == "buttons" and len(cfg["categories"]) > 5:
+            await interaction.response.send_message("O formato de botões aceita até 5 categorias. Remova opções ou use o menu de seleção.", ephemeral=True)
             return
         channel = interaction.guild.get_channel(int(self.channel_id))
         if not isinstance(channel, discord.TextChannel):
