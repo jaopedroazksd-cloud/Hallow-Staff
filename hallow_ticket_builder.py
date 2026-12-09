@@ -134,7 +134,7 @@ class MediaModal(discord.ui.Modal, title="Imagens do painel"):
 class CategoryModal(discord.ui.Modal, title="Categoria de ticket"):
     label_field = discord.ui.TextInput(label="Nome exibido", max_length=100)
     description_field = discord.ui.TextInput(label="Descrição curta", max_length=100, required=False)
-    emoji_field = discord.ui.TextInput(label="Emoji (opcional)", max_length=32, required=False)
+    emoji_field = discord.ui.TextInput(label="Emoji personalizado do servidor (opcional)", max_length=32, required=False, placeholder="<:nome:id> ou selecione abaixo")
     category_field = discord.ui.TextInput(label="ID da categoria do Discord", max_length=24, required=False)
     roles_field = discord.ui.TextInput(label="IDs dos cargos (separados por vírgula)", style=discord.TextStyle.paragraph, required=False, max_length=500)
 
@@ -148,8 +148,19 @@ class CategoryModal(discord.ui.Modal, title="Categoria de ticket"):
                 field.default = existing[key]
 
     async def on_submit(self, interaction):
+        emoji_value = self.emoji_field.value.strip()
+        if emoji_value:
+            try:
+                parsed_emoji = discord.PartialEmoji.from_str(emoji_value)
+            except (TypeError, ValueError):
+                parsed_emoji = None
+            allowed_emoji_ids = {str(e.id) for e in interaction.guild.emojis}
+            if not parsed_emoji or not parsed_emoji.id or str(parsed_emoji.id) not in allowed_emoji_ids:
+                await interaction.response.send_message("Use um emoji personalizado deste servidor. Você também pode deixar o campo vazio.", ephemeral=True)
+                return
+            emoji_value = str(parsed_emoji)
         item = {"key": self.key or uuid.uuid4().hex[:8], "label": self.label_field.value.strip(),
-                "description": self.description_field.value.strip(), "emoji": self.emoji_field.value.strip(),
+                "description": self.description_field.value.strip(), "emoji": emoji_value,
                 "category_id": self.category_field.value.strip(), "role_ids": self.roles_field.value.strip()}
         if not item["label"]:
             await interaction.response.send_message("Informe o nome da categoria.", ephemeral=True)
@@ -178,12 +189,38 @@ class CategorySelect(discord.ui.Select):
         await interaction.response.edit_message(content=f"Selecionada: **{item['label']}**", embed=preview(self.manager.editor.config), view=self.manager)
 
 
+class ServerEmojiSelect(discord.ui.Select):
+    def __init__(self, manager):
+        self.manager = manager
+        options = [
+            discord.SelectOption(label=e.name[:100], value=str(e.id), emoji=e)
+            for e in manager.editor.guild.emojis[:25]
+        ]
+        super().__init__(placeholder="Aplicar emoji personalizado do servidor", options=options[:25], row=0)
+
+    async def callback(self, interaction):
+        if not self.manager.selected:
+            await interaction.response.send_message("Selecione uma categoria antes de escolher o emoji.", ephemeral=True)
+            return
+        emoji = interaction.guild.get_emoji(int(self.values[0]))
+        if emoji is None:
+            await interaction.response.send_message("Esse emoji não está mais disponível no servidor.", ephemeral=True)
+            return
+        for item in self.manager.editor.config["categories"]:
+            if item["key"] == self.manager.selected:
+                item["emoji"] = str(emoji)
+                break
+        await interaction.response.edit_message(content=f"Emoji personalizado aplicado à categoria selecionada: {emoji}", embed=preview(self.manager.editor.config), view=self.manager)
+
+
 class CategoryManager(discord.ui.View):
     def __init__(self, editor):
         super().__init__(timeout=300)
         self.editor, self.selected = editor, None
         if editor.config["categories"]:
             self.add_item(CategorySelect(self))
+        if editor.guild.emojis:
+            self.add_item(ServerEmojiSelect(self))
 
     @discord.ui.button(label="Adicionar", style=discord.ButtonStyle.success, row=1)
     async def add(self, interaction, button):
@@ -368,9 +405,9 @@ async def open_ticket(interaction, option):
 
 
 class TicketEditor(discord.ui.View):
-    def __init__(self, owner_id, guild_id, config):
+    def __init__(self, owner_id, guild, config):
         super().__init__(timeout=900)
-        self.owner_id, self.guild_id, self.config = owner_id, str(guild_id), clean(config)
+        self.owner_id, self.guild, self.guild_id, self.config = owner_id, guild, str(guild.id), clean(config)
 
     async def interaction_check(self, interaction):
         if interaction.user.id != self.owner_id or not is_admin(interaction):
@@ -456,7 +493,7 @@ async def ticket_builder(interaction):
             pass
     await interaction.response.send_message(
         "## HALLOW TICKETS • EDITOR AVANÇADO\nPersonalize o embed, configure categorias e veja a prévia antes de publicar.\n\nPara cada categoria, informe o ID de uma categoria do Discord e, opcionalmente, IDs dos cargos autorizados.",
-        embed=preview(config), view=TicketEditor(interaction.user.id, interaction.guild.id, config), ephemeral=True)
+        embed=preview(config), view=TicketEditor(interaction.user.id, interaction.guild, config), ephemeral=True)
 
 
 def ticket_builder_commands():
