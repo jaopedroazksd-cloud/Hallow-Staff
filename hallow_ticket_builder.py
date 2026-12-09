@@ -444,7 +444,7 @@ class TicketEditor(discord.ui.View):
     async def preview_button(self, interaction, button):
         await interaction.response.edit_message(content="Prévia atualizada — ainda não publicada.", embed=preview(self.config), view=self)
 
-    @discord.ui.button(label="Publicar", style=discord.ButtonStyle.success, emoji="🚀", row=1)
+    @discord.ui.button(label="Publicar", style=discord.ButtonStyle.success, row=1)
     async def publish(self, interaction, button):
         if not self.config["categories"]:
             await interaction.response.send_message("Adicione uma categoria primeiro.", ephemeral=True)
