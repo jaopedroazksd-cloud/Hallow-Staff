@@ -284,6 +284,7 @@ class TicketStaffRolesSelect(discord.ui.RoleSelect):
 class CategoryAccessManager(discord.ui.View):
     def __init__(self, editor, selected):
         super().__init__(timeout=300)
+        editor.config, _ = validate_category_emojis(editor.config, editor.guild)
         self.editor, self.selected = editor, selected
         self.add_item(CategorySelect(self))
         self.add_item(TicketDestinationSelect(self))
@@ -300,6 +301,7 @@ class CategoryAccessManager(discord.ui.View):
 class CategoryManager(discord.ui.View):
     def __init__(self, editor, page=0, selected=None):
         super().__init__(timeout=300)
+        editor.config, _ = validate_category_emojis(editor.config, editor.guild)
         self.editor, self.selected, self.page = editor, selected, page
         self.emoji_pages = max(1, (len(editor.guild.emojis) + 24) // 25)
         if editor.config["categories"]:
