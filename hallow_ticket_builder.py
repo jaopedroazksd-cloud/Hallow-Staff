@@ -106,7 +106,7 @@ class PanelModal(discord.ui.Modal, title="Personalizar painel"):
     description_field = discord.ui.TextInput(label="Descrição", style=discord.TextStyle.paragraph, max_length=4000)
     footer_field = discord.ui.TextInput(label="Rodapé", required=False, max_length=200)
     color_field = discord.ui.TextInput(label="Cor hexadecimal (ex.: #8B6CFF)", max_length=7)
-    image_field = discord.ui.TextInput(label="URL da imagem (opcional)", required=False, max_length=500)
+    image_field = discord.ui.TextInput(label="URL do banner (horizontal)", required=False, max_length=500, placeholder="Cole o link de uma imagem deitada")
 
     def __init__(self, editor):
         super().__init__()
@@ -124,7 +124,7 @@ class PanelModal(discord.ui.Modal, title="Personalizar painel"):
 
 
 class MediaModal(discord.ui.Modal, title="Imagens do painel"):
-    image_field = discord.ui.TextInput(label="URL da imagem principal", required=False, max_length=500)
+    image_field = discord.ui.TextInput(label="URL do banner (horizontal)", required=False, max_length=500, placeholder="Cole o link de uma imagem deitada")
     thumbnail_field = discord.ui.TextInput(label="URL da miniatura", required=False, max_length=500)
 
     def __init__(self, editor):
