@@ -34,9 +34,6 @@ def init_ticket_builder():
             panel_id TEXT PRIMARY KEY, guild_id TEXT NOT NULL, channel_id TEXT NOT NULL,
             message_id TEXT NOT NULL, config_json TEXT NOT NULL, created_at TEXT NOT NULL)""")
         con.execute("CREATE INDEX IF NOT EXISTS idx_hallow_ticket_panels_guild ON hallow_ticket_panels(guild_id)")
-        cols = {r[1] for r in con.execute("PRAGMA table_info(hallow_tickets)")}
-        if "option_id" not in cols:
-            con.execute("ALTER TABLE hallow_tickets ADD COLUMN option_id TEXT")
 
 
 def clean(config):
@@ -439,6 +436,9 @@ def ticket_builder_commands():
 def register_ticket_views(bot):
     init_ticket_builder()
     with db() as con:
+        cols = {r[1] for r in con.execute("PRAGMA table_info(hallow_tickets)")}
+        if cols and "option_id" not in cols:
+            con.execute("ALTER TABLE hallow_tickets ADD COLUMN option_id TEXT")
         rows = con.execute("SELECT panel_id,guild_id,config_json FROM hallow_ticket_panels").fetchall()
     for panel_id, guild_id, raw in rows:
         try:
