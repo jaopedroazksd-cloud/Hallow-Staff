@@ -721,10 +721,6 @@ class TicketLogMessageModal(discord.ui.Modal, title="Mensagem de logs e transcri
                                             default="O atendimento foi encerrado e arquivado.")
     color_text = discord.ui.TextInput(label="Cor HEX", max_length=7, default="#8B6CFF")
     button_text = discord.ui.TextInput(label="Texto do botão", max_length=80, default="Ver transcript")
-    emoji_text = discord.ui.TextInput(
-        label="Emojis dos campos (campo=emoji, um por linha)",
-        style=discord.TextStyle.paragraph, max_length=500, required=False,
-        default="ticket=🎫\nusuario=👤\natendente=🛠️\nfechado_por=🔒\nmotivo=📝")
     def __init__(self, editor):
         super().__init__()
         self.editor = editor
@@ -734,22 +730,86 @@ class TicketLogMessageModal(discord.ui.Modal, title="Mensagem de logs e transcri
         if len(raw) != 6 or any(ch not in "0123456789abcdefABCDEF" for ch in raw):
             await interaction.response.send_message("Cor inválida. Use HEX, por exemplo #8B6CFF.", ephemeral=True)
             return
-        emojis = {"ticket": "🎫", "usuario": "👤", "atendente": "🛠️", "fechado_por": "🔒", "motivo": "📝"}
-        for line in self.emoji_text.value.splitlines():
-            if "=" not in line:
-                continue
-            key, value = line.split("=", 1)
-            key, value = key.strip().lower(), value.strip()
-            if key in emojis and value:
-                emojis[key] = value[:64]
         _save_lifecycle_settings(self.editor.guild_id, log_title=self.title_text.value.strip() or "Ticket encerrado",
             log_description=self.description_text.value.strip(), log_color="#" + raw.upper(),
-            transcript_button_label=self.button_text.value.strip() or "Ver transcript",
-            **{"log_emoji_" + key: value for key, value in emojis.items()})
+            transcript_button_label=self.button_text.value.strip() or "Ver transcript")
         await interaction.response.send_message(
-            "✅ Logs salvos! Emojis editáveis: ticket, usuario, atendente, fechado_por e motivo.\n"
+            "✅ Mensagem de logs salva! Configure os emojis no botão **Emojis dos campos**.\\n"
             "Variáveis: {ticket}, {ticket_id}, {usuario}, {usuario_id}, {atendente}, {atendente_id}, "
             "{fechado_por}, {fechado_por_id}, {categoria}, {categoria_id}, {canal}, {motivo}, {servidor}.", ephemeral=True)
+
+
+class LifecycleEmojiTargetSelect(discord.ui.Select):
+    def __init__(self, manager):
+        self.manager = manager
+        options = [discord.SelectOption(label=label, value=key) for key, label in manager.labels.items()]
+        super().__init__(placeholder="Em qual campo aplicar o emoji?", options=options, row=0)
+
+    async def callback(self, interaction):
+        self.manager.target = self.values[0]
+        await interaction.response.edit_message(
+            content=f"Campo selecionado: **{self.manager.labels[self.manager.target]}**. Agora escolha um emoji.",
+            view=self.manager)
+
+
+class LifecycleEmojiSelect(discord.ui.Select):
+    def __init__(self, manager):
+        self.manager = manager
+        emojis = list(manager.editor.guild.emojis)
+        start = manager.page * 25
+        options = [discord.SelectOption(label=e.name[:100], value=str(e.id), emoji=e)
+                   for e in emojis[start:start + 25]]
+        super().__init__(placeholder=f"Emojis personalizados • página {manager.page + 1}/{manager.pages}",
+                         options=options, row=1)
+
+    async def callback(self, interaction):
+        emoji = interaction.guild.get_emoji(int(self.values[0]))
+        if emoji is None:
+            await interaction.response.send_message("Esse emoji não está mais disponível no servidor.", ephemeral=True)
+            return
+        _save_lifecycle_settings(self.manager.editor.guild_id,
+                                 **{"log_emoji_" + self.manager.target: str(emoji)})
+        await interaction.response.edit_message(
+            content=f"Emoji {emoji} aplicado ao campo **{self.manager.labels[self.manager.target]}**.",
+            view=self.manager)
+
+
+class LifecycleEmojiManager(discord.ui.View):
+    labels = {"ticket": "Ticket", "usuario": "Usuário", "atendente": "Atendente",
+              "fechado_por": "Fechado por", "motivo": "Motivo"}
+
+    def __init__(self, editor, page=0, target="ticket"):
+        super().__init__(timeout=300)
+        self.editor, self.page, self.target = editor, page, target
+        self.pages = max(1, (len(editor.guild.emojis) + 24) // 25)
+        self.add_item(LifecycleEmojiTargetSelect(self))
+        if editor.guild.emojis:
+            self.add_item(LifecycleEmojiSelect(self))
+        self.previous.disabled = page <= 0
+        self.next.disabled = page >= self.pages - 1
+
+    async def interaction_check(self, interaction):
+        return await self.editor.interaction_check(interaction)
+
+    @discord.ui.button(label="Anterior", style=discord.ButtonStyle.secondary, row=2)
+    async def previous(self, interaction, button):
+        view = LifecycleEmojiManager(self.editor, max(0, self.page - 1), self.target)
+        await interaction.response.edit_message(content=f"Escolha o emoji para {self.labels[self.target]} • página {view.page + 1}/{view.pages}.", view=view)
+
+    @discord.ui.button(label="Próxima", style=discord.ButtonStyle.secondary, row=2)
+    async def next(self, interaction, button):
+        view = LifecycleEmojiManager(self.editor, min(self.pages - 1, self.page + 1), self.target)
+        await interaction.response.edit_message(content=f"Escolha o emoji para {self.labels[self.target]} • página {view.page + 1}/{view.pages}.", view=view)
+
+    @discord.ui.button(label="Remover emoji do campo", style=discord.ButtonStyle.danger, row=3)
+    async def clear(self, interaction, button):
+        defaults = {"ticket": "🎫", "usuario": "👤", "atendente": "🛠️", "fechado_por": "🔒", "motivo": "📝"}
+        _save_lifecycle_settings(self.editor.guild_id, **{"log_emoji_" + self.target: defaults[self.target]})
+        await interaction.response.edit_message(content=f"Emoji do campo **{self.labels[self.target]}** restaurado ao padrão.", view=self)
+
+    @discord.ui.button(label="Voltar", style=discord.ButtonStyle.secondary, row=3)
+    async def back(self, interaction, button):
+        await interaction.response.edit_message(content="Configuração interna do ticket.", view=TicketLifecycleSettings(self.editor))
 
 
 class TicketLifecycleSettings(discord.ui.View):
@@ -763,6 +823,16 @@ class TicketLifecycleSettings(discord.ui.View):
     @discord.ui.button(label="Editar mensagem de logs", style=discord.ButtonStyle.primary, row=2)
     async def edit_log(self, interaction, button):
         await interaction.response.send_modal(TicketLogMessageModal(self.editor))
+    @discord.ui.button(label="Emojis dos campos", style=discord.ButtonStyle.secondary, row=2)
+    async def field_emojis(self, interaction, button):
+        if not self.editor.guild.emojis:
+            await interaction.response.send_message("Este servidor ainda não tem emojis personalizados disponíveis.", ephemeral=True)
+            return
+        view = LifecycleEmojiManager(self.editor)
+        await interaction.response.edit_message(
+            content="Escolha o campo e aplique um emoji personalizado. A lista possui paginação.",
+            view=view)
+
     @discord.ui.button(label="Exigir motivo ao fechar: alternar", style=discord.ButtonStyle.secondary, row=2)
     async def toggle_reason(self, interaction, button):
         with db() as con:
