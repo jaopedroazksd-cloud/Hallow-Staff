@@ -9,8 +9,11 @@ from util import DB_PATH
 
 DEFAULT = {
     "title": "Central de atendimento",
+    "title_emoji": "",
     "description": "Precisa de ajuda? Escolha uma categoria para abrir seu atendimento.",
+    "description_emoji": "",
     "footer": "HALLOW SUPPORT • Atendimento organizado",
+    "footer_emoji": "",
     "color": "#8B6CFF",
     "image": "",
     "thumbnail": "",
@@ -39,11 +42,14 @@ def init_ticket_builder():
 
 def clean(config):
     result = json.loads(json.dumps(DEFAULT))
-    for key in ("title", "description", "footer", "color", "image", "thumbnail", "layout", "button_style"):
+    for key in ("title", "title_emoji", "description", "description_emoji", "footer", "footer_emoji", "color", "image", "thumbnail", "layout", "button_style"):
         if key in config:
             result[key] = str(config[key])[:4000]
     result["title"] = result["title"][:256] or "Central de atendimento"
+    result["description"] = result["description"][:4000]
     result["footer"] = result["footer"][:2048]
+    for key in ("title_emoji", "description_emoji", "footer_emoji"):
+        result[key] = result[key][:32]
     result["layout"] = result["layout"] if result["layout"] in ("select", "buttons") else "select"
     result["button_style"] = result["button_style"] if result["button_style"] in ("primary", "secondary", "success", "danger") else "primary"
     color = result["color"].strip().lstrip("#")
@@ -69,9 +75,12 @@ def clean(config):
 
 def preview(config):
     cfg = clean(config)
-    embed = discord.Embed(title=cfg["title"], description=cfg["description"], color=int(cfg["color"][1:], 16))
+    title = f'{cfg["title_emoji"]} {cfg["title"]}'.strip() if cfg["title_emoji"] else cfg["title"]
+    description = f'{cfg["description_emoji"]} {cfg["description"]}'.strip() if cfg["description_emoji"] else cfg["description"]
+    embed = discord.Embed(title=title[:256], description=description[:4000], color=int(cfg["color"][1:], 16))
     if cfg["footer"]:
-        embed.set_footer(text=cfg["footer"])
+        footer = f'{cfg["footer_emoji"]} {cfg["footer"]}'.strip() if cfg["footer_emoji"] else cfg["footer"]
+        embed.set_footer(text=footer[:2048])
     if cfg["image"].startswith(("https://", "http://")):
         embed.set_image(url=cfg["image"])
     if cfg["thumbnail"].startswith(("https://", "http://")):
@@ -190,13 +199,16 @@ class CategorySelect(discord.ui.Select):
 
 
 class ServerEmojiSelect(discord.ui.Select):
-    def __init__(self, manager):
+    def __init__(self, manager, page=0):
         self.manager = manager
+        emojis = list(manager.editor.guild.emojis)
+        start = page * 25
         options = [
             discord.SelectOption(label=e.name[:100], value=str(e.id), emoji=e)
-            for e in manager.editor.guild.emojis[:25]
+            for e in emojis[start:start + 25]
         ]
-        super().__init__(placeholder="Aplicar emoji personalizado do servidor", options=options[:25], row=1)
+        super().__init__(placeholder=f"Emojis do servidor • página {page + 1}/{manager.emoji_pages}",
+                         options=options, row=1)
 
     async def callback(self, interaction):
         if not self.manager.selected:
@@ -214,13 +226,16 @@ class ServerEmojiSelect(discord.ui.Select):
 
 
 class CategoryManager(discord.ui.View):
-    def __init__(self, editor):
+    def __init__(self, editor, page=0, selected=None):
         super().__init__(timeout=300)
-        self.editor, self.selected = editor, None
+        self.editor, self.selected, self.page = editor, selected, page
+        self.emoji_pages = max(1, (len(editor.guild.emojis) + 24) // 25)
         if editor.config["categories"]:
             self.add_item(CategorySelect(self))
         if editor.guild.emojis:
-            self.add_item(ServerEmojiSelect(self))
+            self.add_item(ServerEmojiSelect(self, page))
+        self.previous.disabled = page <= 0
+        self.next.disabled = page >= self.emoji_pages - 1
 
     @discord.ui.button(label="Adicionar", style=discord.ButtonStyle.success, row=2)
     async def add(self, interaction, button):
@@ -242,6 +257,87 @@ class CategoryManager(discord.ui.View):
         self.editor.config["categories"] = [x for x in self.editor.config["categories"] if x["key"] != self.selected]
         self.selected = None
         await interaction.response.edit_message(content="Categoria removida.", embed=preview(self.editor.config), view=CategoryManager(self.editor))
+
+    @discord.ui.button(label="Anterior", style=discord.ButtonStyle.secondary, row=3)
+    async def previous(self, interaction, button):
+        manager = CategoryManager(self.editor, max(0, self.page - 1), self.selected)
+        await interaction.response.edit_message(content=f"Emojis personalizados • página {manager.page + 1}/{manager.emoji_pages}", embed=preview(self.editor.config), view=manager)
+
+    @discord.ui.button(label="Próxima", style=discord.ButtonStyle.secondary, row=3)
+    async def next(self, interaction, button):
+        manager = CategoryManager(self.editor, min(self.emoji_pages - 1, self.page + 1), self.selected)
+        await interaction.response.edit_message(content=f"Emojis personalizados • página {manager.page + 1}/{manager.emoji_pages}", embed=preview(self.editor.config), view=manager)
+
+    @discord.ui.button(label="Voltar", style=discord.ButtonStyle.secondary, row=4)
+    async def back(self, interaction, button):
+        await interaction.response.edit_message(content="Editor • Prévia atualizada", embed=preview(self.editor.config), view=self.editor)
+
+
+class PanelEmojiTargetSelect(discord.ui.Select):
+    def __init__(self, manager):
+        self.manager = manager
+        options = [
+            discord.SelectOption(label="Título", value="title_emoji"),
+            discord.SelectOption(label="Descrição", value="description_emoji"),
+            discord.SelectOption(label="Rodapé", value="footer_emoji"),
+        ]
+        super().__init__(placeholder="Em qual campo aplicar o emoji?", options=options, row=0)
+
+    async def callback(self, interaction):
+        self.manager.target = self.values[0]
+        await interaction.response.edit_message(content=f"Campo selecionado: **{self.manager.labels[self.manager.target]}**. Agora escolha um emoji.", embed=preview(self.manager.editor.config), view=self.manager)
+
+
+class PanelEmojiSelect(discord.ui.Select):
+    def __init__(self, manager):
+        self.manager = manager
+        emojis = list(manager.editor.guild.emojis)
+        start = manager.page * 25
+        options = [
+            discord.SelectOption(label=e.name[:100], value=str(e.id), emoji=e)
+            for e in emojis[start:start + 25]
+        ]
+        super().__init__(placeholder=f"Escolher emoji • página {manager.page + 1}/{manager.pages}",
+                         options=options, row=1)
+
+    async def callback(self, interaction):
+        emoji = interaction.guild.get_emoji(int(self.values[0]))
+        if emoji is None:
+            await interaction.response.send_message("Esse emoji não está mais disponível no servidor.", ephemeral=True)
+            return
+        self.manager.editor.config[self.manager.target] = str(emoji)
+        await interaction.response.edit_message(
+            content=f"Emoji aplicado ao campo **{self.manager.labels[self.manager.target]}**.",
+            embed=preview(self.manager.editor.config), view=self.manager)
+
+
+class PanelEmojiManager(discord.ui.View):
+    labels = {"title_emoji": "Título", "description_emoji": "Descrição", "footer_emoji": "Rodapé"}
+
+    def __init__(self, editor, page=0, target="title_emoji"):
+        super().__init__(timeout=300)
+        self.editor, self.page, self.target = editor, page, target
+        self.pages = max(1, (len(editor.guild.emojis) + 24) // 25)
+        self.add_item(PanelEmojiTargetSelect(self))
+        if editor.guild.emojis:
+            self.add_item(PanelEmojiSelect(self))
+        self.previous.disabled = page <= 0
+        self.next.disabled = page >= self.pages - 1
+
+    @discord.ui.button(label="Anterior", style=discord.ButtonStyle.secondary, row=2)
+    async def previous(self, interaction, button):
+        view = PanelEmojiManager(self.editor, max(0, self.page - 1), self.target)
+        await interaction.response.edit_message(content=f"Escolha o emoji para {self.labels[self.target]} • página {view.page + 1}/{view.pages}.", embed=preview(self.editor.config), view=view)
+
+    @discord.ui.button(label="Próxima", style=discord.ButtonStyle.secondary, row=2)
+    async def next(self, interaction, button):
+        view = PanelEmojiManager(self.editor, min(self.pages - 1, self.page + 1), self.target)
+        await interaction.response.edit_message(content=f"Escolha o emoji para {self.labels[self.target]} • página {view.page + 1}/{view.pages}.", embed=preview(self.editor.config), view=view)
+
+    @discord.ui.button(label="Remover emoji do campo", style=discord.ButtonStyle.danger, row=3)
+    async def clear(self, interaction, button):
+        self.editor.config[self.target] = ""
+        await interaction.response.edit_message(content=f"Emoji removido de {self.labels[self.target]}.", embed=preview(self.editor.config), view=self)
 
     @discord.ui.button(label="Voltar", style=discord.ButtonStyle.secondary, row=3)
     async def back(self, interaction, button):
@@ -451,6 +547,14 @@ class TicketEditor(discord.ui.View):
             return
         await interaction.response.edit_message(content="**Confirmação de publicação**\nEscolha o canal e confirme. O painel não será enviado antes disso.",
                                                 embed=preview(self.config), view=PublishView(self))
+
+    @discord.ui.button(label="Emojis dos campos", style=discord.ButtonStyle.secondary, row=2)
+    async def panel_emojis(self, interaction, button):
+        if not self.guild.emojis:
+            await interaction.response.send_message("Este servidor ainda não tem emojis personalizados disponíveis.", ephemeral=True)
+            return
+        view = PanelEmojiManager(self)
+        await interaction.response.edit_message(content="Escolha o campo e aplique um emoji personalizado. A lista tem paginação.", embed=preview(self.config), view=view)
 
     @discord.ui.button(label="Estilo dos botões", style=discord.ButtonStyle.secondary, row=2)
     async def button_style(self, interaction, button):
