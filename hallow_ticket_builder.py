@@ -400,15 +400,15 @@ class PanelEmojiManager(discord.ui.View):
 
 
 class PublishChannelSelect(discord.ui.ChannelSelect):
-    def __init__(self, parent):
-        self.parent = parent
+    def __init__(self, publish_view):
+        self.publish_view = publish_view
         super().__init__(placeholder="Escolha o canal de publicação",
                          channel_types=[discord.ChannelType.text], min_values=1, max_values=1)
 
     async def callback(self, interaction):
-        self.parent.channel_id = str(self.values[0].id)
+        self.publish_view.channel_id = str(self.values[0].id)
         await interaction.response.edit_message(content=f"Canal selecionado: {self.values[0].mention}. Confirme abaixo para publicar.",
-                                                embed=preview(self.parent.editor.config), view=self.parent)
+                                                embed=preview(self.publish_view.editor.config), view=self.publish_view)
 
 
 class PublishView(discord.ui.View):
