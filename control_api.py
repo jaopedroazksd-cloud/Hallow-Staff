@@ -1093,18 +1093,23 @@ async def close_ticket_process(interaction, reason):
                   "{motivo}": reason or "Não informado", "{servidor}": guild.name}
         for key, val in values.items():
             desc = desc.replace(key, val)
-        # Aplica os emojis configurados aos respectivos rótulos do modelo de log.
+        # Aplica os emojis aos rótulos com ou sem formatação Markdown.
         emoji_labels = [
-            (config.get("log_emoji_ticket", "🎫"), ("**Canal:**", "**Ticket:**")),
-            (config.get("log_emoji_usuario", "👤"), ("**Aberto por:**", "**Usuário:**")),
-            (config.get("log_emoji_atendente", "🛠️"), ("**Assumido por:**", "**Atendente:**")),
-            (config.get("log_emoji_fechado_por", "🔒"), ("**Fechado por:**",)),
-            (config.get("log_emoji_motivo", "📝"), ("**Motivo:**",)),
+            (config.get("log_emoji_ticket", "🎫"), ("Canal:", "Ticket:")),
+            (config.get("log_emoji_usuario", "👤"), ("Aberto por:", "Usuário:")),
+            (config.get("log_emoji_atendente", "🛠️"), ("Assumido por:", "Atendente:")),
+            (config.get("log_emoji_fechado_por", "🔒"), ("Fechado por:",)),
+            (config.get("log_emoji_motivo", "📝"), ("Motivo:",)),
         ]
         for emoji, labels in emoji_labels:
             emoji = str(emoji or "").strip()
-            if emoji:
-                for label in labels:
+            if not emoji:
+                continue
+            for label in labels:
+                bold_label = f"**{label}**"
+                if bold_label in desc:
+                    desc = desc.replace(bold_label, f"{emoji} {bold_label}")
+                elif label in desc:
                     desc = desc.replace(label, f"{emoji} {label}")
         now_br = datetime.now(timezone(timedelta(hours=-3)))
         embed = discord.Embed(description=desc[:4000],
