@@ -140,7 +140,12 @@ def _init_event_storage():
             "log_description": "TEXT NOT NULL DEFAULT 'O atendimento foi encerrado e arquivado.'",
             "log_color": "TEXT NOT NULL DEFAULT '#8B6CFF'",
             "transcript_button_label": "TEXT NOT NULL DEFAULT 'Ver transcript'",
-            "require_close_reason": "INTEGER NOT NULL DEFAULT 0"
+            "require_close_reason": "INTEGER NOT NULL DEFAULT 0",
+            "log_emoji_ticket": "TEXT NOT NULL DEFAULT '🎫'",
+            "log_emoji_usuario": "TEXT NOT NULL DEFAULT '👤'",
+            "log_emoji_atendente": "TEXT NOT NULL DEFAULT '🛠️'",
+            "log_emoji_fechado_por": "TEXT NOT NULL DEFAULT '🔒'",
+            "log_emoji_motivo": "TEXT NOT NULL DEFAULT '📝'"
         }.items():
             if name not in setting_columns:
                 con.execute(f"ALTER TABLE hallow_ticket_settings ADD COLUMN {name} {declaration}")
@@ -985,7 +990,7 @@ def _ticket_settings(guild_id):
         con.row_factory = sqlite3.Row
         row = con.execute("SELECT * FROM hallow_ticket_settings WHERE guild_id=?", (str(guild_id),)).fetchone()
     if not row:
-        return {"guild_id":str(guild_id),"enabled":False,"category_id":None,"archive_category_id":None,"log_channel_id":None,"support_role_ids":[],"panel_title":"Central de atendimento","panel_text":"Abra um ticket para falar com a equipe.","log_title":"Ticket encerrado","log_description":"O atendimento foi encerrado e arquivado.","log_color":"#8B6CFF","transcript_button_label":"Ver transcript","require_close_reason":False}
+        return {"guild_id":str(guild_id),"enabled":False,"category_id":None,"archive_category_id":None,"log_channel_id":None,"support_role_ids":[],"panel_title":"Central de atendimento","panel_text":"Abra um ticket para falar com a equipe.","log_title":"Ticket encerrado","log_description":"O atendimento foi encerrado e arquivado.","log_color":"#8B6CFF","transcript_button_label":"Ver transcript","require_close_reason":False,"log_emoji_ticket":"🎫","log_emoji_usuario":"👤","log_emoji_atendente":"🛠️","log_emoji_fechado_por":"🔒","log_emoji_motivo":"📝"}
     data=dict(row)
     data["enabled"]=bool(data["enabled"])
     data["require_close_reason"]=bool(data.get("require_close_reason", 0))
@@ -1094,18 +1099,21 @@ async def close_ticket_process(interaction, reason):
     if isinstance(log, discord.TextChannel):
         title = str(config.get("log_title") or "Ticket encerrado")
         desc = str(config.get("log_description") or "O atendimento foi encerrado e arquivado.")
-        values = {"{ticket}": channel.name, "{usuario}": f"<@{row[1]}>",
+        values = {"{ticket}": channel.name, "{ticket_id}": str(channel.id),
+                  "{usuario}": f"<@{row[1]}>", "{usuario_id}": str(row[1]),
                   "{atendente}": f"<@{row[2]}>" if row[2] else "Não assumido",
-                  "{fechado_por}": interaction.user.mention, "{motivo}": reason or "Não informado",
-                  "{servidor}": guild.name}
+                  "{atendente_id}": str(row[2] or "Não assumido"),
+                  "{fechado_por}": interaction.user.mention, "{fechado_por_id}": str(interaction.user.id),
+                  "{motivo}": reason or "Não informado", "{servidor}": guild.name}
         for key, val in values.items():
             title, desc = title.replace(key, val), desc.replace(key, val)
         embed = discord.Embed(title=title[:256], description=desc[:4000],
                               color=_ticket_color(config.get("log_color")), timestamp=datetime.now(timezone.utc))
-        embed.add_field(name="Ticket", value=channel.mention, inline=True)
-        embed.add_field(name="Autor", value=f"<@{row[1]}>", inline=True)
-        embed.add_field(name="Fechado por", value=interaction.user.mention, inline=True)
-        if reason: embed.add_field(name="Motivo", value=reason[:1024], inline=False)
+        embed.add_field(name=f"{config.get('log_emoji_ticket', '🎫')} Ticket", value=f"{channel.mention} (ID: {channel.id})", inline=True)
+        embed.add_field(name=f"{config.get('log_emoji_usuario', '👤')} Aberto por", value=f"<@{row[1]}> (ID: {row[1]})", inline=True)
+        embed.add_field(name=f"{config.get('log_emoji_atendente', '🛠️')} Assumido por", value=(f"<@{row[2]}> (ID: {row[2]})" if row[2] else "Não assumido"), inline=True)
+        embed.add_field(name=f"{config.get('log_emoji_fechado_por', '🔒')} Fechado por", value=f"{interaction.user.mention} (ID: {interaction.user.id})", inline=True)
+        embed.add_field(name=f"{config.get('log_emoji_motivo', '📝')} Motivo", value=(reason or "Não informado")[:1024], inline=False)
         try:
             sent = await log.send(embed=embed, file=transcript, allowed_mentions=discord.AllowedMentions.none()) if transcript else await log.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
             if sent.attachments:
