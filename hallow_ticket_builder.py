@@ -1,0 +1,423 @@
+import json
+import sqlite3
+import uuid
+from datetime import datetime, timezone
+
+import discord
+from discord import app_commands
+from util import DB_PATH
+
+DEFAULT = {
+    "title": "Central de atendimento",
+    "description": "Precisa de ajuda? Escolha uma categoria para abrir seu atendimento.",
+    "footer": "HALLOW SUPPORT • Atendimento organizado",
+    "color": "#8B6CFF",
+    "image": "",
+    "thumbnail": "",
+    "layout": "select",
+    "categories": [
+        {"key": "geral", "label": "Atendimento geral", "description": "Dúvidas e suporte", "emoji": "🎫", "category_id": "", "role_ids": ""}
+    ],
+}
+
+
+def db():
+    return sqlite3.connect(DB_PATH, timeout=10)
+
+
+def init_ticket_builder():
+    with db() as con:
+        con.execute("""CREATE TABLE IF NOT EXISTS hallow_ticket_drafts (
+            guild_id TEXT NOT NULL, user_id TEXT NOT NULL, config_json TEXT NOT NULL,
+            updated_at TEXT NOT NULL, PRIMARY KEY(guild_id,user_id))""")
+        con.execute("""CREATE TABLE IF NOT EXISTS hallow_ticket_panels (
+            panel_id TEXT PRIMARY KEY, guild_id TEXT NOT NULL, channel_id TEXT NOT NULL,
+            message_id TEXT NOT NULL, config_json TEXT NOT NULL, created_at TEXT NOT NULL)""")
+        con.execute("CREATE INDEX IF NOT EXISTS idx_hallow_ticket_panels_guild ON hallow_ticket_panels(guild_id)")
+        cols = {r[1] for r in con.execute("PRAGMA table_info(hallow_tickets)")}
+        if "option_id" not in cols:
+            con.execute("ALTER TABLE hallow_tickets ADD COLUMN option_id TEXT")
+
+
+def clean(config):
+    result = json.loads(json.dumps(DEFAULT))
+    for key in ("title", "description", "footer", "color", "image", "thumbnail", "layout"):
+        if key in config:
+            result[key] = str(config[key])[:4000]
+    result["title"] = result["title"][:256] or "Central de atendimento"
+    result["footer"] = result["footer"][:2048]
+    result["layout"] = result["layout"] if result["layout"] in ("select", "buttons") else "select"
+    color = result["color"].strip().lstrip("#")
+    if len(color) != 6 or any(c not in "0123456789abcdefABCDEF" for c in color):
+        color = "8B6CFF"
+    result["color"] = "#" + color.upper()
+    result["image"] = result["image"][:500]
+    result["thumbnail"] = result["thumbnail"][:500]
+    result["categories"] = []
+    for item in config.get("categories", [])[:25]:
+        label = str(item.get("label", "")).strip()[:100]
+        if label:
+            result["categories"].append({
+                "key": str(item.get("key") or uuid.uuid4().hex[:8])[:20],
+                "label": label,
+                "description": str(item.get("description", "")).strip()[:100],
+                "emoji": str(item.get("emoji", "")).strip()[:32],
+                "category_id": str(item.get("category_id", "")).strip()[:24],
+                "role_ids": str(item.get("role_ids", "")).strip()[:500],
+            })
+    return result
+
+
+def preview(config):
+    cfg = clean(config)
+    embed = discord.Embed(title=cfg["title"], description=cfg["description"], color=int(cfg["color"][1:], 16))
+    if cfg["footer"]:
+        embed.set_footer(text=cfg["footer"])
+    if cfg["image"].startswith(("https://", "http://")):
+        embed.set_image(url=cfg["image"])
+    if cfg["thumbnail"].startswith(("https://", "http://")):
+        embed.set_thumbnail(url=cfg["thumbnail"])
+    if cfg["categories"]:
+        embed.add_field(name="Categorias disponíveis", value="\n".join(
+            f"{x['emoji'] or '▫️'} **{x['label']}** — {x['description'] or 'Abra um atendimento'}"
+            for x in cfg["categories"])[:1024], inline=False)
+    embed.add_field(name="Formato", value="Menu de seleção" if cfg["layout"] == "select" else "Botões", inline=True)
+    embed.add_field(name="Opções", value=str(len(cfg["categories"])), inline=True)
+    return embed
+
+
+def is_admin(interaction):
+    return bool(interaction.guild and (
+        interaction.user.id == interaction.guild.owner_id
+        or interaction.user.guild_permissions.manage_guild
+        or interaction.user.guild_permissions.administrator))
+
+
+class PanelModal(discord.ui.Modal, title="Personalizar painel"):
+    title_field = discord.ui.TextInput(label="Título", max_length=256)
+    description_field = discord.ui.TextInput(label="Descrição", style=discord.TextStyle.paragraph, max_length=4000)
+    footer_field = discord.ui.TextInput(label="Rodapé", required=False, max_length=200)
+    color_field = discord.ui.TextInput(label="Cor hexadecimal (ex.: #8B6CFF)", max_length=7)
+    image_field = discord.ui.TextInput(label="URL da imagem (opcional)", required=False, max_length=500)
+
+    def __init__(self, editor):
+        super().__init__()
+        self.editor = editor
+        for field, key in ((self.title_field, "title"), (self.description_field, "description"),
+                           (self.footer_field, "footer"), (self.color_field, "color"), (self.image_field, "image")):
+            field.default = editor.config[key]
+
+    async def on_submit(self, interaction):
+        self.editor.config.update({
+            "title": self.title_field.value, "description": self.description_field.value,
+            "footer": self.footer_field.value, "color": self.color_field.value, "image": self.image_field.value})
+        self.editor.config = clean(self.editor.config)
+        await interaction.response.edit_message(embed=preview(self.editor.config), view=self.editor)
+
+
+class CategoryModal(discord.ui.Modal, title="Categoria de ticket"):
+    label_field = discord.ui.TextInput(label="Nome exibido", max_length=100)
+    description_field = discord.ui.TextInput(label="Descrição curta", max_length=100, required=False)
+    emoji_field = discord.ui.TextInput(label="Emoji (opcional)", max_length=32, required=False)
+    category_field = discord.ui.TextInput(label="ID da categoria do Discord", max_length=24, required=False)
+    roles_field = discord.ui.TextInput(label="IDs dos cargos de atendimento (separados por vírgula)", style=discord.TextStyle.paragraph, required=False, max_length=500)
+
+    def __init__(self, editor, existing=None):
+        super().__init__()
+        self.editor = editor
+        self.key = existing["key"] if existing else None
+        if existing:
+            for field, key in ((self.label_field, "label"), (self.description_field, "description"),
+                               (self.emoji_field, "emoji"), (self.category_field, "category_id"), (self.roles_field, "role_ids")):
+                field.default = existing[key]
+
+    async def on_submit(self, interaction):
+        item = {"key": self.key or uuid.uuid4().hex[:8], "label": self.label_field.value.strip(),
+                "description": self.description_field.value.strip(), "emoji": self.emoji_field.value.strip(),
+                "category_id": self.category_field.value.strip(), "role_ids": self.roles_field.value.strip()}
+        if not item["label"]:
+            await interaction.response.send_message("Informe o nome da categoria.", ephemeral=True)
+            return
+        if self.key:
+            self.editor.config["categories"] = [item if x["key"] == self.key else x for x in self.editor.config["categories"]]
+        else:
+            if len(self.editor.config["categories"]) >= 25:
+                await interaction.response.send_message("Limite de 25 categorias atingido.", ephemeral=True)
+                return
+            self.editor.config["categories"].append(item)
+        self.editor.config = clean(self.editor.config)
+        await interaction.response.edit_message(embed=preview(self.editor.config), view=self.editor)
+
+
+class CategorySelect(discord.ui.Select):
+    def __init__(self, manager):
+        self.manager = manager
+        opts = [discord.SelectOption(label=x["label"], value=x["key"], description=(x["description"] or "Categoria")[:100],
+                                     emoji=x["emoji"] or None) for x in manager.editor.config["categories"]]
+        super().__init__(placeholder="Selecione uma categoria", options=opts[:25])
+
+    async def callback(self, interaction):
+        self.manager.selected = self.values[0]
+        item = next(x for x in self.manager.editor.config["categories"] if x["key"] == self.manager.selected)
+        await interaction.response.edit_message(content=f"Selecionada: **{item['label']}**", embed=preview(self.manager.editor.config), view=self.manager)
+
+
+class CategoryManager(discord.ui.View):
+    def __init__(self, editor):
+        super().__init__(timeout=300)
+        self.editor, self.selected = editor, None
+        if editor.config["categories"]:
+            self.add_item(CategorySelect(self))
+
+    @discord.ui.button(label="Adicionar", style=discord.ButtonStyle.success, emoji="➕", row=1)
+    async def add(self, interaction, button):
+        await interaction.response.send_modal(CategoryModal(self.editor))
+
+    @discord.ui.button(label="Editar selecionada", style=discord.ButtonStyle.primary, emoji="✏️", row=1)
+    async def edit(self, interaction, button):
+        item = next((x for x in self.editor.config["categories"] if x["key"] == self.selected), None)
+        if not item:
+            await interaction.response.send_message("Selecione uma categoria primeiro.", ephemeral=True)
+            return
+        await interaction.response.send_modal(CategoryModal(self.editor, item))
+
+    @discord.ui.button(label="Remover", style=discord.ButtonStyle.danger, emoji="🗑️", row=1)
+    async def remove(self, interaction, button):
+        if not self.selected:
+            await interaction.response.send_message("Selecione uma categoria primeiro.", ephemeral=True)
+            return
+        self.editor.config["categories"] = [x for x in self.editor.config["categories"] if x["key"] != self.selected]
+        self.selected = None
+        await interaction.response.edit_message(content="Categoria removida.", embed=preview(self.editor.config), view=CategoryManager(self.editor))
+
+    @discord.ui.button(label="Voltar", style=discord.ButtonStyle.secondary, emoji="↩️", row=2)
+    async def back(self, interaction, button):
+        await interaction.response.edit_message(content="Editor • Prévia atualizada", embed=preview(self.editor.config), view=self.editor)
+
+
+class PublishView(discord.ui.View):
+    def __init__(self, editor):
+        super().__init__(timeout=300)
+        self.editor, self.channel_id = editor, None
+        self.add_item(discord.ui.ChannelSelect(placeholder="Escolha o canal de publicação",
+                                                channel_types=[discord.ChannelType.text], min_values=1, max_values=1))
+
+    async def interaction_check(self, interaction):
+        if interaction.user.id != self.editor.owner_id or not is_admin(interaction):
+            await interaction.response.send_message("Somente o administrador que abriu o editor pode publicar.", ephemeral=True)
+            return False
+        return True
+
+    @discord.ui.button(label="Confirmar publicação", style=discord.ButtonStyle.success, emoji="🚀", row=1)
+    async def confirm(self, interaction, button):
+        if not self.channel_id:
+            await interaction.response.send_message("Escolha um canal primeiro.", ephemeral=True)
+            return
+        cfg = clean(self.editor.config)
+        if not cfg["categories"]:
+            await interaction.response.send_message("Adicione ao menos uma categoria.", ephemeral=True)
+            return
+        channel = interaction.guild.get_channel(int(self.channel_id))
+        if not isinstance(channel, discord.TextChannel):
+            await interaction.response.send_message("Canal inválido.", ephemeral=True)
+            return
+        perms = channel.permissions_for(interaction.guild.me)
+        if not perms.send_messages or not perms.embed_links:
+            await interaction.response.send_message("Preciso de Enviar mensagens e Incorporar links nesse canal.", ephemeral=True)
+            return
+        panel_id = uuid.uuid4().hex[:12]
+        try:
+            message = await channel.send(embed=preview(cfg), view=TicketPanelView(panel_id, interaction.guild.id, cfg))
+        except discord.HTTPException as error:
+            await interaction.response.send_message(f"Falha ao publicar: {str(error)[:160]}", ephemeral=True)
+            return
+        with db() as con:
+            con.execute("INSERT INTO hallow_ticket_panels VALUES(?,?,?,?,?,?)",
+                        (panel_id, str(interaction.guild.id), str(channel.id), str(message.id),
+                         json.dumps(cfg, ensure_ascii=False), datetime.now(timezone.utc).isoformat()))
+            con.execute("""INSERT INTO hallow_ticket_settings(guild_id,enabled,category_id,log_channel_id,support_role_ids,panel_title,panel_text)
+                VALUES(?,1,?,NULL,'[]',?,?) ON CONFLICT(guild_id) DO UPDATE SET enabled=1,panel_title=excluded.panel_title,panel_text=excluded.panel_text""",
+                        (str(interaction.guild.id), cfg["categories"][0]["category_id"] or None, cfg["title"], cfg["description"]))
+        await interaction.response.edit_message(content=f"✅ Painel publicado em {channel.mention}.", embed=preview(cfg), view=None)
+
+
+class TicketOpenSelect(discord.ui.Select):
+    def __init__(self, panel_id, categories):
+        self.categories = {x["key"]: x for x in categories}
+        opts = [discord.SelectOption(label=x["label"], value=x["key"], description=(x["description"] or "Abrir ticket")[:100],
+                                     emoji=x["emoji"] or None) for x in categories[:25]]
+        super().__init__(placeholder="Selecione o tipo de atendimento", options=opts,
+                         custom_id=f"hallow:ticket:panel:{panel_id}")
+
+    async def callback(self, interaction):
+        await open_ticket(interaction, self.categories[self.values[0]])
+
+
+class TicketOpenButton(discord.ui.Button):
+    def __init__(self, panel_id, option):
+        self.option = option
+        super().__init__(label=option["label"][:80], emoji=option["emoji"] or None,
+                         style=discord.ButtonStyle.primary,
+                         custom_id=f"hallow:ticket:open:{panel_id}:{option['key']}")
+
+    async def callback(self, interaction):
+        await open_ticket(interaction, self.option)
+
+
+class TicketPanelView(discord.ui.View):
+    def __init__(self, panel_id, guild_id, config):
+        super().__init__(timeout=None)
+        cfg = clean(config)
+        if cfg["layout"] == "buttons":
+            for option in cfg["categories"][:5]:
+                self.add_item(TicketOpenButton(panel_id, option))
+        else:
+            self.add_item(TicketOpenSelect(panel_id, cfg["categories"]))
+
+
+async def open_ticket(interaction, option):
+    guild = interaction.guild
+    if guild is None:
+        await interaction.response.send_message("Use o painel dentro de um servidor.", ephemeral=True)
+        return
+    with db() as con:
+        old = con.execute("SELECT channel_id FROM hallow_tickets WHERE guild_id=? AND user_id=? AND status='open'",
+                          (str(guild.id), str(interaction.user.id))).fetchone()
+    if old:
+        channel = guild.get_channel(int(old[0]))
+        if channel:
+            await interaction.response.send_message(f"Você já possui um ticket aberto: {channel.mention}", ephemeral=True)
+            return
+    category = guild.get_channel(int(option["category_id"])) if option["category_id"].isdigit() else None
+    if not isinstance(category, discord.CategoryChannel):
+        await interaction.response.send_message(f"Configure um ID de categoria válido para {option['label']}.", ephemeral=True)
+        return
+    role_ids = [x.strip() for x in option["role_ids"].split(",") if x.strip().isdigit()]
+    overwrites = {
+        guild.default_role: discord.PermissionOverwrite(view_channel=False),
+        interaction.user: discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True, attach_files=True, embed_links=True)}
+    if guild.me:
+        overwrites[guild.me] = discord.PermissionOverwrite(view_channel=True, send_messages=True, manage_channels=True, read_message_history=True)
+    for rid in role_ids:
+        role = guild.get_role(int(rid))
+        if role:
+            overwrites[role] = discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True)
+    name = "".join(c.lower() if c.isalnum() else "-" for c in interaction.user.name)[:18].strip("-") or "membro"
+    await interaction.response.defer(ephemeral=True, thinking=True)
+    channel = None
+    try:
+        channel = await guild.create_text_channel(f"ticket-{name}", category=category, overwrites=overwrites,
+                                                   reason=f"Ticket {option['label']} aberto por {interaction.user}")
+        with db() as con:
+            con.execute("INSERT INTO hallow_tickets(guild_id,channel_id,user_id,status,created_at,option_id) VALUES(?,?,?,'open',?,?)",
+                        (str(guild.id), str(channel.id), str(interaction.user.id), datetime.now(timezone.utc).isoformat(), option["key"]))
+        from control_api import HallowTicketCloseView, _event
+        embed = discord.Embed(title=f"🎫 {option['label']}", description=f"{interaction.user.mention}, conte à equipe como podemos ajudar.\n\n**Categoria:** {option['description']}", color=0x8B6CFF)
+        await channel.send(content=interaction.user.mention, embed=embed, view=HallowTicketCloseView(),
+                           allowed_mentions=discord.AllowedMentions(users=True))
+        await interaction.followup.send(f"Seu ticket foi criado: {channel.mention}", ephemeral=True)
+        _event("ticket_open", guild, f"Ticket {option['label']} criado por {interaction.user}")
+    except (discord.HTTPException, sqlite3.Error) as error:
+        if channel:
+            try:
+                await channel.delete(reason="Falha ao registrar ticket")
+            except discord.HTTPException:
+                pass
+        await interaction.followup.send(f"Não foi possível criar o ticket: {str(error)[:160]}", ephemeral=True)
+
+
+class TicketEditor(discord.ui.View):
+    def __init__(self, owner_id, guild_id, config):
+        super().__init__(timeout=900)
+        self.owner_id, self.guild_id, self.config = owner_id, str(guild_id), clean(config)
+
+    async def interaction_check(self, interaction):
+        if interaction.user.id != self.owner_id or not is_admin(interaction):
+            await interaction.response.send_message("Este editor pertence ao administrador que o iniciou.", ephemeral=True)
+            return False
+        return True
+
+    @discord.ui.button(label="Editar visual", style=discord.ButtonStyle.primary, emoji="🎨", row=0)
+    async def edit_panel(self, interaction, button):
+        await interaction.response.send_modal(PanelModal(self))
+
+    @discord.ui.button(label="Categorias", style=discord.ButtonStyle.primary, emoji="🗂️", row=0)
+    async def categories(self, interaction, button):
+        await interaction.response.edit_message(content="Adicione, edite ou remova categorias.", embed=preview(self.config), view=CategoryManager(self))
+
+    @discord.ui.button(label="Alternar formato", style=discord.ButtonStyle.secondary, emoji="🔀", row=0)
+    async def layout(self, interaction, button):
+        self.config["layout"] = "buttons" if self.config["layout"] == "select" else "select"
+        await interaction.response.edit_message(content="Formato atualizado.", embed=preview(self.config), view=self)
+
+    @discord.ui.button(label="Salvar rascunho", style=discord.ButtonStyle.secondary, emoji="💾", row=1)
+    async def save(self, interaction, button):
+        with db() as con:
+            con.execute("""INSERT INTO hallow_ticket_drafts VALUES(?,?,?,?) ON CONFLICT(guild_id,user_id)
+                DO UPDATE SET config_json=excluded.config_json,updated_at=excluded.updated_at""",
+                (self.guild_id, str(self.owner_id), json.dumps(clean(self.config), ensure_ascii=False), datetime.now(timezone.utc).isoformat()))
+        await interaction.response.send_message("Rascunho salvo. Você pode retomá-lo no próximo /ticket.", ephemeral=True)
+
+    @discord.ui.button(label="Prévia", style=discord.ButtonStyle.secondary, emoji="👁️", row=1)
+    async def preview_button(self, interaction, button):
+        await interaction.response.edit_message(content="Prévia atualizada — ainda não publicada.", embed=preview(self.config), view=self)
+
+    @discord.ui.button(label="Publicar", style=discord.ButtonStyle.success, emoji="🚀", row=1)
+    async def publish(self, interaction, button):
+        if not self.config["categories"]:
+            await interaction.response.send_message("Adicione uma categoria primeiro.", ephemeral=True)
+            return
+        await interaction.response.edit_message(content="**Confirmação de publicação**\nEscolha o canal e confirme. O painel não será enviado antes disso.",
+                                                embed=preview(self.config), view=PublishView(self))
+
+    @discord.ui.button(label="Carregar rascunho", style=discord.ButtonStyle.secondary, emoji="📂", row=2)
+    async def load(self, interaction, button):
+        with db() as con:
+            row = con.execute("SELECT config_json FROM hallow_ticket_drafts WHERE guild_id=? AND user_id=?",
+                              (self.guild_id, str(self.owner_id))).fetchone()
+        if not row:
+            await interaction.response.send_message("Nenhum rascunho salvo para você neste servidor.", ephemeral=True)
+            return
+        try:
+            self.config = clean(json.loads(row[0]))
+        except (TypeError, ValueError):
+            await interaction.response.send_message("O rascunho não pôde ser lido.", ephemeral=True)
+            return
+        await interaction.response.edit_message(content="Rascunho carregado.", embed=preview(self.config), view=self)
+
+
+@app_commands.command(name="ticket", description="Abre o editor avançado de painéis de atendimento")
+@app_commands.default_permissions(manage_guild=True)
+async def ticket_builder(interaction):
+    if not is_admin(interaction):
+        await interaction.response.send_message("Você precisa de Gerenciar servidor para configurar tickets.", ephemeral=True)
+        return
+    init_ticket_builder()
+    config = json.loads(json.dumps(DEFAULT))
+    with db() as con:
+        row = con.execute("SELECT config_json FROM hallow_ticket_drafts WHERE guild_id=? AND user_id=?",
+                          (str(interaction.guild.id), str(interaction.user.id))).fetchone()
+    if row:
+        try:
+            config = clean(json.loads(row[0]))
+        except (TypeError, ValueError):
+            pass
+    await interaction.response.send_message(
+        "## 🎫 HALLOW TICKETS • EDITOR AVANÇADO\nPersonalize o embed, configure categorias e veja a prévia antes de publicar.\n\nPara cada categoria, informe o ID de uma categoria do Discord e, opcionalmente, IDs dos cargos autorizados.",
+        embed=preview(config), view=TicketEditor(interaction.user.id, interaction.guild.id, config), ephemeral=True)
+
+
+def ticket_builder_commands():
+    init_ticket_builder()
+    return [ticket_builder]
+
+
+def register_ticket_views(bot):
+    init_ticket_builder()
+    with db() as con:
+        rows = con.execute("SELECT panel_id,guild_id,config_json FROM hallow_ticket_panels").fetchall()
+    for panel_id, guild_id, raw in rows:
+        try:
+            bot.add_view(TicketPanelView(panel_id, guild_id, json.loads(raw)))
+        except (TypeError, ValueError, discord.InvalidArgument) as error:
+            print(f"[Hallow Tickets] Falha ao restaurar {panel_id}: {error}")
