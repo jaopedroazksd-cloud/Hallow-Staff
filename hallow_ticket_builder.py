@@ -14,6 +14,7 @@ DEFAULT = {
     "color": "#8B6CFF",
     "image": "",
     "thumbnail": "",
+    "button_style": "primary",
     "layout": "select",
     "categories": [
         {"key": "geral", "label": "Atendimento geral", "description": "Dúvidas e suporte", "emoji": "🎫", "category_id": "", "role_ids": ""}
@@ -38,12 +39,13 @@ def init_ticket_builder():
 
 def clean(config):
     result = json.loads(json.dumps(DEFAULT))
-    for key in ("title", "description", "footer", "color", "image", "thumbnail", "layout"):
+    for key in ("title", "description", "footer", "color", "image", "thumbnail", "layout", "button_style"):
         if key in config:
             result[key] = str(config[key])[:4000]
     result["title"] = result["title"][:256] or "Central de atendimento"
     result["footer"] = result["footer"][:2048]
     result["layout"] = result["layout"] if result["layout"] in ("select", "buttons") else "select"
+    result["button_style"] = result["button_style"] if result["button_style"] in ("primary", "secondary", "success", "danger") else "primary"
     color = result["color"].strip().lstrip("#")
     if len(color) != 6 or any(c not in "0123456789abcdefABCDEF" for c in color):
         color = "8B6CFF"
@@ -108,6 +110,23 @@ class PanelModal(discord.ui.Modal, title="Personalizar painel"):
         self.editor.config.update({
             "title": self.title_field.value, "description": self.description_field.value,
             "footer": self.footer_field.value, "color": self.color_field.value, "image": self.image_field.value})
+        self.editor.config = clean(self.editor.config)
+        await interaction.response.edit_message(embed=preview(self.editor.config), view=self.editor)
+
+
+class MediaModal(discord.ui.Modal, title="Imagens do painel"):
+    image_field = discord.ui.TextInput(label="URL da imagem principal", required=False, max_length=500)
+    thumbnail_field = discord.ui.TextInput(label="URL da miniatura", required=False, max_length=500)
+
+    def __init__(self, editor):
+        super().__init__()
+        self.editor = editor
+        self.image_field.default = editor.config["image"]
+        self.thumbnail_field.default = editor.config["thumbnail"]
+
+    async def on_submit(self, interaction):
+        self.editor.config["image"] = self.image_field.value.strip()
+        self.editor.config["thumbnail"] = self.thumbnail_field.value.strip()
         self.editor.config = clean(self.editor.config)
         await interaction.response.edit_message(embed=preview(self.editor.config), view=self.editor)
 
@@ -276,10 +295,11 @@ class TicketOpenSelect(discord.ui.Select):
 
 
 class TicketOpenButton(discord.ui.Button):
-    def __init__(self, panel_id, option):
+    def __init__(self, panel_id, option, button_style="primary"):
         self.option = option
+        style = getattr(discord.ButtonStyle, button_style, discord.ButtonStyle.primary)
         super().__init__(label=option["label"][:80], emoji=option["emoji"] or None,
-                         style=discord.ButtonStyle.primary,
+                         style=style,
                          custom_id=f"hallow:ticket:open:{panel_id}:{option['key']}")
 
     async def callback(self, interaction):
@@ -292,7 +312,7 @@ class TicketPanelView(discord.ui.View):
         cfg = clean(config)
         if cfg["layout"] == "buttons":
             for option in cfg["categories"][:5]:
-                self.add_item(TicketOpenButton(panel_id, option))
+                self.add_item(TicketOpenButton(panel_id, option, cfg["button_style"]))
         else:
             self.add_item(TicketOpenSelect(panel_id, cfg["categories"]))
 
@@ -367,6 +387,10 @@ class TicketEditor(discord.ui.View):
     async def categories(self, interaction, button):
         await interaction.response.edit_message(content="Adicione, edite ou remova categorias.", embed=preview(self.config), view=CategoryManager(self))
 
+    @discord.ui.button(label="Imagens", style=discord.ButtonStyle.secondary, emoji="🖼️", row=0)
+    async def media(self, interaction, button):
+        await interaction.response.send_modal(MediaModal(self))
+
     @discord.ui.button(label="Alternar formato", style=discord.ButtonStyle.secondary, emoji="🔀", row=0)
     async def layout(self, interaction, button):
         self.config["layout"] = "buttons" if self.config["layout"] == "select" else "select"
@@ -391,6 +415,13 @@ class TicketEditor(discord.ui.View):
             return
         await interaction.response.edit_message(content="**Confirmação de publicação**\nEscolha o canal e confirme. O painel não será enviado antes disso.",
                                                 embed=preview(self.config), view=PublishView(self))
+
+    @discord.ui.button(label="Estilo dos botões", style=discord.ButtonStyle.secondary, emoji="🎛️", row=2)
+    async def button_style(self, interaction, button):
+        styles = ["primary", "secondary", "success", "danger"]
+        current = styles.index(self.config["button_style"])
+        self.config["button_style"] = styles[(current + 1) % len(styles)]
+        await interaction.response.edit_message(content=f"Estilo dos botões: **{self.config['button_style']}**.", embed=preview(self.config), view=self)
 
     @discord.ui.button(label="Carregar rascunho", style=discord.ButtonStyle.secondary, emoji="📂", row=2)
     async def load(self, interaction, button):
