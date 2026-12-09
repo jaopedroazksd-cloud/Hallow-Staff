@@ -1047,6 +1047,9 @@ async def close_ticket_process(interaction, reason):
     if guild is None or not isinstance(channel, discord.TextChannel):
         await interaction.response.send_message("Este botão só funciona dentro de um ticket.", ephemeral=True); return
     config = _ticket_settings(guild.id)
+    original_category = channel.category
+    ticket_category_name = original_category.name if original_category else "Sem categoria"
+    ticket_category_id = str(original_category.id) if original_category else "Não categorizado"
     with sqlite3.connect(DB_PATH, timeout=5) as con:
         row = con.execute("SELECT id,user_id,assigned_to,support_role_ids,option_id,created_at FROM hallow_tickets WHERE channel_id=? AND guild_id=? AND status='open'",
                           (str(channel.id), str(guild.id))).fetchone()
@@ -1104,6 +1107,7 @@ async def close_ticket_process(interaction, reason):
                   "{atendente}": f"<@{row[2]}>" if row[2] else "Não assumido",
                   "{atendente_id}": str(row[2] or "Não assumido"),
                   "{fechado_por}": interaction.user.mention, "{fechado_por_id}": str(interaction.user.id),
+                  "{categoria}": ticket_category_name, "{categoria_id}": ticket_category_id,
                   "{motivo}": reason or "Não informado", "{servidor}": guild.name}
         for key, val in values.items():
             title, desc = title.replace(key, val), desc.replace(key, val)
