@@ -1,5 +1,6 @@
 import os
 import json
+import re
 import asyncio
 import time
 
@@ -65,51 +66,61 @@ def carregar_historico(guild_id, user_id):
         (guild_id, user_id, MAX_HISTORY),
         fetch=True,
     )
-    return [{"role": role, "content": content} for role, content in rows]
-
-
-async def gerar_config_ticket(pedido, guild_name="servidor"):
-    """Gera uma sugestão de painel de tickets em JSON; nunca publica por conta própria."""
+    return [{"role": role, "content": content} for role, content iasync def gerar_config_ticket(pedido, guild_name="servidor", current_config=None):
+    """Gera ou refina uma configuração de tickets; nunca publica por conta própria."""
     aplicar_configuracao_control()
     if not ROTEIA_API_KEY:
         raise RuntimeError("A API da IA não está configurada no Railway (ROTEIA_API_KEY).")
     system = (
-        "Você é um especialista em configuração de atendimento para Discord. "
-        "Responda SOMENTE com JSON válido, sem markdown. "
+        "Você é o arquiteto de atendimento do Hallow, especialista em UX para Discord. "
+        "Responda SOMENTE com JSON válido, sem markdown ou comentários. "
         "Formato: {title, description, footer, color, layout, categories}. "
-        "categories é uma lista de 1 a 8 objetos com label, description e emoji (string vazia). "
-        "color é hexadecimal com #. layout deve ser select ou buttons. "
-        "Crie textos claros em português brasileiro. Não invente IDs, cargos, canais ou emojis. "
-        "Não inclua category_id nem role_ids. "
-        "Mantenha title até 100 caracteres, description até 900, footer até 150, "
-        "label até 80 e description de categoria até 90 caracteres."
+        "categories: lista de 1 a 8 objetos {label, description}. "
+        "color: hexadecimal #RRGGBB. layout: select ou buttons. "
+        "Escreva em português brasileiro natural, profissional e acolhedor. "
+        "Crie título objetivo, instruções claras, rodapé curto e categorias distintas. "
+        "Cada categoria deve explicar quando escolhê-la. Considere o tipo de comunidade. "
+        "Não invente IDs, cargos, canais, emojis, links ou regras não fornecidas. "
+        "Não retorne category_id, role_ids, image, thumbnail ou propriedades extras. "
+        "Se houver configuração atual, preserve sua intenção e melhore conforme solicitado. "
+        "Limites: title 100, description 900, footer 150, label 80, descrição da categoria 90 caracteres."
     )
-    payload = {
-        "model": ROTEIA_MODEL,
-        "messages": [
-            {"role": "system", "content": system},
-            {"role": "user", "content": f"Servidor: {guild_name[:100]}\nPedido do administrador: {pedido[:1800]}"},
-        ],
-        "max_tokens": 900,
-        "temperature": 0.5,
-    }
+    context = ""
+    if isinstance(current_config, dict):
+        safe = {"title": str(current_config.get("title", ""))[:100], "description": str(current_config.get("description", ""))[:900], "footer": str(current_config.get("footer", ""))[:150], "color": str(current_config.get("color", ""))[:7], "layout": str(current_config.get("layout", "select")), "categories": [{"label": str(x.get("label", ""))[:80], "description": str(x.get("description", ""))[:90]} for x in current_config.get("categories", [])[:8] if isinstance(x, dict)]}
+        context = "\nConfiguração atual para refinar:\n" + json.dumps(safe, ensure_ascii=False)
+    payload = {"model": ROTEIA_MODEL, "messages": [{"role": "system", "content": system}, {"role": "user", "content": f"Servidor: {str(guild_name)[:100]}\nPedido: {str(pedido)[:1800]}{context}"}], "max_tokens": 1200, "temperature": 0.45}
     headers = {"Authorization": f"Bearer {ROTEIA_API_KEY}", "Content-Type": "application/json"}
     timeout = aiohttp.ClientTimeout(total=55)
     async with aiohttp.ClientSession(timeout=timeout) as session:
         async with session.post(ROTEIA_URL, headers=headers, json=payload) as response:
             data = await response.json(content_type=None)
             if response.status >= 400:
-                raise RuntimeError(f"API retornou HTTP {response.status}.")
+                detail = data.get("error", {}) if isinstance(data, dict) else {}
+                message = detail.get("message", "") if isinstance(detail, dict) else str(detail)
+                print(f"[Hallow Tickets AI] HTTP {response.status}: {str(message)[:300]}")
+                raise RuntimeError(f"Serviço de IA indisponível (HTTP {response.status}).")
     try:
-        raw = data["choices"][0]["message"]["content"].strip()
-        if raw.startswith("```"):
-            raw = raw.split("\n", 1)[1].rsplit("```", 1)[0].strip()
+        raw = data["choices"][0]["message"]["content"]
+        if isinstance(raw, list):
+            raw = "".join(part.get("text", "") for part in raw if isinstance(part, dict))
+        if not isinstance(raw, str) or not raw.strip():
+            raise ValueError("empty content")
+        raw = raw.strip()
+        if raw.startswith(chr(96) * 3):
+            raw = raw.split("\n", 1)[1].rsplit(chr(96) * 3, 1)[0].strip()
         result = json.loads(raw)
     except (KeyError, IndexError, TypeError, ValueError) as error:
-        raise RuntimeError("A IA retornou uma configuração inválida. Tente reformular o pedido.") from error
+        raise RuntimeError("A IA retornou uma resposta inválida. Tente um pedido mais direto.") from error
     if not isinstance(result, dict) or not isinstance(result.get("categories"), list):
-        raise RuntimeError("A IA não retornou as categorias do painel.")
-    return result
+        raise RuntimeError("A IA não retornou uma lista válida de categorias.")
+    result["categories"] = [x for x in result["categories"] if isinstance(x, dict)][:8]
+    if not result["categories"]:
+        raise RuntimeError("A IA não sugeriu nenhuma categoria válida.")
+    result["layout"] = result.get("layout") if result.get("layout") in ("select", "buttons") else "select"
+    color = str(result.get("color", "#5865F2"))
+    result["color"] = color if re.fullmatch(r"#[0-9A-Fa-f]{6}", color) else "#5865F2"
+    return resultrn result
 
 
 async def responder_hallow(message, bot_user):
