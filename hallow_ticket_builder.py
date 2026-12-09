@@ -73,6 +73,31 @@ def clean(config):
     return result
 
 
+def validate_category_emojis(config, guild):
+    """Remove custom emojis that no longer belong to this server."""
+    cfg = clean(config)
+    removed = []
+    for item in cfg["categories"]:
+        raw = item["emoji"]
+        if not raw:
+            continue
+        try:
+            parsed = discord.PartialEmoji.from_str(raw)
+        except (TypeError, ValueError):
+            parsed = None
+        if raw.startswith("<"):
+            actual = guild.get_emoji(parsed.id) if parsed and parsed.id else None
+            if actual is None:
+                item["emoji"] = ""
+                removed.append(item["label"])
+            else:
+                item["emoji"] = str(actual)
+        elif parsed is None or not parsed.name:
+            item["emoji"] = ""
+            removed.append(item["label"])
+    return cfg, removed
+
+
 def preview(config):
     cfg = clean(config)
     title = f'{cfg["title_emoji"]} {cfg["title"]}'.strip() if cfg["title_emoji"] else cfg["title"]
@@ -428,7 +453,7 @@ class PublishView(discord.ui.View):
         if not self.channel_id:
             await interaction.response.send_message("Escolha um canal primeiro.", ephemeral=True)
             return
-        cfg = clean(self.editor.config)
+        cfg, removed_emojis = validate_category_emojis(self.editor.config, interaction.guild)
         if not cfg["categories"]:
             await interaction.response.send_message("Adicione ao menos uma categoria.", ephemeral=True)
             return
@@ -466,7 +491,8 @@ class PublishView(discord.ui.View):
             con.execute("""INSERT INTO hallow_ticket_settings(guild_id,enabled,category_id,log_channel_id,support_role_ids,panel_title,panel_text)
                 VALUES(?,1,?,NULL,'[]',?,?) ON CONFLICT(guild_id) DO UPDATE SET enabled=1,panel_title=excluded.panel_title,panel_text=excluded.panel_text""",
                         (str(interaction.guild.id), cfg["categories"][0]["category_id"] or None, cfg["title"], cfg["description"]))
-        await interaction.response.edit_message(content=f"✅ Painel publicado em {channel.mention}.", embed=preview(cfg), view=None)
+        notice = " Emojis inválidos removidos: " + ", ".join(removed_emojis) + "." if removed_emojis else ""
+        await interaction.response.edit_message(content=f"✅ Painel publicado em {channel.mention}.{notice}", embed=preview(cfg), view=None)
 
 
 class TicketOpenSelect(discord.ui.Select):
