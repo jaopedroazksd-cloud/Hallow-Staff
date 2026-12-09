@@ -144,8 +144,6 @@ class CategoryModal(discord.ui.Modal, title="Categoria de ticket"):
     label_field = discord.ui.TextInput(label="Nome exibido", max_length=100)
     description_field = discord.ui.TextInput(label="Descrição curta", max_length=100, required=False)
     emoji_field = discord.ui.TextInput(label="Emoji personalizado do servidor (opcional)", max_length=32, required=False, placeholder="<:nome:id> ou selecione abaixo")
-    category_field = discord.ui.TextInput(label="ID da categoria do Discord", max_length=24, required=False)
-    roles_field = discord.ui.TextInput(label="IDs dos cargos (separados por vírgula)", style=discord.TextStyle.paragraph, required=False, max_length=500)
 
     def __init__(self, editor, existing=None):
         super().__init__()
@@ -153,7 +151,7 @@ class CategoryModal(discord.ui.Modal, title="Categoria de ticket"):
         self.key = existing["key"] if existing else None
         if existing:
             for field, key in ((self.label_field, "label"), (self.description_field, "description"),
-                               (self.emoji_field, "emoji"), (self.category_field, "category_id"), (self.roles_field, "role_ids")):
+                               (self.emoji_field, "emoji")):
                 field.default = existing[key]
 
     async def on_submit(self, interaction):
@@ -170,7 +168,8 @@ class CategoryModal(discord.ui.Modal, title="Categoria de ticket"):
             emoji_value = str(parsed_emoji)
         item = {"key": self.key or uuid.uuid4().hex[:8], "label": self.label_field.value.strip(),
                 "description": self.description_field.value.strip(), "emoji": emoji_value,
-                "category_id": self.category_field.value.strip(), "role_ids": self.roles_field.value.strip()}
+                "category_id": next((x["category_id"] for x in self.editor.config["categories"] if x["key"] == self.key), "") if self.key else "",
+                "role_ids": next((x["role_ids"] for x in self.editor.config["categories"] if x["key"] == self.key), "") if self.key else ""}
         if not item["label"]:
             await interaction.response.send_message("Informe o nome da categoria.", ephemeral=True)
             return
@@ -225,6 +224,54 @@ class ServerEmojiSelect(discord.ui.Select):
         await interaction.response.edit_message(content=f"Emoji personalizado aplicado à categoria selecionada: {emoji}", embed=preview(self.manager.editor.config), view=self.manager)
 
 
+
+class TicketDestinationSelect(discord.ui.ChannelSelect):
+    def __init__(self, manager):
+        self.manager = manager
+        super().__init__(placeholder="Escolha a pasta onde os tickets serão criados",
+                         channel_types=[discord.ChannelType.category], min_values=1, max_values=1, row=1)
+
+    async def callback(self, interaction):
+        item = next((x for x in self.manager.editor.config["categories"] if x["key"] == self.manager.selected), None)
+        if not item:
+            await interaction.response.send_message("Selecione uma categoria do painel primeiro.", ephemeral=True)
+            return
+        item["category_id"] = str(self.values[0].id)
+        await interaction.response.edit_message(content=f"Pasta definida para **{item['label']}**: {self.values[0].name}.", embed=preview(self.manager.editor.config), view=self.manager)
+
+
+class TicketStaffRolesSelect(discord.ui.RoleSelect):
+    def __init__(self, manager):
+        self.manager = manager
+        super().__init__(placeholder="Escolha os cargos que podem atender (opcional)",
+                         min_values=0, max_values=25, row=2)
+
+    async def callback(self, interaction):
+        item = next((x for x in self.manager.editor.config["categories"] if x["key"] == self.manager.selected), None)
+        if not item:
+            await interaction.response.send_message("Selecione uma categoria do painel primeiro.", ephemeral=True)
+            return
+        item["role_ids"] = ",".join(str(role.id) for role in self.values)
+        names = ", ".join(role.name for role in self.values) or "Nenhum cargo específico"
+        await interaction.response.edit_message(content=f"Cargos de atendimento de **{item['label']}**: {names}.", embed=preview(self.manager.editor.config), view=self.manager)
+
+
+class CategoryAccessManager(discord.ui.View):
+    def __init__(self, editor, selected):
+        super().__init__(timeout=300)
+        self.editor, self.selected = editor, selected
+        self.add_item(CategorySelect(self))
+        self.add_item(TicketDestinationSelect(self))
+        self.add_item(TicketStaffRolesSelect(self))
+
+    async def interaction_check(self, interaction):
+        return await self.editor.interaction_check(interaction)
+
+    @discord.ui.button(label="Voltar", style=discord.ButtonStyle.secondary, row=3)
+    async def back(self, interaction, button):
+        await interaction.response.edit_message(content="Categorias • Editor", embed=preview(self.editor.config), view=CategoryManager(self.editor))
+
+
 class CategoryManager(discord.ui.View):
     def __init__(self, editor, page=0, selected=None):
         super().__init__(timeout=300)
@@ -267,6 +314,14 @@ class CategoryManager(discord.ui.View):
     async def next(self, interaction, button):
         manager = CategoryManager(self.editor, min(self.emoji_pages - 1, self.page + 1), self.selected)
         await interaction.response.edit_message(content=f"Emojis personalizados • página {manager.page + 1}/{manager.emoji_pages}", embed=preview(self.editor.config), view=manager)
+
+    @discord.ui.button(label="Configurar destino e cargos", style=discord.ButtonStyle.primary, row=4)
+    async def access(self, interaction, button):
+        if not self.selected:
+            await interaction.response.send_message("Selecione uma categoria primeiro.", ephemeral=True)
+            return
+        item = next(x for x in self.editor.config["categories"] if x["key"] == self.selected)
+        await interaction.response.edit_message(content=f"Configurações de **{item['label']}**: escolha a pasta e os cargos nas listas abaixo.", embed=preview(self.editor.config), view=CategoryAccessManager(self.editor, self.selected))
 
     @discord.ui.button(label="Voltar", style=discord.ButtonStyle.secondary, row=4)
     async def back(self, interaction, button):
