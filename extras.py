@@ -2,6 +2,7 @@
 from formulario import FormularioView, RevisaoView, formulario, formulario_abrir, formulario_fechar
 from regras import regras
 from boas_vindas import boas_vindas
+import ticket_visual  # noqa: F401  (visual novo da mensagem de ticket assumido)
 
 COMANDOS_EXTRAS = [regras, formulario, formulario_abrir, formulario_fechar, boas_vindas]
 
