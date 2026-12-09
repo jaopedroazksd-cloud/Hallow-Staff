@@ -9,7 +9,7 @@ import time
 from aiohttp import web
 import discord
 from util import DB_PATH
-from hallow_features import init_features, on_feature_member_join, on_feature_message
+from hallow_features import register_points, init_features, on_feature_member_join, on_feature_message
 
 
 def _authorized(request):
