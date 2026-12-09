@@ -23,6 +23,12 @@ DEFAULT = {
     "ticket_message_footer": "Aguarde o atendimento da equipe.",
     "ticket_message_image": "",
     "ticket_message_thumbnail": "",
+    "ticket_parent_channel_id": "",
+    "ticket_emoji_greeting": "✌️",
+    "ticket_emoji_wait": "⚠️",
+    "ticket_emoji_claim_title": "✅",
+    "ticket_emoji_staff": "📋",
+    "ticket_emoji_category": "🎟️",
     "button_style": "primary",
     "layout": "select",
     "categories": [
@@ -48,7 +54,7 @@ def init_ticket_builder():
 
 def clean(config):
     result = json.loads(json.dumps(DEFAULT))
-    for key in ("title", "title_emoji", "description", "description_emoji", "footer", "footer_emoji", "color", "image", "thumbnail", "ticket_message_title", "ticket_message_description", "ticket_message_color", "ticket_message_footer", "ticket_message_image", "ticket_message_thumbnail", "layout", "button_style"):
+    for key in ("title", "title_emoji", "description", "description_emoji", "footer", "footer_emoji", "color", "image", "thumbnail", "ticket_message_title", "ticket_message_description", "ticket_message_color", "ticket_message_footer", "ticket_message_image", "ticket_message_thumbnail", "ticket_parent_channel_id", "ticket_emoji_greeting", "ticket_emoji_wait", "ticket_emoji_claim_title", "ticket_emoji_staff", "ticket_emoji_category", "layout", "button_style"):
         if key in config:
             result[key] = str(config[key])[:4000]
     result["title"] = result["title"][:256] or "Central de atendimento"
@@ -572,43 +578,28 @@ async def open_ticket(interaction, option, panel_config=None):
         if channel:
             await interaction.response.send_message(f"Você já possui um ticket aberto: {channel.mention}", ephemeral=True)
             return
-    category = guild.get_channel(int(option["category_id"])) if option["category_id"].isdigit() else None
-    if not isinstance(category, discord.CategoryChannel):
-        await interaction.response.send_message(f"Configure um ID de categoria válido para {option['label']}.", ephemeral=True)
+    cfg = clean(panel_config or {})
+    parent_id = str(cfg.get("ticket_parent_channel_id") or "")
+    parent = guild.get_channel(int(parent_id)) if parent_id.isdigit() else None
+    if not isinstance(parent, discord.TextChannel):
+        await interaction.response.send_message("Configure o canal de atendimentos em **Canal de atendimentos e emojis**.", ephemeral=True)
         return
     role_ids = [x.strip() for x in option["role_ids"].split(",") if x.strip().isdigit()]
-    overwrites = {
-        guild.default_role: discord.PermissionOverwrite(view_channel=False),
-        interaction.user: discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True, attach_files=True, embed_links=True)}
-    if guild.me:
-        overwrites[guild.me] = discord.PermissionOverwrite(view_channel=True, send_messages=True, manage_channels=True, read_message_history=True)
-    for rid in role_ids:
-        role = guild.get_role(int(rid))
-        if role:
-            overwrites[role] = discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True)
     name = "".join(c.lower() if c.isalnum() else "-" for c in interaction.user.name)[:18].strip("-") or "membro"
     await interaction.response.defer(ephemeral=True, thinking=True)
     channel = None
     try:
-        channel = await guild.create_text_channel(f"ticket-{name}", category=category, overwrites=overwrites,
-                                                   reason=f"Ticket {option['label']} aberto por {interaction.user}")
+        channel = await parent.create_thread(name=f"{option['label']} • {name}"[:100], type=discord.ChannelType.public_thread, auto_archive_duration=1440, reason=f"Ticket {option['label']} aberto por {interaction.user}")
+        await channel.add_user(interaction.user)
         with db() as con:
-            con.execute("INSERT INTO hallow_tickets(guild_id,channel_id,user_id,status,created_at,option_id,support_role_ids) VALUES(?,?,?,'open',?,?,?)",
-                        (str(guild.id), str(channel.id), str(interaction.user.id), datetime.now(timezone.utc).isoformat(), option["key"], json.dumps(role_ids)))
-        from control_api import HallowTicketCloseView, _event
-        cfg = clean(panel_config or {})
-        embed = discord.Embed(
-            title=cfg["ticket_message_title"],
-            description=f"{interaction.user.mention}\n\n{cfg['ticket_message_description']}\n\n**Categoria:** {option['label']} — {option['description']}",
-            color=int(cfg["ticket_message_color"].lstrip("#"), 16))
-        if cfg["ticket_message_footer"]:
-            embed.set_footer(text=cfg["ticket_message_footer"])
-        if cfg["ticket_message_image"].startswith(("http://", "https://")):
-            embed.set_image(url=cfg["ticket_message_image"])
-        if cfg["ticket_message_thumbnail"].startswith(("http://", "https://")):
-            embed.set_thumbnail(url=cfg["ticket_message_thumbnail"])
-        await channel.send(content=interaction.user.mention, embed=embed, view=HallowTicketCloseView(),
-                           allowed_mentions=discord.AllowedMentions(users=True))
+            con.execute("INSERT INTO hallow_tickets(guild_id,channel_id,user_id,status,created_at,option_id,support_role_ids) VALUES(?,?,?,'open',?,?,?)", (str(guild.id), str(channel.id), str(interaction.user.id), datetime.now(timezone.utc).isoformat(), option["key"], json.dumps(role_ids)))
+        from control_api import HallowTicketThreadView, _event
+        greeting = f"{cfg['ticket_emoji_greeting']} Olá, {interaction.user.mention}. Em que podemos ajudar?\n{cfg['ticket_emoji_wait']} Por favor, aguarde enquanto um membro da nossa equipe venha lhe atender."
+        embed = discord.Embed(title=cfg["ticket_message_title"], description=f"{greeting}\n\n{cfg['ticket_message_description']}\n\n**Categoria:** {option['label']}", color=int(cfg["ticket_message_color"].lstrip("#"), 16))
+        if cfg["ticket_message_footer"]: embed.set_footer(text=cfg["ticket_message_footer"])
+        if cfg["ticket_message_image"].startswith(("http://", "https://")): embed.set_image(url=cfg["ticket_message_image"])
+        if cfg["ticket_message_thumbnail"].startswith(("http://", "https://")): embed.set_thumbnail(url=cfg["ticket_message_thumbnail"])
+        await channel.send(embed=embed, view=HallowTicketThreadView(), allowed_mentions=discord.AllowedMentions(users=True))
         await interaction.followup.send(f"Seu ticket foi criado: {channel.mention}", ephemeral=True)
         _event("ticket_open", guild, f"Ticket {option['label']} criado por {interaction.user}")
     except (discord.HTTPException, sqlite3.Error) as error:
@@ -900,6 +891,52 @@ class TicketOpeningMediaModal(discord.ui.Modal, title="Imagens da mensagem inter
             embed=preview(self.editor.config), view=self.editor)
 
 
+class TicketFlowEmojiModal(discord.ui.Modal, title="Emojis do atendimento"):
+    greeting = discord.ui.TextInput(label="Emoji da saudação", max_length=64, default="✌️")
+    wait = discord.ui.TextInput(label="Emoji de aguardar", max_length=64, default="⚠️")
+    claimed = discord.ui.TextInput(label="Emoji do título assumido", max_length=64, default="✅")
+    staff = discord.ui.TextInput(label="Emoji do atendente", max_length=64, default="📋")
+    category = discord.ui.TextInput(label="Emoji da categoria", max_length=64, default="🎟️")
+    def __init__(self, editor):
+        super().__init__()
+        self.editor = editor
+        for field, key in ((self.greeting,"ticket_emoji_greeting"),(self.wait,"ticket_emoji_wait"),(self.claimed,"ticket_emoji_claim_title"),(self.staff,"ticket_emoji_staff"),(self.category,"ticket_emoji_category")):
+            field.default = editor.config[key]
+    async def on_submit(self, interaction):
+        keys = ("ticket_emoji_greeting","ticket_emoji_wait","ticket_emoji_claim_title","ticket_emoji_staff","ticket_emoji_category")
+        fields = (self.greeting,self.wait,self.claimed,self.staff,self.category)
+        for key, field in zip(keys, fields):
+            value = field.value.strip()
+            if value.startswith("<"):
+                parsed = discord.PartialEmoji.from_str(value)
+                if not parsed.id or interaction.guild.get_emoji(parsed.id) is None:
+                    await interaction.response.send_message("Use emojis personalizados deste servidor ou emojis comuns.", ephemeral=True)
+                    return
+            self.editor.config[key] = value
+        await interaction.response.edit_message(content="Emojis do fluxo atualizados. Salve o rascunho ou publique o painel.", embed=preview(self.editor.config), view=self.editor)
+
+class TicketParentChannelSelect(discord.ui.ChannelSelect):
+    def __init__(self, editor):
+        self.editor = editor
+        super().__init__(placeholder="Escolha o canal onde os tickets serão tópicos", channel_types=[discord.ChannelType.text], min_values=1, max_values=1, row=0)
+    async def callback(self, interaction):
+        self.editor.config["ticket_parent_channel_id"] = str(self.values[0].id)
+        await interaction.response.edit_message(content=f"Canal de tópicos definido: {self.values[0].mention}", embed=preview(self.editor.config), view=TicketThreadSettings(self.editor))
+
+class TicketThreadSettings(discord.ui.View):
+    def __init__(self, editor):
+        super().__init__(timeout=300)
+        self.editor = editor
+        self.add_item(TicketParentChannelSelect(editor))
+    async def interaction_check(self, interaction):
+        return await self.editor.interaction_check(interaction)
+    @discord.ui.button(label="Emojis da mensagem e do assumir", style=discord.ButtonStyle.primary, row=1)
+    async def emojis(self, interaction, button):
+        await interaction.response.send_modal(TicketFlowEmojiModal(self.editor))
+    @discord.ui.button(label="Voltar ao editor", style=discord.ButtonStyle.secondary, row=1)
+    async def back(self, interaction, button):
+        await interaction.response.edit_message(content="Editor avançado de tickets.", embed=preview(self.editor.config), view=self.editor)
+
 class TicketLifecycleSettings(discord.ui.View):
     def __init__(self, editor):
         super().__init__(timeout=300)
@@ -973,6 +1010,10 @@ class TicketEditor(discord.ui.View):
     @discord.ui.button(label="Refinar com IA", style=discord.ButtonStyle.success, row=3)
     async def ai_refine(self, interaction, button):
         await interaction.response.send_modal(TicketAIRefineModal(self))
+
+    @discord.ui.button(label="Canal de atendimentos e emojis", style=discord.ButtonStyle.primary, row=4)
+    async def thread_settings(self, interaction, button):
+        await interaction.response.edit_message(content="Defina o canal onde cada atendimento será aberto como um tópico e personalize os emojis do fluxo.", embed=None, view=TicketThreadSettings(self))
 
     @discord.ui.button(label="Mensagem dentro do ticket", style=discord.ButtonStyle.primary, row=4)
     async def opening_message(self, interaction, button):
