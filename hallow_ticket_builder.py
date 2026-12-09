@@ -21,6 +21,8 @@ DEFAULT = {
     "ticket_message_description": "Olá! Conte à equipe como podemos ajudar. Um atendente responderá assim que possível.",
     "ticket_message_color": "#8B6CFF",
     "ticket_message_footer": "Aguarde o atendimento da equipe.",
+    "ticket_message_image": "",
+    "ticket_message_thumbnail": "",
     "button_style": "primary",
     "layout": "select",
     "categories": [
@@ -46,7 +48,7 @@ def init_ticket_builder():
 
 def clean(config):
     result = json.loads(json.dumps(DEFAULT))
-    for key in ("title", "title_emoji", "description", "description_emoji", "footer", "footer_emoji", "color", "image", "thumbnail", "ticket_message_title", "ticket_message_description", "ticket_message_color", "ticket_message_footer", "layout", "button_style"):
+    for key in ("title", "title_emoji", "description", "description_emoji", "footer", "footer_emoji", "color", "image", "thumbnail", "ticket_message_title", "ticket_message_description", "ticket_message_color", "ticket_message_footer", "ticket_message_image", "ticket_message_thumbnail", "layout", "button_style"):
         if key in config:
             result[key] = str(config[key])[:4000]
     result["title"] = result["title"][:256] or "Central de atendimento"
@@ -65,6 +67,8 @@ def clean(config):
     result["ticket_message_title"] = result["ticket_message_title"][:256] or "Atendimento aberto"
     result["ticket_message_description"] = result["ticket_message_description"][:4000]
     result["ticket_message_footer"] = result["ticket_message_footer"][:2048]
+    result["ticket_message_image"] = result["ticket_message_image"][:500]
+    result["ticket_message_thumbnail"] = result["ticket_message_thumbnail"][:500]
     ticket_color = result["ticket_message_color"].strip().lstrip("#")
     if len(ticket_color) != 6 or any(c not in "0123456789abcdefABCDEF" for c in ticket_color):
         ticket_color = "8B6CFF"
@@ -599,6 +603,10 @@ async def open_ticket(interaction, option, panel_config=None):
             color=int(cfg["ticket_message_color"].lstrip("#"), 16))
         if cfg["ticket_message_footer"]:
             embed.set_footer(text=cfg["ticket_message_footer"])
+        if cfg["ticket_message_image"].startswith(("http://", "https://")):
+            embed.set_image(url=cfg["ticket_message_image"])
+        if cfg["ticket_message_thumbnail"].startswith(("http://", "https://")):
+            embed.set_thumbnail(url=cfg["ticket_message_thumbnail"])
         await channel.send(content=interaction.user.mention, embed=embed, view=HallowTicketCloseView(),
                            allowed_mentions=discord.AllowedMentions(users=True))
         await interaction.followup.send(f"Seu ticket foi criado: {channel.mention}", ephemeral=True)
@@ -872,6 +880,26 @@ class TicketOpeningMessageModal(discord.ui.Modal, title="Mensagem dentro do tick
             embed=preview(self.editor.config), view=self.editor)
 
 
+class TicketOpeningMediaModal(discord.ui.Modal, title="Imagens da mensagem interna"):
+    image_url = discord.ui.TextInput(label="URL da imagem principal", max_length=500, required=False)
+    thumbnail_url = discord.ui.TextInput(label="URL da miniatura", max_length=500, required=False)
+    def __init__(self, editor):
+        super().__init__()
+        self.editor = editor
+        self.image_url.default = editor.config["ticket_message_image"]
+        self.thumbnail_url.default = editor.config["ticket_message_thumbnail"]
+    async def on_submit(self, interaction):
+        for value in (self.image_url.value.strip(), self.thumbnail_url.value.strip()):
+            if value and not value.startswith(("https://", "http://")):
+                await interaction.response.send_message("Use uma URL começando com https:// ou http://.", ephemeral=True)
+                return
+        self.editor.config["ticket_message_image"] = self.image_url.value.strip()
+        self.editor.config["ticket_message_thumbnail"] = self.thumbnail_url.value.strip()
+        await interaction.response.edit_message(
+            content="Imagens da mensagem interna atualizadas. Salve o rascunho ou publique o painel para aplicar.",
+            embed=preview(self.editor.config), view=self.editor)
+
+
 class TicketLifecycleSettings(discord.ui.View):
     def __init__(self, editor):
         super().__init__(timeout=300)
@@ -949,6 +977,10 @@ class TicketEditor(discord.ui.View):
     @discord.ui.button(label="Mensagem dentro do ticket", style=discord.ButtonStyle.primary, row=4)
     async def opening_message(self, interaction, button):
         await interaction.response.send_modal(TicketOpeningMessageModal(self))
+
+    @discord.ui.button(label="Imagens da mensagem interna", style=discord.ButtonStyle.secondary, row=4)
+    async def opening_media(self, interaction, button):
+        await interaction.response.send_modal(TicketOpeningMediaModal(self))
 
     @discord.ui.button(label="Fechamento e logs", style=discord.ButtonStyle.primary, row=3)
     async def lifecycle_settings(self, interaction, button):
