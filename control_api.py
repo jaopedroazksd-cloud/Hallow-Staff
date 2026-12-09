@@ -1131,6 +1131,47 @@ async def close_ticket_process(interaction, reason):
     await interaction.followup.send("Ticket encerrado e arquivado. O canal foi bloqueado e o transcript foi enviado ao log, se configurado.", ephemeral=True)
 
 
+class HallowTicketThreadView(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=None)
+    @discord.ui.button(label="Notificar equipe", style=discord.ButtonStyle.primary, emoji="🔔", custom_id="hallow:ticket:thread:notify")
+    async def notify_staff(self, interaction, button):
+        if not interaction.guild or not isinstance(interaction.channel, discord.Thread):
+            await interaction.response.send_message("Este botão só funciona no tópico de um ticket.", ephemeral=True); return
+        with sqlite3.connect(DB_PATH, timeout=5) as con:
+            row = con.execute("SELECT support_role_ids FROM hallow_tickets WHERE guild_id=? AND channel_id=? AND status='open'", (str(interaction.guild.id), str(interaction.channel.id))).fetchone()
+        if not row:
+            await interaction.response.send_message("Ticket não encontrado ou já encerrado.", ephemeral=True); return
+        try: role_ids = [int(x) for x in json.loads(row[0] or '[]') if str(x).isdigit()]
+        except (TypeError, ValueError): role_ids = []
+        roles = [interaction.guild.get_role(rid) for rid in role_ids]
+        roles = [role for role in roles if role]
+        if not roles:
+            await interaction.response.send_message("Nenhum cargo de equipe foi configurado nesta categoria.", ephemeral=True); return
+        await interaction.response.send_message(' '.join(role.mention for role in roles) + ' Um membro solicitou atendimento em ' + interaction.channel.mention, allowed_mentions=discord.AllowedMentions(roles=True))
+    @discord.ui.button(label="Assumir ticket", style=discord.ButtonStyle.success, emoji="✅", custom_id="hallow:ticket:thread:claim")
+    async def claim_thread(self, interaction, button):
+        if not interaction.guild or not isinstance(interaction.channel, discord.Thread):
+            await interaction.response.send_message("Este botão só funciona no tópico de um ticket.", ephemeral=True); return
+        with sqlite3.connect(DB_PATH, timeout=5) as con:
+            row = con.execute("SELECT id,user_id,assigned_to,support_role_ids FROM hallow_tickets WHERE guild_id=? AND channel_id=? AND status='open'", (str(interaction.guild.id), str(interaction.channel.id))).fetchone()
+            if not row:
+                await interaction.response.send_message("Ticket não encontrado ou já encerrado.", ephemeral=True); return
+            try: allowed = {int(x) for x in json.loads(row[3] or '[]') if str(x).isdigit()}
+            except (TypeError, ValueError): allowed = set()
+            staff = interaction.user.id == interaction.guild.owner_id or interaction.user.guild_permissions.manage_channels or any(role.id in allowed for role in getattr(interaction.user, 'roles', []))
+            if not staff:
+                await interaction.response.send_message("Somente a equipe configurada pode assumir este ticket.", ephemeral=True); return
+            if row[2] and str(row[2]) != str(interaction.user.id):
+                await interaction.response.send_message(f"Este ticket já foi assumido por <@{row[2]}>.", ephemeral=True); return
+            con.execute("UPDATE hallow_tickets SET assigned_to=? WHERE id=? AND (assigned_to IS NULL OR assigned_to=?)", (str(interaction.user.id), row[0], str(interaction.user.id)))
+        category = interaction.channel.name.split(' • ', 1)[0]
+        embed = discord.Embed(title='✅ Ticket assumido', description=f'📋 **Atendente:** {interaction.user.mention}\n🎟️ **Ticket:** {category}\n⚠️ <@{row[1]}> Agora o atendimento está em andamento.', color=0x8B6CFF)
+        await interaction.response.send_message(embed=embed, allowed_mentions=discord.AllowedMentions(users=True))
+    @discord.ui.button(label="Fechar ticket", style=discord.ButtonStyle.danger, emoji="🔒", custom_id="hallow:ticket:thread:close")
+    async def close_thread(self, interaction, button):
+        await interaction.response.send_modal(TicketCloseModal())
+
 class HallowTicketCloseView(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
@@ -1499,6 +1540,7 @@ async def iniciar_api(bot):
     app["discord_bot"] = bot
     bot.add_view(HallowTicketPanelView())
     bot.add_view(HallowTicketCloseView())
+    bot.add_view(HallowTicketThreadView())
     app.router.add_get("/health", health)
     app.router.add_get("/api/servers", servers)
     app.router.add_get("/api/servers/{guild_id}", server_detail)
