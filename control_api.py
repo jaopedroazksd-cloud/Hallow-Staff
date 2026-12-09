@@ -133,6 +133,8 @@ def _init_event_storage():
         ticket_columns = {row[1] for row in con.execute("PRAGMA table_info(hallow_tickets)")}
         if "assigned_to" not in ticket_columns:
             con.execute("ALTER TABLE hallow_tickets ADD COLUMN assigned_to TEXT")
+        if "ticket_config_json" not in ticket_columns:
+            con.execute("ALTER TABLE hallow_tickets ADD COLUMN ticket_config_json TEXT NOT NULL DEFAULT '{}'")
         setting_columns = {row[1] for row in con.execute("PRAGMA table_info(hallow_ticket_settings)")}
         for name, declaration in {
             "archive_category_id": "TEXT",
@@ -1133,14 +1135,23 @@ async def close_ticket_process(interaction, reason):
 
 
 class HallowTicketThreadView(discord.ui.View):
-    def __init__(self):
+    def __init__(self, config=None):
         super().__init__(timeout=None)
+        config = config or {}
+        emoji_by_id = {
+            "hallow:ticket:thread:notify": config.get("ticket_button_notify_emoji", "🔔"),
+            "hallow:ticket:thread:claim": config.get("ticket_button_claim_emoji", "✅"),
+            "hallow:ticket:thread:close": config.get("ticket_button_close_emoji", "🔒"),
+        }
+        for item in self.children:
+            if isinstance(item, discord.ui.Button) and item.custom_id in emoji_by_id:
+                item.emoji = emoji_by_id[item.custom_id] or None
     @discord.ui.button(label="Notificar equipe", style=discord.ButtonStyle.primary, emoji="🔔", custom_id="hallow:ticket:thread:notify")
     async def notify_staff(self, interaction, button):
         if not interaction.guild or not isinstance(interaction.channel, discord.Thread):
             await interaction.response.send_message("Este botão só funciona no tópico de um ticket.", ephemeral=True); return
         with sqlite3.connect(DB_PATH, timeout=5) as con:
-            row = con.execute("SELECT support_role_ids FROM hallow_tickets WHERE guild_id=? AND channel_id=? AND status='open'", (str(interaction.guild.id), str(interaction.channel.id))).fetchone()
+            row = con.execute("SELECT support_role_ids,ticket_config_json FROM hallow_tickets WHERE guild_id=? AND channel_id=? AND status='open'", (str(interaction.guild.id), str(interaction.channel.id))).fetchone()
         if not row:
             await interaction.response.send_message("Ticket não encontrado ou já encerrado.", ephemeral=True); return
         try: role_ids = [int(x) for x in json.loads(row[0] or '[]') if str(x).isdigit()]
@@ -1155,7 +1166,7 @@ class HallowTicketThreadView(discord.ui.View):
         if not interaction.guild or not isinstance(interaction.channel, discord.Thread):
             await interaction.response.send_message("Este botão só funciona no tópico de um ticket.", ephemeral=True); return
         with sqlite3.connect(DB_PATH, timeout=5) as con:
-            row = con.execute("SELECT id,user_id,assigned_to,support_role_ids FROM hallow_tickets WHERE guild_id=? AND channel_id=? AND status='open'", (str(interaction.guild.id), str(interaction.channel.id))).fetchone()
+            row = con.execute("SELECT id,user_id,assigned_to,support_role_ids,ticket_config_json FROM hallow_tickets WHERE guild_id=? AND channel_id=? AND status='open'", (str(interaction.guild.id), str(interaction.channel.id))).fetchone()
             if not row:
                 await interaction.response.send_message("Ticket não encontrado ou já encerrado.", ephemeral=True); return
             try: allowed = {int(x) for x in json.loads(row[3] or '[]') if str(x).isdigit()}
@@ -1166,8 +1177,15 @@ class HallowTicketThreadView(discord.ui.View):
             if row[2] and str(row[2]) != str(interaction.user.id):
                 await interaction.response.send_message(f"Este ticket já foi assumido por <@{row[2]}>.", ephemeral=True); return
             con.execute("UPDATE hallow_tickets SET assigned_to=? WHERE id=? AND (assigned_to IS NULL OR assigned_to=?)", (str(interaction.user.id), row[0], str(interaction.user.id)))
-        category = interaction.channel.name.split(' • ', 1)[0]
-        embed = discord.Embed(title='✅ Ticket assumido', description=f'📋 **Atendente:** {interaction.user.mention}\n🎟️ **Ticket:** {category}\n⚠️ <@{row[1]}> Agora o atendimento está em andamento.', color=0x8B6CFF)
+        category = interaction.channel.name.split(" • ", 1)[0]
+        try: ui = json.loads(row[4] or "{}")
+        except (TypeError, ValueError): ui = {}
+        e_title = ui.get("ticket_emoji_claim_title", "✅")
+        e_staff = ui.get("ticket_emoji_staff", "📋")
+        e_category = ui.get("ticket_emoji_category", "🎟️")
+        e_user = ui.get("ticket_emoji_user", "⚠️")
+        description = f"{e_staff} **Atendente:** {interaction.user.mention}\n{e_category} **Ticket:** `{category}`\n{e_user} <@{row[1]}> Agora o atendimento está em andamento."
+        embed = discord.Embed(title=f"{e_title} Ticket assumido", description=description, color=0x8B6CFF)
         await interaction.response.send_message(embed=embed, allowed_mentions=discord.AllowedMentions(users=True))
     @discord.ui.button(label="Fechar ticket", style=discord.ButtonStyle.danger, emoji="🔒", custom_id="hallow:ticket:thread:close")
     async def close_thread(self, interaction, button):
