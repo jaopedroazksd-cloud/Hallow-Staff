@@ -9,7 +9,7 @@ import time
 from aiohttp import web
 import discord
 from util import DB_PATH
-from hallow_features import award_points, register_points, init_features, on_feature_member_join, on_feature_message
+from hallow_features import init_features, on_feature_member_join, on_feature_message
 
 
 def _authorized(request):
@@ -1016,10 +1016,7 @@ class HallowTicketCloseView(discord.ui.View):
             await interaction.response.send_message("Somente quem abriu o ticket ou a equipe autorizada pode fechá-lo.",ephemeral=True); return
         with sqlite3.connect(DB_PATH,timeout=5) as con:
             con.execute("UPDATE hallow_tickets SET status='closed',closed_at=?,closed_by=? WHERE id=?",(datetime.now(timezone.utc).isoformat(),str(interaction.user.id),row[0]))
-        point_message = ""
-        if row[2] and await register_points(interaction.client, interaction.guild.id, row[2], 1, "ticket_closed", row[0]):
-            point_message = f" <@{row[2]}> recebeu +1 ponto por ter assumido este ticket."
-        await interaction.response.send_message("Ticket fechado. Este canal será removido em alguns segundos." + point_message,ephemeral=True)
+        await interaction.response.send_message("Ticket fechado. Este canal será removido em alguns segundos.",ephemeral=True)
         if config.get("log_channel_id"):
             log=interaction.guild.get_channel(int(config["log_channel_id"]))
             if log:
