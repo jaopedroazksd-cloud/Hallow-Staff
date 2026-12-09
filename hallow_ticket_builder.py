@@ -627,10 +627,11 @@ async def open_ticket(interaction, option, panel_config=None):
         if cfg["ticket_message_image"].startswith(("http://", "https://")): embed.set_image(url=cfg["ticket_message_image"])
         if cfg["ticket_message_thumbnail"].startswith(("http://", "https://")): embed.set_thumbnail(url=cfg["ticket_message_thumbnail"])
         await channel.send(embed=embed, view=HallowTicketThreadView(cfg))
-        greeting_embed = discord.Embed(description=greeting, color=discord.Color.from_rgb(255, 255, 255))
+        greeting_embed = discord.Embed(
+            description=f"{greeting}\n-# {cfg['ticket_emoji_wait']} Por favor, aguarde enquanto um membro da nossa equipe venha lhe atender.",
+            color=discord.Color.from_rgb(255, 255, 255),
+        )
         await channel.send(embed=greeting_embed, allowed_mentions=discord.AllowedMentions(users=True))
-        wait_message = f"-# {cfg['ticket_emoji_wait']} Por favor, aguarde enquanto um membro da nossa equipe venha lhe atender."
-        await channel.send(wait_message)
         await interaction.followup.send(f"Seu ticket foi criado: {channel.mention}", ephemeral=True)
         _event("ticket_open", guild, f"Ticket {option['label']} criado por {interaction.user}")
     except (discord.HTTPException, sqlite3.Error) as error:
