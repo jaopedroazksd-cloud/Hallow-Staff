@@ -990,14 +990,14 @@ class HallowTicketCloseView(discord.ui.View):
             await interaction.response.send_message("Use este botão dentro de um servidor.", ephemeral=True); return
         config = _ticket_settings(interaction.guild.id)
         with sqlite3.connect(DB_PATH, timeout=5) as con:
-            row = con.execute("SELECT id,assigned_to,support_role_ids FROM hallow_tickets WHERE channel_id=? AND guild_id=? AND status='open'", (str(interaction.channel.id),str(interaction.guild.id))).fetchone()
+            row = con.execute("SELECT id,assigned_to,support_role_ids,option_id FROM hallow_tickets WHERE channel_id=? AND guild_id=? AND status='open'", (str(interaction.channel.id),str(interaction.guild.id))).fetchone()
             if not row:
                 await interaction.response.send_message("Ticket não encontrado ou já fechado.", ephemeral=True); return
             try:
                 allowed = {int(x) for x in json.loads(row[2] or "[]") if str(x).isdigit()}
             except (TypeError, ValueError):
                 allowed = set()
-            if not allowed:
+            if not allowed and not row[3]:
                 allowed = {int(x) for x in config.get("support_role_ids", []) if str(x).isdigit()}
             is_staff = interaction.user.id == interaction.guild.owner_id or interaction.user.guild_permissions.manage_channels or any(r.id in allowed for r in getattr(interaction.user, "roles", []))
             if not is_staff:
@@ -1011,7 +1011,7 @@ class HallowTicketCloseView(discord.ui.View):
         if interaction.guild is None or interaction.channel is None:
             await interaction.response.send_message("Este botão só funciona dentro de um servidor.", ephemeral=True); return
         with sqlite3.connect(DB_PATH, timeout=5) as con:
-            row=con.execute("SELECT id,user_id,assigned_to,support_role_ids FROM hallow_tickets WHERE channel_id=? AND guild_id=? AND status='open'",(str(interaction.channel.id),str(interaction.guild.id))).fetchone()
+            row=con.execute("SELECT id,user_id,assigned_to,support_role_ids,option_id FROM hallow_tickets WHERE channel_id=? AND guild_id=? AND status='open'",(str(interaction.channel.id),str(interaction.guild.id))).fetchone()
         if not row:
             await interaction.response.send_message("Este ticket já está fechado ou não foi reconhecido.",ephemeral=True); return
         config=_ticket_settings(interaction.guild.id)
@@ -1019,7 +1019,7 @@ class HallowTicketCloseView(discord.ui.View):
             allowed={int(x) for x in json.loads(row[3] or "[]") if str(x).isdigit()}
         except (TypeError,ValueError):
             allowed=set()
-        if not allowed:
+        if not allowed and not row[4]:
             allowed={int(x) for x in config.get("support_role_ids",[]) if str(x).isdigit()}
         is_owner=interaction.user.id==interaction.guild.owner_id
         is_staff=is_owner or any(role.id in allowed for role in getattr(interaction.user,"roles",[])) or interaction.user.guild_permissions.manage_channels
