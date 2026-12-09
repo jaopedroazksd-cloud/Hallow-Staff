@@ -252,13 +252,14 @@ class PublishView(discord.ui.View):
         except discord.HTTPException as error:
             await interaction.response.send_message(f"Falha ao publicar: {str(error)[:160]}", ephemeral=True)
             return
+        all_support_roles = sorted({rid.strip() for item in cfg["categories"] for rid in item["role_ids"].split(",") if rid.strip().isdigit()})
         with db() as con:
             con.execute("INSERT INTO hallow_ticket_panels VALUES(?,?,?,?,?,?)",
                         (panel_id, str(interaction.guild.id), str(channel.id), str(message.id),
                          json.dumps(cfg, ensure_ascii=False), datetime.now(timezone.utc).isoformat()))
             con.execute("""INSERT INTO hallow_ticket_settings(guild_id,enabled,category_id,log_channel_id,support_role_ids,panel_title,panel_text)
-                VALUES(?,1,?,NULL,'[]',?,?) ON CONFLICT(guild_id) DO UPDATE SET enabled=1,panel_title=excluded.panel_title,panel_text=excluded.panel_text""",
-                        (str(interaction.guild.id), cfg["categories"][0]["category_id"] or None, cfg["title"], cfg["description"]))
+                VALUES(?,1,?,NULL,?,?,?) ON CONFLICT(guild_id) DO UPDATE SET enabled=1,support_role_ids=excluded.support_role_ids,panel_title=excluded.panel_title,panel_text=excluded.panel_text""",
+                        (str(interaction.guild.id), cfg["categories"][0]["category_id"] or None, json.dumps(all_support_roles), cfg["title"], cfg["description"]))
         await interaction.response.edit_message(content=f"✅ Painel publicado em {channel.mention}.", embed=preview(cfg), view=None)
 
 
