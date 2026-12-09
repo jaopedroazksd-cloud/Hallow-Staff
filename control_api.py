@@ -1108,6 +1108,7 @@ async def close_ticket_process(interaction, reason):
                   "{atendente_id}": str(row[2] or "Não assumido"),
                   "{fechado_por}": interaction.user.mention, "{fechado_por_id}": str(interaction.user.id),
                   "{categoria}": ticket_category_name, "{categoria_id}": ticket_category_id,
+                  "{canal}": f"{ticket_category_name} • {channel.name} • {channel.id}",
                   "{motivo}": reason or "Não informado", "{servidor}": guild.name}
         for key, val in values.items():
             title, desc = title.replace(key, val), desc.replace(key, val)
