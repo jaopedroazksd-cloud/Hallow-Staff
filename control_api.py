@@ -1044,11 +1044,12 @@ async def _ticket_transcript(channel, opener_id, closed_by, reason):
 
 async def close_ticket_process(interaction, reason):
     guild, channel = interaction.guild, interaction.channel
-    if guild is None or not isinstance(channel, discord.TextChannel):
+    if guild is None or not isinstance(channel, (discord.TextChannel, discord.Thread)):
         await interaction.response.send_message("Este botão só funciona dentro de um ticket.", ephemeral=True); return
     config = _ticket_settings(guild.id)
-    original_category = channel.category
-    ticket_category_name = original_category.name if original_category else "Sem categoria"
+    parent_channel = channel.parent if isinstance(channel, discord.Thread) else channel
+    original_category = getattr(parent_channel, "category", None)
+    ticket_category_name = channel.name.split(" • ", 1)[0] if isinstance(channel, discord.Thread) else (original_category.name if original_category else "Sem categoria")
     ticket_category_id = str(original_category.id) if original_category else "Não categorizado"
     with sqlite3.connect(DB_PATH, timeout=5) as con:
         row = con.execute("SELECT id,user_id,assigned_to,support_role_ids,option_id,created_at FROM hallow_tickets WHERE channel_id=? AND guild_id=? AND status='open'",
@@ -1081,20 +1082,22 @@ async def close_ticket_process(interaction, reason):
         overwrite.add_reactions = False
         locked[target] = overwrite
     try:
-        archive_id = str(config.get("archive_category_id") or "")
-        archive = guild.get_channel(int(archive_id)) if archive_id.isdigit() else None
-        # Explicitly deny sending to the archive category's roles too, not only old channel overwrites.
-        if isinstance(archive, discord.CategoryChannel):
-            for target, overwrite in archive.overwrites.items():
-                overwrite.send_messages = False
-                overwrite.add_reactions = False
-                locked[target] = overwrite
-        everyone = locked.get(guild.default_role, discord.PermissionOverwrite())
-        everyone.send_messages = False
-        everyone.add_reactions = False
-        locked[guild.default_role] = everyone
-        await channel.edit(category=archive if isinstance(archive, discord.CategoryChannel) else channel.category,
-                           overwrites=locked, reason=f"Ticket arquivado por {interaction.user}")
+        if isinstance(channel, discord.Thread):
+            await channel.edit(archived=True, locked=True, reason=f"Ticket arquivado por {interaction.user}")
+        else:
+            archive_id = str(config.get("archive_category_id") or "")
+            archive = guild.get_channel(int(archive_id)) if archive_id.isdigit() else None
+            if isinstance(archive, discord.CategoryChannel):
+                for target, overwrite in archive.overwrites.items():
+                    overwrite.send_messages = False
+                    overwrite.add_reactions = False
+                    locked[target] = overwrite
+            everyone = locked.get(guild.default_role, discord.PermissionOverwrite())
+            everyone.send_messages = False
+            everyone.add_reactions = False
+            locked[guild.default_role] = everyone
+            await channel.edit(category=archive if isinstance(archive, discord.CategoryChannel) else channel.category,
+                               overwrites=locked, reason=f"Ticket arquivado por {interaction.user}")
     except discord.HTTPException as error:
         print(f"[Hallow Tickets] Falha ao arquivar canal: {error}")
     log_id = str(config.get("log_channel_id") or "")
