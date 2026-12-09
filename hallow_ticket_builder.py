@@ -604,7 +604,7 @@ async def open_ticket(interaction, option, panel_config=None):
             text = str(value or "")
             for key, val in variables.items(): text = text.replace(key, val)
             return text
-        greeting = f"{cfg['ticket_emoji_greeting']} Olá, {ticket_text('{usuario}')}. Em que podemos ajudar?\n{cfg['ticket_emoji_wait']} {ticket_text(cfg['ticket_message_description'])}"
+        greeting = f"{cfg['ticket_emoji_greeting']} Olá, {ticket_text('{usuario}')}. Em que podemos ajudar?\n{cfg['ticket_emoji_wait']} Por favor, aguarde enquanto um membro da nossa equipe venha lhe atender."
         embed = discord.Embed(title=ticket_text(cfg["ticket_message_title"]), description=f"{greeting}\n\n**Categoria:** {ticket_text(option['label'])}", color=int(cfg["ticket_message_color"].lstrip("#"), 16))
         if cfg["ticket_message_footer"]: embed.set_footer(text=ticket_text(cfg["ticket_message_footer"]))
         if cfg["ticket_message_image"].startswith(("http://", "https://")): embed.set_image(url=cfg["ticket_message_image"])
@@ -854,8 +854,8 @@ class TicketOpeningMessageModal(discord.ui.Modal, title="Mensagem dentro do tick
     title_text = discord.ui.TextInput(label="Título", max_length=256, default="Atendimento aberto")
     description_text = discord.ui.TextInput(
         label="Mensagem", style=discord.TextStyle.paragraph, max_length=1500,
-        default="Olá! Conte à equipe como podemos ajudar. Um atendente responderá assim que possível.",
-        placeholder="Variáveis: {usuario}, {categoria}, {canal}, {servidor}...")
+        default="Por favor, aguarde enquanto um membro da nossa equipe venha lhe atender.",
+        placeholder="Texto exibido abaixo da saudação automática.")
     color_text = discord.ui.TextInput(label="Cor HEX", max_length=7, default="#8B6CFF")
     footer_text = discord.ui.TextInput(label="Rodapé", max_length=2048, required=False,
                                        default="Aguarde o atendimento da equipe.")
