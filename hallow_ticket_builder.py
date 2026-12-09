@@ -29,6 +29,7 @@ DEFAULT = {
     "ticket_emoji_claim_title": "✅",
     "ticket_emoji_staff": "📋",
     "ticket_emoji_category": "🎟️",
+    "ticket_emoji_user": "⚠️",
     "button_style": "primary",
     "layout": "select",
     "categories": [
@@ -54,7 +55,7 @@ def init_ticket_builder():
 
 def clean(config):
     result = json.loads(json.dumps(DEFAULT))
-    for key in ("title", "title_emoji", "description", "description_emoji", "footer", "footer_emoji", "color", "image", "thumbnail", "ticket_message_title", "ticket_message_description", "ticket_message_color", "ticket_message_footer", "ticket_message_image", "ticket_message_thumbnail", "ticket_parent_channel_id", "ticket_emoji_greeting", "ticket_emoji_wait", "ticket_emoji_claim_title", "ticket_emoji_staff", "ticket_emoji_category", "layout", "button_style"):
+    for key in ("title", "title_emoji", "description", "description_emoji", "footer", "footer_emoji", "color", "image", "thumbnail", "ticket_message_title", "ticket_message_description", "ticket_message_color", "ticket_message_footer", "ticket_message_image", "ticket_message_thumbnail", "ticket_parent_channel_id", "ticket_emoji_greeting", "ticket_emoji_wait", "ticket_emoji_claim_title", "ticket_emoji_staff", "ticket_emoji_category", "ticket_emoji_user", "layout", "button_style"):
         if key in config:
             result[key] = str(config[key])[:4000]
     result["title"] = result["title"][:256] or "Central de atendimento"
@@ -922,6 +923,55 @@ class TicketFlowEmojiModal(discord.ui.Modal, title="Emojis do atendimento"):
             self.editor.config[key] = value
         await interaction.response.edit_message(content="Emojis do fluxo atualizados. Salve o rascunho ou publique o painel.", embed=preview(self.editor.config), view=self.editor)
 
+class TicketFlowEmojiTargetSelect(discord.ui.Select):
+    def __init__(self, manager):
+        self.manager = manager
+        options = [discord.SelectOption(label=label, value=key) for key, label in manager.labels.items()]
+        super().__init__(placeholder="Escolha qual emoji deseja configurar", options=options, row=0)
+    async def callback(self, interaction):
+        self.manager.target = self.values[0]
+        await interaction.response.edit_message(content=f"Campo selecionado: **{self.manager.labels[self.manager.target]}**. Agora escolha um emoji.", view=self.manager)
+
+class TicketFlowEmojiSelect(discord.ui.Select):
+    def __init__(self, manager):
+        self.manager = manager
+        emojis = list(manager.editor.guild.emojis)
+        start = manager.page * 25
+        options = [discord.SelectOption(label=e.name[:100], value=str(e.id), emoji=e) for e in emojis[start:start + 25]]
+        super().__init__(placeholder=f"Emojis do servidor • página {manager.page + 1}/{manager.pages}", options=options, row=1)
+    async def callback(self, interaction):
+        emoji = interaction.guild.get_emoji(int(self.values[0]))
+        if emoji is None:
+            await interaction.response.send_message("Esse emoji não está mais disponível no servidor.", ephemeral=True)
+            return
+        self.manager.editor.config[self.manager.target] = str(emoji)
+        await interaction.response.edit_message(content=f"Emoji {emoji} aplicado a **{self.manager.labels[self.manager.target]}**. Salve o rascunho ou publique o painel para aplicar.", embed=preview(self.manager.editor.config), view=self.manager)
+
+class TicketFlowEmojiManager(discord.ui.View):
+    labels = {"ticket_emoji_greeting": "Saudação", "ticket_emoji_wait": "Aviso de espera", "ticket_emoji_claim_title": "Título Ticket assumido", "ticket_emoji_staff": "Atendente", "ticket_emoji_category": "Ticket / categoria", "ticket_emoji_user": "Mensagem ao usuário"}
+    def __init__(self, editor, page=0, target="ticket_emoji_greeting"):
+        super().__init__(timeout=300)
+        self.editor, self.page, self.target = editor, page, target
+        self.pages = max(1, (len(editor.guild.emojis) + 24) // 25)
+        self.add_item(TicketFlowEmojiTargetSelect(self))
+        if editor.guild.emojis:
+            self.add_item(TicketFlowEmojiSelect(self))
+        self.previous.disabled = page <= 0
+        self.next.disabled = page >= self.pages - 1
+    async def interaction_check(self, interaction):
+        return await self.editor.interaction_check(interaction)
+    @discord.ui.button(label="Anterior", style=discord.ButtonStyle.secondary, row=2)
+    async def previous(self, interaction, button):
+        view = TicketFlowEmojiManager(self.editor, max(0, self.page - 1), self.target)
+        await interaction.response.edit_message(content=f"Emojis do servidor • página {view.page + 1}/{view.pages}. Campo: {view.labels[view.target]}.", view=view)
+    @discord.ui.button(label="Próxima", style=discord.ButtonStyle.secondary, row=2)
+    async def next(self, interaction, button):
+        view = TicketFlowEmojiManager(self.editor, min(self.pages - 1, self.page + 1), self.target)
+        await interaction.response.edit_message(content=f"Emojis do servidor • página {view.page + 1}/{view.pages}. Campo: {view.labels[view.target]}.", view=view)
+    @discord.ui.button(label="Voltar", style=discord.ButtonStyle.secondary, row=3)
+    async def back(self, interaction, button):
+        await interaction.response.edit_message(content="Configurações do canal de atendimentos.", embed=preview(self.editor.config), view=TicketThreadSettings(self.editor))
+
 class TicketParentChannelSelect(discord.ui.ChannelSelect):
     def __init__(self, editor):
         self.editor = editor
@@ -939,7 +989,8 @@ class TicketThreadSettings(discord.ui.View):
         return await self.editor.interaction_check(interaction)
     @discord.ui.button(label="Emojis da mensagem e do assumir", style=discord.ButtonStyle.primary, row=1)
     async def emojis(self, interaction, button):
-        await interaction.response.send_modal(TicketFlowEmojiModal(self.editor))
+        view = TicketFlowEmojiManager(self.editor)
+        await interaction.response.edit_message(content=f"Escolha o campo e selecione um emoji personalizado do servidor. Página 1/{view.pages}.", view=view)
     @discord.ui.button(label="Voltar ao editor", style=discord.ButtonStyle.secondary, row=1)
     async def back(self, interaction, button):
         await interaction.response.edit_message(content="Editor avançado de tickets.", embed=preview(self.editor.config), view=self.editor)
