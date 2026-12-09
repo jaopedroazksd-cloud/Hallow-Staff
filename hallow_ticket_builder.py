@@ -105,22 +105,79 @@ class PanelModal(discord.ui.Modal, title="Personalizar painel"):
     title_field = discord.ui.TextInput(label="Título", max_length=256)
     description_field = discord.ui.TextInput(label="Descrição", style=discord.TextStyle.paragraph, max_length=4000)
     footer_field = discord.ui.TextInput(label="Rodapé", required=False, max_length=200)
-    color_field = discord.ui.TextInput(label="Cor hexadecimal (ex.: #8B6CFF)", max_length=7)
     image_field = discord.ui.TextInput(label="URL do banner (horizontal)", required=False, max_length=500, placeholder="Cole o link de uma imagem deitada")
 
     def __init__(self, editor):
         super().__init__()
         self.editor = editor
         for field, key in ((self.title_field, "title"), (self.description_field, "description"),
-                           (self.footer_field, "footer"), (self.color_field, "color"), (self.image_field, "image")):
+                           (self.footer_field, "footer"), (self.image_field, "image")):
             field.default = editor.config[key]
 
     async def on_submit(self, interaction):
         self.editor.config.update({
             "title": self.title_field.value, "description": self.description_field.value,
-            "footer": self.footer_field.value, "color": self.color_field.value, "image": self.image_field.value})
+            "footer": self.footer_field.value, "image": self.image_field.value})
         self.editor.config = clean(self.editor.config)
         await interaction.response.edit_message(embed=preview(self.editor.config), view=self.editor)
+
+
+TICKET_EMBED_COLORS = [
+    ("Roxo Hallow", "#8B6CFF"), ("Vermelho", "#E74C3C"),
+    ("Vermelho escuro", "#992D22"), ("Rosa", "#EB459E"),
+    ("Rosa claro", "#FF8FA3"), ("Laranja", "#E67E22"),
+    ("Laranja claro", "#F39C12"), ("Dourado", "#F1C40F"),
+    ("Amarelo", "#FEE75C"), ("Verde", "#2ECC71"),
+    ("Verde escuro", "#1F8B4C"), ("Verde água", "#1ABC9C"),
+    ("Ciano", "#00B8D9"), ("Azul", "#3498DB"),
+    ("Azul claro", "#5DADE2"), ("Azul escuro", "#206694"),
+    ("Azul noite", "#2C3E50"), ("Índigo", "#5865F2"),
+    ("Roxo", "#9B59B6"), ("Lilás", "#B39DDB"),
+    ("Magenta", "#C71585"), ("Marrom", "#8E5A2B"),
+    ("Cinza", "#95A5A6"), ("Cinza escuro", "#607D8B"),
+    ("Preto", "#23272A"),
+]
+
+
+class TicketColorSelect(discord.ui.Select):
+    def __init__(self, editor):
+        self.editor = editor
+        options = [
+            discord.SelectOption(
+                label=name,
+                value=hex_color,
+                description=hex_color,
+                default=editor.config["color"].upper() == hex_color,
+            )
+            for name, hex_color in TICKET_EMBED_COLORS
+        ]
+        super().__init__(placeholder="Selecione uma cor pelo nome", options=options, row=0)
+
+    async def callback(self, interaction):
+        self.editor.config["color"] = self.values[0]
+        await interaction.response.edit_message(
+            content=f"Cor do embed: **{next(name for name, value in TICKET_EMBED_COLORS if value == self.values[0])}** ({self.values[0]}).",
+            embed=preview(self.editor.config),
+            view=TicketColorPicker(self.editor),
+        )
+
+
+class TicketColorPicker(discord.ui.View):
+    def __init__(self, editor):
+        super().__init__(timeout=300)
+        self.editor = editor
+        self.add_item(TicketColorSelect(editor))
+
+    async def interaction_check(self, interaction):
+        return await self.editor.interaction_check(interaction)
+
+    @discord.ui.button(label="Voltar ao editor", style=discord.ButtonStyle.secondary, row=1)
+    async def back(self, interaction, button):
+        await interaction.response.edit_message(
+            content="Editor • Prévia atualizada",
+            embed=preview(self.editor.config),
+            view=self.editor,
+        )
 
 
 class MediaModal(discord.ui.Modal, title="Imagens do painel"):
@@ -681,6 +738,14 @@ class TicketEditor(discord.ui.View):
     async def layout(self, interaction, button):
         self.config["layout"] = "buttons" if self.config["layout"] == "select" else "select"
         await interaction.response.edit_message(content="Formato atualizado.", embed=preview(self.config), view=self)
+
+    @discord.ui.button(label="Escolher cor", style=discord.ButtonStyle.primary, row=1)
+    async def choose_color(self, interaction, button):
+        await interaction.response.edit_message(
+            content="Escolha a cor do embed pelo nome. O código HEX aparece na descrição de cada opção.",
+            embed=preview(self.config),
+            view=TicketColorPicker(self),
+        )
 
     @discord.ui.button(label="Salvar rascunho", style=discord.ButtonStyle.secondary, row=1)
     async def save(self, interaction, button):
