@@ -621,12 +621,13 @@ async def open_ticket(interaction, option, panel_config=None):
             text = str(value or "")
             for key, val in variables.items(): text = text.replace(key, val)
             return text
-        greeting = f"{cfg['ticket_emoji_greeting']} Olá, {ticket_text('{usuario}')}. Em que podemos ajudar?\n{cfg['ticket_emoji_wait']} `Por favor, aguarde enquanto um membro da nossa equipe venha lhe atender.`"
-        embed = discord.Embed(description=f"{greeting}\n**Categoria:** {ticket_text(option['label'])}", color=int(cfg["ticket_message_color"].lstrip("#"), 16))
+        greeting = f"{cfg['ticket_emoji_greeting']} Olá, {ticket_text('{usuario}')}. Em que podemos ajudar?\n-# {cfg['ticket_emoji_wait']} Após solicitar um atendimento, aguarde um integrante da equipe respondê-lo(a). O atendimento é realizado de forma privada, contudo, somente integrantes da equipe terão acesso ao atendimento. Tenha ciência de que nossa equipe não se encontra presente 24 horas por dia; contudo, dentro dos horários citados acima, nossa equipe estará disponível para atendê-lo(a)."
+        embed = discord.Embed(title=ticket_text(cfg["ticket_message_title"]), description=f"**Categoria:** {ticket_text(option['label'])}", color=int(cfg["ticket_message_color"].lstrip("#"), 16))
         if cfg["ticket_message_footer"]: embed.set_footer(text=ticket_text(cfg["ticket_message_footer"]))
         if cfg["ticket_message_image"].startswith(("http://", "https://")): embed.set_image(url=cfg["ticket_message_image"])
         if cfg["ticket_message_thumbnail"].startswith(("http://", "https://")): embed.set_thumbnail(url=cfg["ticket_message_thumbnail"])
-        await channel.send(embed=embed, view=HallowTicketThreadView(cfg), allowed_mentions=discord.AllowedMentions(users=True))
+        await channel.send(embed=embed, view=HallowTicketThreadView(cfg))
+        await channel.send(greeting, allowed_mentions=discord.AllowedMentions(users=True))
         await interaction.followup.send(f"Seu ticket foi criado: {channel.mention}", ephemeral=True)
         _event("ticket_open", guild, f"Ticket {option['label']} criado por {interaction.user}")
     except (discord.HTTPException, sqlite3.Error) as error:
