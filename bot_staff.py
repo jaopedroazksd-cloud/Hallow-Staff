@@ -15,6 +15,7 @@ from hallow_ai import responder_hallow
 from control_api import iniciar_api, executar_comando_personalizado
 from hallow_features import feature_commands, feature_views, register_points, run_giveaway_scheduler
 from hallow_community import community_commands, process_community_message
+from hallow_ticket_builder import ticket_builder_commands, register_ticket_views
 
 TOKEN = os.getenv('DISCORD_TOKEN')  # o token vem de variável de ambiente
 COR = 0x5865F2
@@ -788,7 +789,7 @@ async def dashboard(interaction: discord.Interaction):
     await interaction.response.send_message(embed=embed, view=view)
 
 
-COMANDOS = [staff, ausencia, voltei, ausencias, aviso, avisos, remover_aviso, zerar_avisos, demitir, dashboard, help_hallow] + COMANDOS_EXTRAS + feature_commands() + community_commands()
+COMANDOS = [staff, ausencia, voltei, ausencias, aviso, avisos, remover_aviso, zerar_avisos, demitir, dashboard, help_hallow] + COMANDOS_EXTRAS + feature_commands() + community_commands() + ticket_builder_commands()
 
 
 # ============================================================
@@ -812,6 +813,7 @@ class Bot(discord.Client):
         self.add_view(TopicoView(modo='hierarquia'))
         for criar in VIEWS_EXTRAS:
             self.add_view(criar())
+        register_ticket_views(self)
 
     async def sincronizar_servidor(self, guild: discord.Guild):
         # registra os comandos direto no servidor (aparecem na hora)
