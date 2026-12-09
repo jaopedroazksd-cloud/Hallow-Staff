@@ -172,13 +172,21 @@ class PerformanceGroup(app_commands.Group):
         elif mode == "week":
             since = (now - timedelta(days=7)).isoformat()
         staff_ids = set()
-        for group in HIERARQUIA:
-            for role_id in group:
+        role_ids = {role_id for group in HIERARQUIA for role_id in group}
+        try:
+            async for member in interaction.guild.fetch_members(limit=None):
+                if not member.bot and any(role.id in role_ids for role in member.roles):
+                    staff_ids.add(member.id)
+        except (discord.Forbidden, discord.HTTPException):
+            for role_id in role_ids:
                 role = interaction.guild.get_role(role_id)
                 if role:
                     staff_ids.update(member.id for member in role.members if not member.bot)
+            if not staff_ids:
+                await interaction.followup.send("Não consegui listar toda a equipe. Ative Server Members Intent no Discord Developer Portal e configure INTENT_MEMBROS=1 no Railway.", ephemeral=True)
+                return
         if not staff_ids:
-            await interaction.followup.send("Não localizei membros nos cargos de HIERARQUIA. Confira os IDs dos cargos e se o Server Members Intent está ativado.", ephemeral=True)
+            await interaction.followup.send("Não localizei membros nos cargos configurados em HIERARQUIA. Confira os IDs dos cargos.", ephemeral=True)
             return
         gid = str(interaction.guild.id)
         stats = {}
