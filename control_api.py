@@ -1099,7 +1099,7 @@ async def close_ticket_process(interaction, reason):
                   "{canal}": f"{ticket_category_name} • {channel.name} • {channel.id}",
                   "{motivo}": reason or "Não informado", "{servidor}": guild.name}
         for key, val in values.items():
-            title, desc = title.replace(key, val), desc.replace(key, val)
+            desc = desc.replace(key, val)
         now_br = datetime.now(timezone(timedelta(hours=-3)))
         embed = discord.Embed(description=desc[:4000],
                               color=_ticket_color(config.get("log_color")), timestamp=now_br)
