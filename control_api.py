@@ -1133,8 +1133,8 @@ class HallowTicketThreadView(discord.ui.View):
                 item.emoji = emoji_by_id[item.custom_id] or None
     @discord.ui.button(label="Notificar equipe", style=discord.ButtonStyle.primary, emoji="🔔", custom_id="hallow:ticket:thread:notify")
     async def notify_staff(self, interaction, button):
-        if not interaction.guild or not isinstance(interaction.channel, discord.Thread):
-            await interaction.response.send_message("Este botão só funciona no tópico de um ticket.", ephemeral=True); return
+        if not interaction.guild or not isinstance(interaction.channel, (discord.TextChannel, discord.Thread)):
+            await interaction.response.send_message("Este botão só funciona dentro de um ticket.", ephemeral=True); return
         with sqlite3.connect(DB_PATH, timeout=5) as con:
             row = con.execute("SELECT support_role_ids,ticket_config_json FROM hallow_tickets WHERE guild_id=? AND channel_id=? AND status='open'", (str(interaction.guild.id), str(interaction.channel.id))).fetchone()
         if not row:
