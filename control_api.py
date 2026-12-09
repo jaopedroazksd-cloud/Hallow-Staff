@@ -1153,8 +1153,8 @@ class HallowTicketThreadView(discord.ui.View):
         await interaction.response.send_message(' '.join(role.mention for role in roles) + ' Um membro solicitou atendimento em ' + interaction.channel.mention, allowed_mentions=discord.AllowedMentions(roles=True))
     @discord.ui.button(label="Assumir ticket", style=discord.ButtonStyle.success, emoji="✅", custom_id="hallow:ticket:thread:claim")
     async def claim_thread(self, interaction, button):
-        if not interaction.guild or not isinstance(interaction.channel, discord.Thread):
-            await interaction.response.send_message("Este botão só funciona no tópico de um ticket.", ephemeral=True); return
+        if not interaction.guild or not isinstance(interaction.channel, (discord.TextChannel, discord.Thread)):
+            await interaction.response.send_message("Este botão só funciona dentro de um canal de ticket.", ephemeral=True); return
         with sqlite3.connect(DB_PATH, timeout=5) as con:
             row = con.execute("SELECT id,user_id,assigned_to,support_role_ids,ticket_config_json FROM hallow_tickets WHERE guild_id=? AND channel_id=? AND status='open'", (str(interaction.guild.id), str(interaction.channel.id))).fetchone()
             if not row:
