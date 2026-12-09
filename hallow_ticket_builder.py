@@ -621,8 +621,8 @@ async def open_ticket(interaction, option, panel_config=None):
             text = str(value or "")
             for key, val in variables.items(): text = text.replace(key, val)
             return text
-        greeting = f"{cfg['ticket_emoji_greeting']} Olá, {ticket_text('{usuario}')}. Em que podemos ajudar?\n{cfg['ticket_emoji_wait']} Por favor, aguarde enquanto um membro da nossa equipe venha lhe atender."
-        embed = discord.Embed(title=ticket_text(cfg["ticket_message_title"]), description=f"{greeting}\n\n**Categoria:** {ticket_text(option['label'])}", color=int(cfg["ticket_message_color"].lstrip("#"), 16))
+        greeting = f"{cfg['ticket_emoji_greeting']} Olá, {ticket_text('{usuario}')}. Em que podemos ajudar?\n{cfg['ticket_emoji_wait']} `Por favor, aguarde enquanto um membro da nossa equipe venha lhe atender.`"
+        embed = discord.Embed(description=f"{greeting}\n**Categoria:** {ticket_text(option['label'])}", color=int(cfg["ticket_message_color"].lstrip("#"), 16))
         if cfg["ticket_message_footer"]: embed.set_footer(text=ticket_text(cfg["ticket_message_footer"]))
         if cfg["ticket_message_image"].startswith(("http://", "https://")): embed.set_image(url=cfg["ticket_message_image"])
         if cfg["ticket_message_thumbnail"].startswith(("http://", "https://")): embed.set_thumbnail(url=cfg["ticket_message_thumbnail"])
