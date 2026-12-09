@@ -1093,6 +1093,19 @@ async def close_ticket_process(interaction, reason):
                   "{motivo}": reason or "Não informado", "{servidor}": guild.name}
         for key, val in values.items():
             desc = desc.replace(key, val)
+        # Aplica os emojis configurados aos respectivos rótulos do modelo de log.
+        emoji_labels = [
+            (config.get("log_emoji_ticket", "🎫"), ("**Canal:**", "**Ticket:**")),
+            (config.get("log_emoji_usuario", "👤"), ("**Aberto por:**", "**Usuário:**")),
+            (config.get("log_emoji_atendente", "🛠️"), ("**Assumido por:**", "**Atendente:**")),
+            (config.get("log_emoji_fechado_por", "🔒"), ("**Fechado por:**",)),
+            (config.get("log_emoji_motivo", "📝"), ("**Motivo:**",)),
+        ]
+        for emoji, labels in emoji_labels:
+            emoji = str(emoji or "").strip()
+            if emoji:
+                for label in labels:
+                    desc = desc.replace(label, f"{emoji} {label}")
         now_br = datetime.now(timezone(timedelta(hours=-3)))
         embed = discord.Embed(description=desc[:4000],
                               color=_ticket_color(config.get("log_color")))
@@ -1282,13 +1295,18 @@ async def control_tickets(request):
     if log_color.startswith("#"): log_color=log_color[1:]
     if len(log_color)!=6 or any(ch not in "0123456789abcdefABCDEF" for ch in log_color): return web.json_response({"error":"invalid_log_color"},status=400)
     button_label=str(body.get("transcript_button_label","Ver transcript")).strip()[:80] or "Ver transcript"
+    log_emoji_ticket=str(body.get("log_emoji_ticket","🎫")).strip()[:100] or "🎫"
+    log_emoji_usuario=str(body.get("log_emoji_usuario","👤")).strip()[:100] or "👤"
+    log_emoji_atendente=str(body.get("log_emoji_atendente","🛠️")).strip()[:100] or "🛠️"
+    log_emoji_fechado_por=str(body.get("log_emoji_fechado_por","🔒")).strip()[:100] or "🔒"
+    log_emoji_motivo=str(body.get("log_emoji_motivo","📝")).strip()[:100] or "📝"
     require_reason=bool(body.get("require_close_reason",False))
     enabled=bool(body.get("enabled",False))
     if enabled and not category: return web.json_response({"error":"category_required"},status=400)
     with sqlite3.connect(DB_PATH,timeout=5) as con:
-        con.execute("""INSERT INTO hallow_ticket_settings (guild_id,enabled,category_id,archive_category_id,log_channel_id,support_role_ids,panel_title,panel_text,log_title,log_description,log_color,transcript_button_label,require_close_reason)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(guild_id) DO UPDATE SET enabled=excluded.enabled,category_id=excluded.category_id,archive_category_id=excluded.archive_category_id,log_channel_id=excluded.log_channel_id,support_role_ids=excluded.support_role_ids,panel_title=excluded.panel_title,panel_text=excluded.panel_text,log_title=excluded.log_title,log_description=excluded.log_description,log_color=excluded.log_color,transcript_button_label=excluded.transcript_button_label,require_close_reason=excluded.require_close_reason""",
-        (gid,int(enabled),category_id or None,archive_id or None,log_id or None,json.dumps(sorted(set(clean))),title or "Central de atendimento",message or "Abra um ticket para falar com a equipe.",log_title,log_description,"#"+log_color.upper(),button_label,int(require_reason)))
+        con.execute("""INSERT INTO hallow_ticket_settings (guild_id,enabled,category_id,archive_category_id,log_channel_id,support_role_ids,panel_title,panel_text,log_title,log_description,log_color,transcript_button_label,require_close_reason,log_emoji_ticket,log_emoji_usuario,log_emoji_atendente,log_emoji_fechado_por,log_emoji_motivo)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(guild_id) DO UPDATE SET enabled=excluded.enabled,category_id=excluded.category_id,archive_category_id=excluded.archive_category_id,log_channel_id=excluded.log_channel_id,support_role_ids=excluded.support_role_ids,panel_title=excluded.panel_title,panel_text=excluded.panel_text,log_title=excluded.log_title,log_description=excluded.log_description,log_color=excluded.log_color,transcript_button_label=excluded.transcript_button_label,require_close_reason=excluded.require_close_reason,log_emoji_ticket=excluded.log_emoji_ticket,log_emoji_usuario=excluded.log_emoji_usuario,log_emoji_atendente=excluded.log_emoji_atendente,log_emoji_fechado_por=excluded.log_emoji_fechado_por,log_emoji_motivo=excluded.log_emoji_motivo""",
+        (gid,int(enabled),category_id or None,archive_id or None,log_id or None,json.dumps(sorted(set(clean))),title or "Central de atendimento",message or "Abra um ticket para falar com a equipe.",log_title,log_description,"#"+log_color.upper(),button_label,int(require_reason),log_emoji_ticket,log_emoji_usuario,log_emoji_atendente,log_emoji_fechado_por,log_emoji_motivo))
     _event("ticket_settings",guild,"Configuração de tickets atualizada")
     return web.json_response({"ok":True,"settings":_ticket_settings(guild.id)})
 
