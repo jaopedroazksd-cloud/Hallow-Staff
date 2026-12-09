@@ -1151,7 +1151,7 @@ class HallowTicketThreadView(discord.ui.View):
         if not roles:
             await interaction.response.send_message("Nenhum cargo de equipe foi configurado nesta categoria.", ephemeral=True); return
         await interaction.response.send_message(' '.join(role.mention for role in roles) + ' Um membro solicitou atendimento em ' + interaction.channel.mention, allowed_mentions=discord.AllowedMentions(roles=True))
-    @discord.ui.button(label="Assumir ticket", style=discord.ButtonStyle.success, emoji="✅", custom_id="hallow:ticket:thread:claim")
+    @discord.ui.button(label="Assumir ticket", style=discord.ButtonStyle.secondary, emoji="✅", custom_id="hallow:ticket:thread:claim")
     async def claim_thread(self, interaction, button):
         if not interaction.guild or not isinstance(interaction.channel, (discord.TextChannel, discord.Thread)):
             await interaction.response.send_message("Este botão só funciona dentro de um canal de ticket.", ephemeral=True); return
@@ -1186,7 +1186,7 @@ class HallowTicketThreadView(discord.ui.View):
 class HallowTicketCloseView(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
-    @discord.ui.button(label="Assumir ticket", style=discord.ButtonStyle.primary, emoji="🙋", custom_id="hallow:ticket:claim")
+    @discord.ui.button(label="Assumir ticket", style=discord.ButtonStyle.secondary, emoji="🙋", custom_id="hallow:ticket:claim")
     async def claim_ticket(self, interaction, button):
         if interaction.guild is None or interaction.channel is None:
             await interaction.response.send_message("Use este botão dentro de um servidor.", ephemeral=True); return
