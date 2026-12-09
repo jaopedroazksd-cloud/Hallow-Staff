@@ -66,7 +66,10 @@ def carregar_historico(guild_id, user_id):
         (guild_id, user_id, MAX_HISTORY),
         fetch=True,
     )
-    return [{"role": role, "content": content} for role, content iasync def gerar_config_ticket(pedido, guild_name="servidor", current_config=None):
+    return [{"role": role, "content": content} for role, content in rows]
+
+
+async def gerar_config_ticket(pedido, guild_name="servidor", current_config=None):
     """Gera ou refina uma configuração de tickets; nunca publica por conta própria."""
     aplicar_configuracao_control()
     if not ROTEIA_API_KEY:
