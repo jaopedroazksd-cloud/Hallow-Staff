@@ -123,7 +123,7 @@ async def gerar_config_ticket(pedido, guild_name="servidor", current_config=None
     result["layout"] = result.get("layout") if result.get("layout") in ("select", "buttons") else "select"
     color = str(result.get("color", "#5865F2"))
     result["color"] = color if re.fullmatch(r"#[0-9A-Fa-f]{6}", color) else "#5865F2"
-    return resultrn result
+    return result
 
 
 async def responder_hallow(message, bot_user):
