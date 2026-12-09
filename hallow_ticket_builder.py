@@ -614,6 +614,38 @@ class TicketAIModal(discord.ui.Modal, title="Assistente IA • Criar ticket"):
             )
 
 
+
+class TicketAIRefineModal(discord.ui.Modal, title="Hallow AI • Refinar rascunho"):
+    pedido = discord.ui.TextInput(label="O que deseja melhorar?", style=discord.TextStyle.paragraph, placeholder="Ex.: deixe mais profissional, separe denúncias de suporte e simplifique os textos...", max_length=1200, required=True)
+
+    def __init__(self, editor):
+        super().__init__()
+        self.editor = editor
+
+    async def on_submit(self, interaction):
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        try:
+            from hallow_ai import gerar_config_ticket
+            old_categories = self.editor.config.get("categories", [])
+            suggestion = await gerar_config_ticket(self.pedido.value, interaction.guild.name, self.editor.config)
+            categories = []
+            unused = list(old_categories)
+            for item in suggestion["categories"]:
+                label = str(item.get("label", "")).strip()[:80]
+                if not label:
+                    continue
+                match = next((x for x in unused if x.get("label", "").casefold() == label.casefold()), None)
+                if match:
+                    unused.remove(match)
+                categories.append({"key": match.get("key", uuid.uuid4().hex[:8]) if match else uuid.uuid4().hex[:8], "label": label, "description": str(item.get("description", "")).strip()[:90], "emoji": match.get("emoji", "") if match else "", "category_id": match.get("category_id", "") if match else "", "role_ids": match.get("role_ids", "") if match else ""})
+            cfg = self.editor.config
+            cfg.update({"title": str(suggestion.get("title", cfg["title"]))[:256], "description": str(suggestion.get("description", cfg["description"]))[:4000], "footer": str(suggestion.get("footer", cfg["footer"]))[:2048], "color": suggestion["color"], "layout": suggestion["layout"], "categories": categories + unused})
+            self.editor.config = clean(cfg)
+            await interaction.followup.send("✨ **Rascunho refinado!** Mantive as pastas, cargos e emojis das categorias que continuaram com o mesmo nome. Confira a prévia antes de publicar.", embed=preview(self.editor.config), view=self.editor, ephemeral=True)
+        except Exception as error:
+            print(f"[Hallow Tickets AI] {type(error).__name__}: {error}")
+            await interaction.followup.send(f"Não consegui refinar agora: {str(error)[:220]}", ephemeral=True)
+
 class TicketEditor(discord.ui.View):
     def __init__(self, owner_id, guild, config):
         super().__init__(timeout=900)
@@ -628,6 +660,10 @@ class TicketEditor(discord.ui.View):
     @discord.ui.button(label="Criar com IA", style=discord.ButtonStyle.success, row=0)
     async def ai_create(self, interaction, button):
         await interaction.response.send_modal(TicketAIModal(self))
+
+    @discord.ui.button(label="Refinar com IA", style=discord.ButtonStyle.success, row=3)
+    async def ai_refine(self, interaction, button):
+        await interaction.response.send_modal(TicketAIRefineModal(self))
 
     @discord.ui.button(label="Editar visual", style=discord.ButtonStyle.primary, row=0)
     async def edit_panel(self, interaction, button):
