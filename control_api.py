@@ -1074,6 +1074,16 @@ async def close_ticket_process(interaction, reason):
     try:
         archive_id = str(config.get("archive_category_id") or "")
         archive = guild.get_channel(int(archive_id)) if archive_id.isdigit() else None
+        # Explicitly deny sending to the archive category's roles too, not only old channel overwrites.
+        if isinstance(archive, discord.CategoryChannel):
+            for target, overwrite in archive.overwrites.items():
+                overwrite.send_messages = False
+                overwrite.add_reactions = False
+                locked[target] = overwrite
+        everyone = locked.get(guild.default_role, discord.PermissionOverwrite())
+        everyone.send_messages = False
+        everyone.add_reactions = False
+        locked[guild.default_role] = everyone
         await channel.edit(category=archive if isinstance(archive, discord.CategoryChannel) else channel.category,
                            overwrites=locked, reason=f"Ticket arquivado por {interaction.user}")
     except discord.HTTPException as error:
@@ -1096,7 +1106,7 @@ async def close_ticket_process(interaction, reason):
         embed.add_field(name="Fechado por", value=interaction.user.mention, inline=True)
         if reason: embed.add_field(name="Motivo", value=reason[:1024], inline=False)
         try:
-            sent = await log.send(embed=embed, file=transcript) if transcript else await log.send(embed=embed)
+            sent = await log.send(embed=embed, file=transcript, allowed_mentions=discord.AllowedMentions.none()) if transcript else await log.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
             if sent.attachments:
                 await sent.edit(view=TicketTranscriptLink(sent.attachments[0].url, config.get("transcript_button_label") or "Ver transcript"))
         except discord.HTTPException as error: print(f"[Hallow Tickets] Falha no log: {error}")
