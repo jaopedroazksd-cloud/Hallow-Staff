@@ -1,5 +1,7 @@
 import asyncio
 import hmac
+import html
+import io
 import json
 import os
 import sqlite3
@@ -131,6 +133,17 @@ def _init_event_storage():
         ticket_columns = {row[1] for row in con.execute("PRAGMA table_info(hallow_tickets)")}
         if "assigned_to" not in ticket_columns:
             con.execute("ALTER TABLE hallow_tickets ADD COLUMN assigned_to TEXT")
+        setting_columns = {row[1] for row in con.execute("PRAGMA table_info(hallow_ticket_settings)")}
+        for name, declaration in {
+            "archive_category_id": "TEXT",
+            "log_title": "TEXT NOT NULL DEFAULT 'Ticket encerrado'",
+            "log_description": "TEXT NOT NULL DEFAULT 'O atendimento foi encerrado e arquivado.'",
+            "log_color": "TEXT NOT NULL DEFAULT '#8B6CFF'",
+            "transcript_button_label": "TEXT NOT NULL DEFAULT 'Ver transcript'",
+            "require_close_reason": "INTEGER NOT NULL DEFAULT 0"
+        }.items():
+            if name not in setting_columns:
+                con.execute(f"ALTER TABLE hallow_ticket_settings ADD COLUMN {name} {declaration}")
 
 
 def _event(kind, guild, detail):
@@ -980,62 +993,144 @@ def _ticket_settings(guild_id):
     return data
 
 
+class TicketTranscriptLink(discord.ui.View):
+    def __init__(self, url, label):
+        super().__init__(timeout=None)
+        self.add_item(discord.ui.Button(label=label[:80], style=discord.ButtonStyle.link, url=url, emoji="📄"))
+
+
+class TicketCloseModal(discord.ui.Modal, title="Encerrar atendimento"):
+    reason = discord.ui.TextInput(label="Motivo do encerramento", style=discord.TextStyle.paragraph,
+                                  placeholder="Motivo (opcional)", max_length=700, required=False)
+    def __init__(self):
+        super().__init__()
+    async def on_submit(self, interaction):
+        await close_ticket_process(interaction, str(self.reason.value).strip())
+
+
+def _ticket_color(value):
+    raw = str(value or "#8B6CFF").strip().lstrip("#")
+    if len(raw) != 6 or any(c not in "0123456789abcdefABCDEF" for c in raw):
+        raw = "8B6CFF"
+    return int(raw, 16)
+
+
+async def _ticket_transcript(channel, opener_id, closed_by, reason):
+    rows = []
+    async for msg in channel.history(limit=None, oldest_first=True):
+        author = html.escape(f"{msg.author.display_name} (@{msg.author})")
+        body = html.escape(msg.content or "(mensagem sem texto)").replace("\\n", "<br>")
+        files = " ".join(f'<a href="{html.escape(a.url, quote=True)}">{html.escape(a.filename)}</a>' for a in msg.attachments)
+        embeds = " ".join(html.escape((e.title or "") + " " + (e.description or "")) for e in msg.embeds)
+        rows.append(f"<article><b>{author}</b> <small>{msg.created_at:%d/%m/%Y %H:%M UTC}</small><p>{body}</p>{files}<p>{embeds}</p></article>")
+    page = ("<!doctype html><html lang='pt-BR'><meta charset='utf-8'><meta name='viewport' content='width=device-width'>"
+            "<title>Transcript</title><style>body{font:15px system-ui;background:#17171c;color:#eee;padding:20px}"
+            "main{max-width:900px;margin:auto}article{background:#25252d;padding:12px;border-radius:9px;margin:10px 0;overflow-wrap:anywhere}"
+            "small{color:#aaa}a{color:#b5a4ff}</style><main><h1>Transcript do ticket</h1>"
+            f"<p>Canal: {html.escape(channel.name)} · Autor: {opener_id} · Encerrado por: {html.escape(closed_by.display_name)}"
+            f"<br>Motivo: {html.escape(reason or 'Não informado')}</p>{''.join(rows)}</main></html>")
+    data = page.encode("utf-8")
+    if len(data) > 7_500_000:
+        data = data[:7_500_000]
+    filename = "transcript-" + str(channel.id) + ".html"
+    return discord.File(io.BytesIO(data), filename=filename)
+
+
+async def close_ticket_process(interaction, reason):
+    guild, channel = interaction.guild, interaction.channel
+    if guild is None or not isinstance(channel, discord.TextChannel):
+        await interaction.response.send_message("Este botão só funciona dentro de um ticket.", ephemeral=True); return
+    config = _ticket_settings(guild.id)
+    with sqlite3.connect(DB_PATH, timeout=5) as con:
+        row = con.execute("SELECT id,user_id,assigned_to,support_role_ids,option_id,created_at FROM hallow_tickets WHERE channel_id=? AND guild_id=? AND status='open'",
+                          (str(channel.id), str(guild.id))).fetchone()
+    if not row:
+        await interaction.response.send_message("Ticket já fechado ou não reconhecido.", ephemeral=True); return
+    try: allowed = {int(x) for x in json.loads(row[3] or "[]") if str(x).isdigit()}
+    except (TypeError, ValueError): allowed = set()
+    if not allowed and not row[4]:
+        allowed = {int(x) for x in config.get("support_role_ids", []) if str(x).isdigit()}
+    staff = interaction.user.id == guild.owner_id or interaction.user.guild_permissions.manage_channels or any(
+        role.id in allowed for role in getattr(interaction.user, "roles", []))
+    if interaction.user.id != int(row[1]) and not staff:
+        await interaction.response.send_message("Somente o autor ou a equipe autorizada pode fechar.", ephemeral=True); return
+    if config.get("require_close_reason") and not reason:
+        await interaction.response.send_message("O motivo do fechamento é obrigatório.", ephemeral=True); return
+    await interaction.response.defer(ephemeral=True, thinking=True)
+    with sqlite3.connect(DB_PATH, timeout=5) as con:
+        cur = con.execute("UPDATE hallow_tickets SET status='closed',closed_at=?,closed_by=? WHERE id=? AND status='open'",
+                          (datetime.now(timezone.utc).isoformat(), str(interaction.user.id), row[0]))
+    if cur.rowcount != 1:
+        await interaction.followup.send("Este ticket já está sendo encerrado.", ephemeral=True); return
+    transcript = None
+    try: transcript = await _ticket_transcript(channel, row[1], interaction.user, reason)
+    except Exception as error: print(f"[Hallow Tickets] Transcript: {type(error).__name__}: {error}")
+    # Bloqueia envio em todos os overwrites atuais e mantém o histórico acessível.
+    locked = {}
+    for target, overwrite in channel.overwrites.items():
+        overwrite.send_messages = False
+        overwrite.add_reactions = False
+        locked[target] = overwrite
+    try:
+        archive_id = str(config.get("archive_category_id") or "")
+        archive = guild.get_channel(int(archive_id)) if archive_id.isdigit() else None
+        await channel.edit(category=archive if isinstance(archive, discord.CategoryChannel) else channel.category,
+                           overwrites=locked, reason=f"Ticket arquivado por {interaction.user}")
+    except discord.HTTPException as error:
+        print(f"[Hallow Tickets] Falha ao arquivar canal: {error}")
+    log_id = str(config.get("log_channel_id") or "")
+    log = guild.get_channel(int(log_id)) if log_id.isdigit() else None
+    if isinstance(log, discord.TextChannel):
+        title = str(config.get("log_title") or "Ticket encerrado")
+        desc = str(config.get("log_description") or "O atendimento foi encerrado e arquivado.")
+        values = {"{ticket}": channel.name, "{usuario}": f"<@{row[1]}>",
+                  "{atendente}": f"<@{row[2]}>" if row[2] else "Não assumido",
+                  "{fechado_por}": interaction.user.mention, "{motivo}": reason or "Não informado",
+                  "{servidor}": guild.name}
+        for key, val in values.items():
+            title, desc = title.replace(key, val), desc.replace(key, val)
+        embed = discord.Embed(title=title[:256], description=desc[:4000],
+                              color=_ticket_color(config.get("log_color")), timestamp=datetime.now(timezone.utc))
+        embed.add_field(name="Ticket", value=channel.mention, inline=True)
+        embed.add_field(name="Autor", value=f"<@{row[1]}>", inline=True)
+        embed.add_field(name="Fechado por", value=interaction.user.mention, inline=True)
+        if reason: embed.add_field(name="Motivo", value=reason[:1024], inline=False)
+        try:
+            sent = await log.send(embed=embed, file=transcript) if transcript else await log.send(embed=embed)
+            if sent.attachments:
+                await sent.edit(view=TicketTranscriptLink(sent.attachments[0].url, config.get("transcript_button_label") or "Ver transcript"))
+        except discord.HTTPException as error: print(f"[Hallow Tickets] Falha no log: {error}")
+    _event("ticket_close", guild, f"Ticket {channel.id} arquivado por {interaction.user}; motivo: {reason or 'não informado'}")
+    await interaction.followup.send("Ticket encerrado e arquivado. O canal foi bloqueado e o transcript foi enviado ao log, se configurado.", ephemeral=True)
+
+
 class HallowTicketCloseView(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
-
     @discord.ui.button(label="Assumir ticket", style=discord.ButtonStyle.primary, emoji="🙋", custom_id="hallow:ticket:claim")
-    async def claim_ticket(self, interaction: discord.Interaction, button: discord.ui.Button):
+    async def claim_ticket(self, interaction, button):
         if interaction.guild is None or interaction.channel is None:
             await interaction.response.send_message("Use este botão dentro de um servidor.", ephemeral=True); return
         config = _ticket_settings(interaction.guild.id)
         with sqlite3.connect(DB_PATH, timeout=5) as con:
-            row = con.execute("SELECT id,assigned_to,support_role_ids,option_id FROM hallow_tickets WHERE channel_id=? AND guild_id=? AND status='open'", (str(interaction.channel.id),str(interaction.guild.id))).fetchone()
+            row = con.execute("SELECT id,assigned_to,support_role_ids,option_id FROM hallow_tickets WHERE channel_id=? AND guild_id=? AND status='open'",
+                              (str(interaction.channel.id), str(interaction.guild.id))).fetchone()
             if not row:
                 await interaction.response.send_message("Ticket não encontrado ou já fechado.", ephemeral=True); return
-            try:
-                allowed = {int(x) for x in json.loads(row[2] or "[]") if str(x).isdigit()}
-            except (TypeError, ValueError):
-                allowed = set()
-            if not allowed and not row[3]:
-                allowed = {int(x) for x in config.get("support_role_ids", []) if str(x).isdigit()}
-            is_staff = interaction.user.id == interaction.guild.owner_id or interaction.user.guild_permissions.manage_channels or any(r.id in allowed for r in getattr(interaction.user, "roles", []))
-            if not is_staff:
-                await interaction.response.send_message("Somente a equipe autorizada para esta categoria pode assumir tickets.", ephemeral=True); return
+            try: allowed = {int(x) for x in json.loads(row[2] or "[]") if str(x).isdigit()}
+            except (TypeError, ValueError): allowed = set()
+            if not allowed and not row[3]: allowed = {int(x) for x in config.get("support_role_ids", []) if str(x).isdigit()}
+            staff = interaction.user.id == interaction.guild.owner_id or interaction.user.guild_permissions.manage_channels or any(r.id in allowed for r in getattr(interaction.user, "roles", []))
+            if not staff:
+                await interaction.response.send_message("Somente a equipe autorizada pode assumir tickets.", ephemeral=True); return
             if row[1] and str(row[1]) != str(interaction.user.id):
                 await interaction.response.send_message(f"Este ticket já foi assumido por <@{row[1]}>.", ephemeral=True); return
-            con.execute("UPDATE hallow_tickets SET assigned_to=? WHERE id=? AND (assigned_to IS NULL OR assigned_to=?)", (str(interaction.user.id),row[0],str(interaction.user.id)))
-        await interaction.response.send_message(f"🙋 {interaction.user.mention} assumiu este ticket. O ponto será concedido somente quando ele for fechado.", allowed_mentions=discord.AllowedMentions(users=True))
+            con.execute("UPDATE hallow_tickets SET assigned_to=? WHERE id=? AND (assigned_to IS NULL OR assigned_to=?)",
+                        (str(interaction.user.id), row[0], str(interaction.user.id)))
+        await interaction.response.send_message(f"🙋 {interaction.user.mention} assumiu este ticket.", allowed_mentions=discord.AllowedMentions(users=True))
     @discord.ui.button(label="Fechar ticket", style=discord.ButtonStyle.danger, emoji="🔒", custom_id="hallow:ticket:close")
-    async def close_ticket(self, interaction: discord.Interaction, button: discord.ui.Button):
-        if interaction.guild is None or interaction.channel is None:
-            await interaction.response.send_message("Este botão só funciona dentro de um servidor.", ephemeral=True); return
-        with sqlite3.connect(DB_PATH, timeout=5) as con:
-            row=con.execute("SELECT id,user_id,assigned_to,support_role_ids,option_id FROM hallow_tickets WHERE channel_id=? AND guild_id=? AND status='open'",(str(interaction.channel.id),str(interaction.guild.id))).fetchone()
-        if not row:
-            await interaction.response.send_message("Este ticket já está fechado ou não foi reconhecido.",ephemeral=True); return
-        config=_ticket_settings(interaction.guild.id)
-        try:
-            allowed={int(x) for x in json.loads(row[3] or "[]") if str(x).isdigit()}
-        except (TypeError,ValueError):
-            allowed=set()
-        if not allowed and not row[4]:
-            allowed={int(x) for x in config.get("support_role_ids",[]) if str(x).isdigit()}
-        is_owner=interaction.user.id==interaction.guild.owner_id
-        is_staff=is_owner or any(role.id in allowed for role in getattr(interaction.user,"roles",[])) or interaction.user.guild_permissions.manage_channels
-        if interaction.user.id!=int(row[1]) and not is_staff:
-            await interaction.response.send_message("Somente quem abriu o ticket ou a equipe autorizada pode fechá-lo.",ephemeral=True); return
-        with sqlite3.connect(DB_PATH,timeout=5) as con:
-            con.execute("UPDATE hallow_tickets SET status='closed',closed_at=?,closed_by=? WHERE id=?",(datetime.now(timezone.utc).isoformat(),str(interaction.user.id),row[0]))
-        await interaction.response.send_message("Ticket fechado. Este canal será removido em alguns segundos.",ephemeral=True)
-        if config.get("log_channel_id"):
-            log=interaction.guild.get_channel(int(config["log_channel_id"]))
-            if log:
-                try: await log.send(f"🔒 Ticket {interaction.channel.mention} fechado por {interaction.user.mention}.")
-                except discord.HTTPException: pass
-        await asyncio.sleep(5)
-        try: await interaction.channel.delete(reason=f"Ticket fechado por {interaction.user}")
-        except discord.HTTPException: pass
+    async def close_ticket(self, interaction, button):
+        await interaction.response.send_modal(TicketCloseModal())
 
 
 class HallowTicketPanelView(discord.ui.View):
