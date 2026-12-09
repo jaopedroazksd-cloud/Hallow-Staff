@@ -1116,7 +1116,10 @@ async def close_ticket_process(interaction, reason):
                               color=_ticket_color(config.get("log_color")))
         embed.set_footer(text=f"𝑯𝒂𝒍𝒍𝒐𝒘 𝑻𝒓𝒂𝒅𝒆𝒔 / 𝑪𝒉𝒓𝒊𝒔𝒕𝒎𝒂𝒔🎄 • {now_br.strftime('%d/%m/%Y • %H:%M')}")
         try:
-            sent = await log.send(embed=embed, file=transcript, allowed_mentions=discord.AllowedMentions(users=True)) if transcript else await log.send(embed=embed, allowed_mentions=discord.AllowedMentions(users=True))
+            # Inclui a menção no conteúdo da mesma mensagem para o Discord resolver
+            # o usuário também quando a referência aparece na descrição do embed.
+            opener_mention = f"<@{row[1]}>"
+            sent = await log.send(content=opener_mention, embed=embed, file=transcript, allowed_mentions=discord.AllowedMentions(users=True)) if transcript else await log.send(content=opener_mention, embed=embed, allowed_mentions=discord.AllowedMentions(users=True))
             if sent.attachments:
                 await sent.edit(view=TicketTranscriptLink(sent.attachments[0].url, config.get("transcript_button_label") or "O registro completo"))
         except discord.HTTPException as error: print(f"[Hallow Tickets] Falha no log: {error}")
