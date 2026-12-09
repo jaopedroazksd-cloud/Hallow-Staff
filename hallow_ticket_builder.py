@@ -780,7 +780,7 @@ class TicketEditor(discord.ui.View):
     @discord.ui.button(label="Fechamento e logs", style=discord.ButtonStyle.primary, row=3)
     async def lifecycle_settings(self, interaction, button):
         view = TicketLifecycleSettings(self)
-        await interaction.response.edit_message(content="## CONFIGURAÇÃO INTERNA DO TICKET\\nDefina a categoria de arquivamento, o canal de logs, a mensagem enviada com o transcript e a exigência de motivo.", embed=None, view=view)
+        await interaction.response.edit_message(content="## CONFIGURAÇÃO INTERNA DO TICKET\nDefina a categoria de arquivamento, o canal de logs, a mensagem enviada com o transcript e a exigência de motivo.", embed=None, view=view)
 
     @discord.ui.button(label="Editar visual", style=discord.ButtonStyle.primary, row=0)
     async def edit_panel(self, interaction, button):
