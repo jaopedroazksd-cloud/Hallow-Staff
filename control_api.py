@@ -985,9 +985,9 @@ def _ticket_settings(guild_id):
         con.row_factory = sqlite3.Row
         row = con.execute("SELECT * FROM hallow_ticket_settings WHERE guild_id=?", (str(guild_id),)).fetchone()
     if not row:
-        return {"guild_id":str(guild_id),"enabled":False,"category_id":None,"log_channel_id":None,"support_role_ids":[],"panel_title":"Central de atendimento","panel_text":"Abra um ticket para falar com a equipe."}
+        return {"guild_id":str(guild_id),"enabled":False,"category_id":None,"archive_category_id":None,"log_channel_id":None,"support_role_ids":[],"panel_title":"Central de atendimento","panel_text":"Abra um ticket para falar com a equipe.","log_title":"Ticket encerrado","log_description":"O atendimento foi encerrado e arquivado.","log_color":"#8B6CFF","transcript_button_label":"Ver transcript","require_close_reason":False}
     data=dict(row)
-    data["enabled"]=bool(data["enabled"])
+    data["enabled"]=bool(data["enabled"])\n    data["require_close_reason"]=bool(data.get("require_close_reason", 0))
     try: data["support_role_ids"]=json.loads(data["support_role_ids"] or "[]")
     except (TypeError,ValueError): data["support_role_ids"]=[]
     return data
@@ -1188,10 +1188,12 @@ async def control_tickets(request):
         return web.json_response(config)
     try: body=await request.json()
     except Exception: return web.json_response({"error":"invalid_json"},status=400)
-    category_id=str(body.get("category_id","")); log_id=str(body.get("log_channel_id",""))
+    category_id=str(body.get("category_id","")); archive_id=str(body.get("archive_category_id","")); log_id=str(body.get("log_channel_id",""))
     category=guild.get_channel(int(category_id)) if category_id.isdigit() else None
+    archive=guild.get_channel(int(archive_id)) if archive_id.isdigit() else None
     log=guild.get_channel(int(log_id)) if log_id.isdigit() else None
     if category_id and not isinstance(category,discord.CategoryChannel): return web.json_response({"error":"invalid_category"},status=400)
+    if archive_id and not isinstance(archive,discord.CategoryChannel): return web.json_response({"error":"invalid_archive_category"},status=400)
     if log_id and not isinstance(log,discord.TextChannel): return web.json_response({"error":"invalid_log_channel"},status=400)
     roles=body.get("support_role_ids",[])
     if not isinstance(roles,list) or len(roles)>20: return web.json_response({"error":"invalid_support_roles"},status=400)
@@ -1202,10 +1204,19 @@ async def control_tickets(request):
         clean.append(str(role.id))
     title=str(body.get("panel_title","Central de atendimento")).strip()[:100]
     message=str(body.get("panel_text","Abra um ticket para falar com a equipe.")).strip()[:1500]
+    log_title=str(body.get("log_title","Ticket encerrado")).strip()[:256] or "Ticket encerrado"
+    log_description=str(body.get("log_description","O atendimento foi encerrado e arquivado.")).strip()[:3500]
+    log_color=str(body.get("log_color","#8B6CFF")).strip()
+    if log_color.startswith("#"): log_color=log_color[1:]
+    if len(log_color)!=6 or any(ch not in "0123456789abcdefABCDEF" for ch in log_color): return web.json_response({"error":"invalid_log_color"},status=400)
+    button_label=str(body.get("transcript_button_label","Ver transcript")).strip()[:80] or "Ver transcript"
+    require_reason=bool(body.get("require_close_reason",False))
     enabled=bool(body.get("enabled",False))
     if enabled and not category: return web.json_response({"error":"category_required"},status=400)
     with sqlite3.connect(DB_PATH,timeout=5) as con:
-        con.execute("""INSERT INTO hallow_ticket_settings (guild_id,enabled,category_id,log_channel_id,support_role_ids,panel_title,panel_text) VALUES (?,?,?,?,?,?,?) ON CONFLICT(guild_id) DO UPDATE SET enabled=excluded.enabled,category_id=excluded.category_id,log_channel_id=excluded.log_channel_id,support_role_ids=excluded.support_role_ids,panel_title=excluded.panel_title,panel_text=excluded.panel_text""",(gid,int(enabled),category_id or None,log_id or None,json.dumps(sorted(set(clean))),title or "Central de atendimento",message or "Abra um ticket para falar com a equipe."))
+        con.execute("""INSERT INTO hallow_ticket_settings (guild_id,enabled,category_id,archive_category_id,log_channel_id,support_role_ids,panel_title,panel_text,log_title,log_description,log_color,transcript_button_label,require_close_reason)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(guild_id) DO UPDATE SET enabled=excluded.enabled,category_id=excluded.category_id,archive_category_id=excluded.archive_category_id,log_channel_id=excluded.log_channel_id,support_role_ids=excluded.support_role_ids,panel_title=excluded.panel_title,panel_text=excluded.panel_text,log_title=excluded.log_title,log_description=excluded.log_description,log_color=excluded.log_color,transcript_button_label=excluded.transcript_button_label,require_close_reason=excluded.require_close_reason""",
+        (gid,int(enabled),category_id or None,archive_id or None,log_id or None,json.dumps(sorted(set(clean))),title or "Central de atendimento",message or "Abra um ticket para falar com a equipe.",log_title,log_description,"#"+log_color.upper(),button_label,int(require_reason)))
     _event("ticket_settings",guild,"Configuração de tickets atualizada")
     return web.json_response({"ok":True,"settings":_ticket_settings(guild.id)})
 
