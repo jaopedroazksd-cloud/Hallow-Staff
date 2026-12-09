@@ -724,7 +724,7 @@ class TicketLogMessageModal(discord.ui.Modal, title="Mensagem de logs e transcri
     emoji_text = discord.ui.TextInput(
         label="Emojis dos campos (campo=emoji, um por linha)",
         style=discord.TextStyle.paragraph, max_length=500, required=False,
-        default="ticket=🎫\\nusuario=👤\\natendente=🛠️\\nfechado_por=🔒\\nmotivo=📝")
+        default="ticket=🎫\nusuario=👤\natendente=🛠️\nfechado_por=🔒\nmotivo=📝")
     def __init__(self, editor):
         super().__init__()
         self.editor = editor
@@ -747,7 +747,7 @@ class TicketLogMessageModal(discord.ui.Modal, title="Mensagem de logs e transcri
             transcript_button_label=self.button_text.value.strip() or "Ver transcript",
             **{"log_emoji_" + key: value for key, value in emojis.items()})
         await interaction.response.send_message(
-            "✅ Logs salvos! Emojis editáveis: ticket, usuario, atendente, fechado_por e motivo.\\n"
+            "✅ Logs salvos! Emojis editáveis: ticket, usuario, atendente, fechado_por e motivo.\n"
             "Variáveis: {ticket}, {ticket_id}, {usuario}, {usuario_id}, {atendente}, {atendente_id}, "
             "{fechado_por}, {fechado_por_id}, {motivo}, {servidor}.", ephemeral=True)
 
