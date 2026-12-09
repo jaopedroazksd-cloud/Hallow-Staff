@@ -1102,7 +1102,7 @@ async def close_ticket_process(interaction, reason):
             desc = desc.replace(key, val)
         now_br = datetime.now(timezone(timedelta(hours=-3)))
         embed = discord.Embed(description=desc[:4000],
-                              color=_ticket_color(config.get("log_color")), timestamp=now_br)
+                              color=_ticket_color(config.get("log_color")))
         embed.set_footer(text=f"𝑯𝒂𝒍𝒍𝒐𝒘 𝑻𝒓𝒂𝒅𝒆𝒔 / 𝑪𝒉𝒓𝒊𝒔𝒕𝒎𝒂𝒔🎄 • {now_br.strftime('%d/%m/%Y • %H:%M')}")
         try:
             sent = await log.send(embed=embed, file=transcript, allowed_mentions=discord.AllowedMentions.none()) if transcript else await log.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
