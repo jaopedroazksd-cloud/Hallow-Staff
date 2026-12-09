@@ -749,7 +749,7 @@ class TicketLogMessageModal(discord.ui.Modal, title="Mensagem de logs e transcri
         await interaction.response.send_message(
             "✅ Logs salvos! Emojis editáveis: ticket, usuario, atendente, fechado_por e motivo.\n"
             "Variáveis: {ticket}, {ticket_id}, {usuario}, {usuario_id}, {atendente}, {atendente_id}, "
-            "{fechado_por}, {fechado_por_id}, {categoria}, {categoria_id}, {motivo}, {servidor}.", ephemeral=True)
+            "{fechado_por}, {fechado_por_id}, {categoria}, {categoria_id}, {canal}, {motivo}, {servidor}.", ephemeral=True)
 
 
 class TicketLifecycleSettings(discord.ui.View):
