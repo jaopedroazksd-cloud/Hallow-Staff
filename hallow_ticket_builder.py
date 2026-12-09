@@ -627,7 +627,10 @@ async def open_ticket(interaction, option, panel_config=None):
         if cfg["ticket_message_image"].startswith(("http://", "https://")): embed.set_image(url=cfg["ticket_message_image"])
         if cfg["ticket_message_thumbnail"].startswith(("http://", "https://")): embed.set_thumbnail(url=cfg["ticket_message_thumbnail"])
         await channel.send(embed=embed, view=HallowTicketThreadView(cfg))
-        await channel.send(greeting, allowed_mentions=discord.AllowedMentions(users=True))
+        greeting_embed = discord.Embed(description=greeting, color=discord.Color.from_rgb(255, 255, 255))
+        await channel.send(embed=greeting_embed, allowed_mentions=discord.AllowedMentions(users=True))
+        wait_message = f"-# {cfg['ticket_emoji_wait']} Por favor, aguarde enquanto um membro da nossa equipe venha lhe atender."
+        await channel.send(wait_message)
         await interaction.followup.send(f"Seu ticket foi criado: {channel.mention}", ephemeral=True)
         _event("ticket_open", guild, f"Ticket {option['label']} criado por {interaction.user}")
     except (discord.HTTPException, sqlite3.Error) as error:
@@ -969,7 +972,7 @@ class TicketFlowEmojiSelect(discord.ui.Select):
         await interaction.response.edit_message(content=f"Emoji {emoji} aplicado a **{self.manager.labels[self.manager.target]}**. Salve o rascunho ou publique o painel para aplicar.", embed=preview(self.manager.editor.config), view=self.manager)
 
 class TicketFlowEmojiManager(discord.ui.View):
-    labels = {"ticket_emoji_greeting": "Saudação", "ticket_emoji_wait": "Aviso de espera", "ticket_emoji_claim_title": "Título Ticket assumido", "ticket_emoji_staff": "Atendente", "ticket_emoji_category": "Ticket / categoria", "ticket_emoji_user": "Mensagem ao usuário", "ticket_button_notify_emoji": "Botão Notificar equipe", "ticket_button_claim_emoji": "Botão Assumir ticket", "ticket_button_close_emoji": "Botão Fechar ticket"}
+    labels = {"ticket_emoji_greeting": "Saudação", "ticket_emoji_wait": "Emoji do aviso abaixo da saudação", "ticket_emoji_claim_title": "Título Ticket assumido", "ticket_emoji_staff": "Atendente", "ticket_emoji_category": "Ticket / categoria", "ticket_emoji_user": "Mensagem ao usuário", "ticket_button_notify_emoji": "Botão Notificar equipe", "ticket_button_claim_emoji": "Botão Assumir ticket", "ticket_button_close_emoji": "Botão Fechar ticket"}
     def __init__(self, editor, page=0, target="ticket_emoji_greeting"):
         super().__init__(timeout=300)
         self.editor, self.page, self.target = editor, page, target
