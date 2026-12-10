@@ -290,7 +290,7 @@ document.getElementById("applyModeration")?.addEventListener("click",async()=>{
   const target_id=document.getElementById("moderationTarget").value.trim();
   const reason=document.getElementById("moderationReason").value.trim();
   const status=document.getElementById("moderationStatus");
-  if(!id||!/^\\d{15,22}$/.test(target_id)){status.textContent="Selecione o servidor e informe um ID Discord válido.";return;}
+  if(!id||!/^\d{15,22}$/.test(target_id)){status.textContent="Selecione o servidor e informe um ID Discord válido.";return;}
   if(!window.confirm("Confirmar banimento do ID "+target_id+"?"))return;
   status.textContent="Processando banimento...";
   try{
