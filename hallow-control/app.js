@@ -446,11 +446,8 @@ function renderGuildTab(g,tab){
 async function renderGuildSettings(g){
   const out=document.getElementById("serverTabContent");if(!out)return;
   const textChannels=(g.channels||[]).filter(c=>c.type==="text");
-  try{
-    const response=await fetch("/api/bot/server-settings?id="+encodeURIComponent(g.id),{credentials:"same-origin",cache:"no-store"});
-    const data=await response.json();if(!response.ok)throw new Error(data.error||"Falha ao carregar configurações");
-    g.settings=data.settings||g.settings||{};
-  }catch(error){out.innerHTML='<div class="panel detail-panel"><h3>Configurações indisponíveis</h3><p class="detail-note">'+escapeHtml(error.message)+'</p></div>';return;}
+  // server_detail já entrega as configurações; não chamar GET /settings,
+  // pois a API do bot disponibiliza apenas PUT nesse endpoint.
   const cfg=g.settings||{};
   const options=(selected)=>'<option value="">'+(selected?"Canal padrão do bot":"Não configurado")+'</option>'+textChannels.map(c=>'<option value="'+escapeHtml(c.id)+'" '+(String(selected||"")===String(c.id)?"selected":"")+'># '+escapeHtml(c.name)+'</option>').join("");
   out.innerHTML='<form id="guildSettingsForm" class="panel detail-panel guild-settings-form"><h3>Configurações do servidor</h3><p class="detail-note">As alterações são salvas no banco do Hallow Staff e afetam somente este servidor.</p><label class="setting-toggle"><span><b>Mensagens de boas-vindas</b><small>Enviar automaticamente quando alguém entrar</small></span><input id="welcomeEnabled" type="checkbox" '+(cfg.welcome_enabled!==false?"checked":"")+'></label><label for="welcomeChannel">Canal de boas-vindas</label><select id="welcomeChannel" class="control-select">'+options(cfg.welcome_channel_id)+'</select><label for="logsChannel">Canal de logs da staff</label><select id="logsChannel" class="control-select">'+options(cfg.logs_channel_id)+'</select><button class="primary-btn" type="submit">Salvar configurações</button><small id="guildSettingsStatus" aria-live="polite"></small></form>';
