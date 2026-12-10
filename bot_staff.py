@@ -377,8 +377,8 @@ async def ausencia(interaction: discord.Interaction, dias: app_commands.Range[in
     ate = agora + dias * 86400
     motivo = motivo[:300]
     q(
-        'INSERT OR REPLACE INTO ausencias (user_id, ate, motivo, desde) VALUES (?, ?, ?, ?)',
-        (interaction.user.id, ate, motivo, agora),
+        'INSERT OR REPLACE INTO hallow_ausencias (guild_id, user_id, ate, motivo, desde) VALUES (?, ?, ?, ?, ?)',
+        (str(interaction.guild.id), interaction.user.id, ate, motivo, agora),
     )
     embed = discord.Embed(title='🏖️ Ausência registrada', color=COR)
     embed.add_field(name='Staff', value=interaction.user.mention)
@@ -390,11 +390,11 @@ async def ausencia(interaction: discord.Interaction, dias: app_commands.Range[in
 
 @app_commands.command(name='voltei', description='Encerra sua ausência da staff')
 async def voltei(interaction: discord.Interaction):
-    existe = q('SELECT 1 FROM ausencias WHERE user_id = ?', (interaction.user.id,), fetch=True)
+    existe = q('SELECT 1 FROM hallow_ausencias WHERE guild_id = ? AND user_id = ?', (str(interaction.guild.id), interaction.user.id), fetch=True)
     if not existe:
         await interaction.response.send_message('Você não tem ausência ativa.', ephemeral=True)
         return
-    q('DELETE FROM ausencias WHERE user_id = ?', (interaction.user.id,))
+    q('DELETE FROM hallow_ausencias WHERE guild_id = ? AND user_id = ?', (str(interaction.guild.id), interaction.user.id))
     await interaction.response.send_message('✅ Bem-vindo(a) de volta! Sua ausência foi encerrada.', ephemeral=True)
     await registrar_log(interaction.guild, content=f'✅ {interaction.user.mention} voltou da ausência.')
 
@@ -405,8 +405,8 @@ async def ausencias(interaction: discord.Interaction):
         await interaction.response.send_message(NEGADO, ephemeral=True)
         return
     agora = int(time.time())
-    q('DELETE FROM ausencias WHERE ate <= ?', (agora,))
-    rows = q('SELECT user_id, ate, motivo FROM ausencias ORDER BY ate', fetch=True)
+    q('DELETE FROM hallow_ausencias WHERE guild_id = ? AND ate <= ?', (str(interaction.guild.id), agora))
+    rows = q('SELECT user_id, ate, motivo FROM hallow_ausencias WHERE guild_id = ? ORDER BY ate', fetch=True)
     if not rows:
         await interaction.response.send_message('Nenhuma ausência ativa no momento.', ephemeral=True)
         return
@@ -432,11 +432,11 @@ async def aviso(
     motivo = motivo[:500]
     prova_url = prova.url if prova else None
     aviso_id = q(
-        'INSERT INTO avisos (user_id, autor_id, motivo, prova, ts) VALUES (?, ?, ?, ?, ?)',
-        (membro.id, interaction.user.id, motivo, prova_url, int(time.time())),
+        'INSERT INTO hallow_avisos (guild_id, user_id, autor_id, motivo, prova, ts) VALUES (?, ?, ?, ?, ?, ?)',
+        (str(interaction.guild.id), membro.id, interaction.user.id, motivo, prova_url, int(time.time())),
     )
     await register_points(interaction.client, interaction.guild.id, interaction.user.id, 1, 'warning_applied', aviso_id)
-    total = q('SELECT COUNT(*) FROM avisos WHERE user_id = ?', (membro.id,), fetch=True)[0][0]
+    total = q('SELECT COUNT(*) FROM hallow_avisos WHERE guild_id = ? AND user_id = ?', (str(interaction.guild.id), membro.id), fetch=True)[0][0]
 
     embed = discord.Embed(title=f'⚠️ Aviso {total}/{LIMITE_AVISOS}', color=COR_AVISO)
     embed.add_field(name='Membro', value=membro.mention)
@@ -451,7 +451,7 @@ async def aviso(
     await registrar_log(interaction.guild, embed=embed)
 
     if total >= LIMITE_AVISOS:
-        pings = ' '.join(f'<@&{rid}>' for rid in SUPERIORES)
+        pings = ' '.join(f'<@&{rid}>' for rid in cargos_superiores_ids(interaction.guild.id))
         alerta = f'🚨 {membro.mention} atingiu **{total}/{LIMITE_AVISOS}** avisos. {pings} avaliem o rebaixamento ou a expulsão.'
         if not await registrar_log(interaction.guild, content=alerta):
             try:
@@ -469,13 +469,13 @@ async def avisos(interaction: discord.Interaction, membro: Optional[discord.Memb
     if alvo.id != interaction.user.id and not eh_superior(interaction.user):
         await interaction.response.send_message(NEGADO, ephemeral=True)
         return
-    total = q('SELECT COUNT(*) FROM avisos WHERE user_id = ?', (alvo.id,), fetch=True)[0][0]
+    total = q('SELECT COUNT(*) FROM hallow_avisos WHERE guild_id = ? AND user_id = ?', (str(interaction.guild.id), alvo.id), fetch=True)[0][0]
     if total == 0:
         await interaction.response.send_message(f'{alvo.mention} não tem avisos.', ephemeral=True)
         return
     rows = q(
-        'SELECT id, autor_id, motivo, prova, ts FROM avisos WHERE user_id = ? ORDER BY id DESC LIMIT 15',
-        (alvo.id,),
+        'SELECT id, autor_id, motivo, prova, ts FROM hallow_avisos WHERE guild_id = ? AND user_id = ? ORDER BY id DESC LIMIT 15',
+        (str(interaction.guild.id), alvo.id),
         fetch=True,
     )
     linhas = []
@@ -498,11 +498,11 @@ async def remover_aviso(interaction: discord.Interaction, numero: int):
     if not eh_superior(interaction.user):
         await interaction.response.send_message(NEGADO, ephemeral=True)
         return
-    existe = q('SELECT user_id FROM avisos WHERE id = ?', (numero,), fetch=True)
+    existe = q('SELECT user_id FROM hallow_avisos WHERE guild_id = ? AND id = ?', (str(interaction.guild.id), numero), fetch=True)
     if not existe:
         await interaction.response.send_message('❌ Aviso não encontrado.', ephemeral=True)
         return
-    q('DELETE FROM avisos WHERE id = ?', (numero,))
+    q('DELETE FROM hallow_avisos WHERE guild_id = ? AND id = ?', (str(interaction.guild.id), numero))
     msg = f'🗑️ {interaction.user.mention} removeu o aviso `#{numero}` de <@{existe[0][0]}>.'
     await interaction.response.send_message(f'✅ Aviso `#{numero}` removido.', ephemeral=True)
     await registrar_log(interaction.guild, content=msg)
@@ -514,7 +514,7 @@ async def zerar_avisos(interaction: discord.Interaction, membro: discord.Member)
     if not eh_superior(interaction.user):
         await interaction.response.send_message(NEGADO, ephemeral=True)
         return
-    q('DELETE FROM avisos WHERE user_id = ?', (membro.id,))
+    q('DELETE FROM hallow_avisos WHERE guild_id = ? AND user_id = ?', (str(interaction.guild.id), membro.id))
     await interaction.response.send_message(f'✅ Avisos de {membro.mention} zerados.', ephemeral=True)
     await registrar_log(interaction.guild, content=f'🧼 {interaction.user.mention} zerou os avisos de {membro.mention}.')
 
