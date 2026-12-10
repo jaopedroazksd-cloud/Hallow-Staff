@@ -18,7 +18,7 @@ from hallow_community import community_commands, process_community_message
 from hallow_ticket_builder import ticket_builder_commands, register_ticket_views
 from hallow_moderation import moderation_commands, process_moderation_prefix
 from hallow_server_config import server_config_commands
-from util import get_guild_config, cargos_staff_ids
+from util import get_guild_config, cargos_staff_ids, cargos_superiores_ids
 
 TOKEN = os.getenv('DISCORD_TOKEN')  # o token vem de variável de ambiente
 COR = 0x5865F2
@@ -105,12 +105,20 @@ def linhas_cargos(guild, ids):
 
 
 def embed_hierarquia(guild):
-    texto = (
-        '# Cargos\n'
-        + linhas_cargos(guild, HIERARQUIA[0])
-        + '\n\n# Cargos — Segunda hierarquia <a:fogo1_central_store:1440107779409969275>\n\n'
-        + linhas_cargos(guild, HIERARQUIA[1])
-    )
+    cfg = get_guild_config(guild.id) if guild else {}
+    if cfg.get('staff_role_ids') or cfg.get('admin_role_ids'):
+        staff_ids = cargos_staff_ids(guild.id)
+        admin_ids = cargos_superiores_ids(guild.id)
+        staff_text = '\\n'.join(f'* <@&{rid}>' for rid in sorted(staff_ids, key=lambda rid: (guild.get_role(rid).position if guild.get_role(rid) else -1), reverse=True)) or '*Não configurado*'
+        admin_text = '\\n'.join(f'* <@&{rid}>' for rid in sorted(admin_ids, key=lambda rid: (guild.get_role(rid).position if guild.get_role(rid) else -1), reverse=True)) or '*Não configurado*'
+        texto = '# Cargos da equipe\\n' + staff_text + '\\n\\n# Liderança\\n' + admin_text
+    else:
+        texto = (
+            '# Cargos\\n'
+            + linhas_cargos(guild, HIERARQUIA[0])
+            + '\\n\\n# Cargos — Segunda hierarquia <a:fogo1_central_store:1440107779409969275>\\n\\n'
+            + linhas_cargos(guild, HIERARQUIA[1])
+        )
     return discord.Embed(description=texto[:4096], color=COR)
 
 
@@ -639,6 +647,7 @@ async def help_hallow(interaction: discord.Interaction):
         name='🏛️ Central da Staff',
         value=(
             '`/staff` — publica o painel interativo da equipe.\n'
+            '`/configurar_servidor` — associa cargos e canais próprios deste servidor.\n'
             'No painel: hierarquia, termos, funções e tags. '
             'As opções abrem tópicos privados; em Tags, o bot pode atualizar seu apelido.'
         ),
