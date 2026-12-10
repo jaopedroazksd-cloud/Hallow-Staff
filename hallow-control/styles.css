@@ -193,3 +193,34 @@
 .hallow-assign-footer small{color:var(--muted,#9296a7);font-size:11px;flex:1;min-width:180px}
 .hallow-assign-footer button:disabled{opacity:.45;cursor:not-allowed}
 @media(max-width:600px){.hallow-roles-panel{padding:15px}.hallow-roles-heading{align-items:flex-start;flex-direction:column}.hallow-assign-footer{align-items:stretch;flex-direction:column}.hallow-assign-footer button{width:100%}}
+
+
+/* Discord role permission manager */
+.role-manager-panel{padding:22px}
+.role-manager-layout{display:grid;grid-template-columns:minmax(230px,.75fr) minmax(0,1.5fr);gap:18px;align-items:start}
+.role-manager-list{display:grid;gap:7px;max-height:640px;overflow:auto}
+.role-manager-row{width:100%;display:flex;align-items:center;gap:10px;text-align:left;padding:12px;border:1px solid rgba(255,255,255,.08);border-radius:10px;background:#141621;color:var(--text);min-width:0}
+.role-manager-row:not(:disabled):hover{border-color:#8066c7;background:#1b1928}
+.role-manager-row:disabled{opacity:.55;cursor:not-allowed}
+.role-manager-copy{display:grid;gap:4px;flex:1;min-width:0}
+.role-manager-copy b{overflow-wrap:anywhere;font-size:11px}
+.role-manager-copy small{color:var(--muted);font-size:9px}
+.role-manager-arrow{font-size:20px;color:#a78bfa}
+.role-permission-editor{min-width:0;border:1px solid rgba(255,255,255,.08);border-radius:11px;padding:16px;background:#11131c}
+.role-permission-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.role-permission-head>div{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:5px 9px;min-width:0}
+.role-permission-head .role-dot{grid-row:span 2}
+.role-permission-head h3{margin:0;overflow-wrap:anywhere}
+.role-permission-head small{grid-column:2;color:var(--muted);font-size:9px}
+.role-permission-group{margin-top:18px}
+.role-permission-group h4{font:600 11px var(--display);color:#c9baff;margin:0 0 8px}
+.role-permission-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.role-permission-toggle{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px;border:1px solid rgba(255,255,255,.07);border-radius:8px;background:#171923;min-width:0}
+.role-permission-toggle span{display:grid;gap:3px;min-width:0}
+.role-permission-toggle b{font-size:10px;font-weight:600;overflow-wrap:anywhere}
+.role-permission-toggle small{font-size:8px;color:var(--muted);overflow-wrap:anywhere}
+.role-permission-toggle input{width:17px;height:17px;flex:0 0 auto;accent-color:#a78bfa}
+.role-permission-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:20px;padding-top:14px;border-top:1px solid rgba(255,255,255,.08)}
+.role-permission-actions small{color:var(--muted);font-size:10px;min-width:0}
+@media(max-width:850px){.role-manager-layout{grid-template-columns:1fr}.role-manager-list{max-height:280px}}
+@media(max-width:560px){.role-manager-panel{padding:14px}.role-permission-grid{grid-template-columns:1fr}.role-permission-actions{align-items:stretch;flex-direction:column}.role-permission-actions button{width:100%}}
