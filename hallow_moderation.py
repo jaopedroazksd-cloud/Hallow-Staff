@@ -245,8 +245,8 @@ async def ban(interaction: discord.Interaction, membro: discord.Member, motivo: 
 
 
 @app_commands.command(name="kick", description="Expulsa um membro com confirmação e registro de caso")
-@app_commands.describe(membro="Membro que será expulso", motivo="Motivo da expulsão")
-async def kick(interaction: discord.Interaction, membro: discord.Member, motivo: str):
+@app_commands.describe(membro="Membro que será expulso", motivo="Motivo da expulsão", prova="Evidência opcional")
+async def kick(interaction: discord.Interaction, membro: discord.Member, motivo: str, prova: discord.Attachment = None):
     if not interaction.guild:
         await interaction.response.send_message("Este comando só pode ser usado em um servidor.", ephemeral=True)
         return
@@ -255,17 +255,21 @@ async def kick(interaction: discord.Interaction, membro: discord.Member, motivo:
         await interaction.response.send_message(view=_v2("Ação não permitida", error, COR_ERRO), ephemeral=True)
         return
     motivo = motivo.strip()[:450] or "Motivo não informado"
+    evidence = prova.url if prova else None
+    confirm_body = f"**Alvo:** {membro} (`{membro.id}`)\n**Motivo:** {motivo}"
+    if evidence:
+        confirm_body += f"\n**Evidência:** [Abrir anexo]({evidence})"
     async def run(confirm_interaction):
         await interaction.guild.kick(membro, reason=f"Hallow | {interaction.user} ({interaction.user.id}) | {motivo}")
-        case_id, _ = _case(interaction.guild.id, membro.id, interaction.user.id, "KICK", motivo)
-        dm = await _notify_and_log(interaction.guild, membro, interaction.user, "KICK", motivo, case_id)
+        case_id, _ = _case(interaction.guild.id, membro.id, interaction.user.id, "KICK", motivo, evidence_url=evidence)
+        dm = await _notify_and_log(interaction.guild, membro, interaction.user, "KICK", motivo, case_id, evidence_url=evidence)
         await confirm_interaction.edit_original_response(view=_success_view("KICK", membro, interaction.user, motivo, case_id, dm_sent=dm))
-    await _ask_confirmation(interaction, "expulsão", f"**Alvo:** {membro} (`{membro.id}`)\n**Motivo:** {motivo}", run)
+    await _ask_confirmation(interaction, "expulsão", confirm_body, run)
 
 
 @app_commands.command(name="timeout", description="Aplica timeout de 1 minuto a 28 dias")
-@app_commands.describe(membro="Membro que receberá timeout", minutos="Duração em minutos (1 a 40320)", motivo="Motivo da punição")
-async def timeout_member(interaction: discord.Interaction, membro: discord.Member, minutos: app_commands.Range[int, 1, 40320], motivo: str):
+@app_commands.describe(membro="Membro que receberá timeout", minutos="Duração em minutos (1 a 40320)", motivo="Motivo da punição", prova="Evidência opcional")
+async def timeout_member(interaction: discord.Interaction, membro: discord.Member, minutos: app_commands.Range[int, 1, 40320], motivo: str, prova: discord.Attachment = None):
     if not interaction.guild:
         await interaction.response.send_message("Este comando só pode ser usado em um servidor.", ephemeral=True)
         return
@@ -274,17 +278,21 @@ async def timeout_member(interaction: discord.Interaction, membro: discord.Membe
         await interaction.response.send_message(view=_v2("Ação não permitida", error, COR_ERRO), ephemeral=True)
         return
     motivo = motivo.strip()[:450] or "Motivo não informado"
+    evidence = prova.url if prova else None
+    confirm_body = f"**Alvo:** {membro} (`{membro.id}`)\n**Duração:** {minutos} minuto(s)\n**Motivo:** {motivo}"
+    if evidence:
+        confirm_body += f"\n**Evidência:** [Abrir anexo]({evidence})"
     async def run(confirm_interaction):
         await membro.timeout(timedelta(minutes=minutos), reason=f"Hallow | {interaction.user} ({interaction.user.id}) | {motivo}")
-        case_id, _ = _case(interaction.guild.id, membro.id, interaction.user.id, "TIMEOUT", motivo, duration=minutos)
-        dm = await _notify_and_log(interaction.guild, membro, interaction.user, "TIMEOUT", motivo, case_id, duration=minutos)
+        case_id, _ = _case(interaction.guild.id, membro.id, interaction.user.id, "TIMEOUT", motivo, duration=minutos, evidence_url=evidence)
+        dm = await _notify_and_log(interaction.guild, membro, interaction.user, "TIMEOUT", motivo, case_id, duration=minutos, evidence_url=evidence)
         await confirm_interaction.edit_original_response(view=_success_view("TIMEOUT", membro, interaction.user, motivo, case_id, duration=minutos, dm_sent=dm))
-    await _ask_confirmation(interaction, "timeout", f"**Alvo:** {membro} (`{membro.id}`)\n**Duração:** {minutos} minuto(s)\n**Motivo:** {motivo}", run)
+    await _ask_confirmation(interaction, "timeout", confirm_body, run)
 
 
 @app_commands.command(name="untimeout", description="Remove o timeout de um membro")
-@app_commands.describe(membro="Membro que terá o timeout removido", motivo="Motivo da remoção")
-async def untimeout(interaction: discord.Interaction, membro: discord.Member, motivo: str = "Revisão da equipe"):
+@app_commands.describe(membro="Membro que terá o timeout removido", motivo="Motivo da remoção", prova="Evidência opcional")
+async def untimeout(interaction: discord.Interaction, membro: discord.Member, motivo: str = "Revisão da equipe", prova: discord.Attachment = None):
     if not interaction.guild:
         await interaction.response.send_message("Este comando só pode ser usado em um servidor.", ephemeral=True)
         return
@@ -296,17 +304,21 @@ async def untimeout(interaction: discord.Interaction, membro: discord.Member, mo
         await interaction.response.send_message(view=_v2("Nenhum timeout ativo", "Esse membro não possui timeout ativo.", COR_ERRO), ephemeral=True)
         return
     motivo = motivo.strip()[:450] or "Revisão da equipe"
+    evidence = prova.url if prova else None
+    confirm_body = f"**Alvo:** {membro} (`{membro.id}`)\n**Motivo:** {motivo}"
+    if evidence:
+        confirm_body += f"\n**Evidência:** [Abrir anexo]({evidence})"
     async def run(confirm_interaction):
         await membro.timeout(None, reason=f"Hallow | {interaction.user} ({interaction.user.id}) | {motivo}")
-        case_id, _ = _case(interaction.guild.id, membro.id, interaction.user.id, "UNTIMEOUT", motivo)
-        await _notify_and_log(interaction.guild, membro, interaction.user, "UNTIMEOUT", motivo, case_id)
+        case_id, _ = _case(interaction.guild.id, membro.id, interaction.user.id, "UNTIMEOUT", motivo, evidence_url=evidence)
+        await _notify_and_log(interaction.guild, membro, interaction.user, "UNTIMEOUT", motivo, case_id, evidence_url=evidence)
         await confirm_interaction.edit_original_response(view=_success_view("UNTIMEOUT", membro, interaction.user, motivo, case_id))
-    await _ask_confirmation(interaction, "remoção do timeout", f"**Alvo:** {membro} (`{membro.id}`)\n**Motivo:** {motivo}", run)
+    await _ask_confirmation(interaction, "remoção do timeout", confirm_body, run)
 
 
 @app_commands.command(name="unban", description="Remove o banimento de um usuário pelo ID")
-@app_commands.describe(usuario_id="ID numérico do usuário banido", motivo="Motivo da revisão")
-async def unban(interaction: discord.Interaction, usuario_id: str, motivo: str = "Revisão da equipe"):
+@app_commands.describe(usuario_id="ID numérico do usuário banido", motivo="Motivo da revisão", prova="Evidência opcional")
+async def unban(interaction: discord.Interaction, usuario_id: str, motivo: str = "Revisão da equipe", prova: discord.Attachment = None):
     if not interaction.guild:
         await interaction.response.send_message("Este comando só pode ser usado em um servidor.", ephemeral=True)
         return
@@ -325,13 +337,17 @@ async def unban(interaction: discord.Interaction, usuario_id: str, motivo: str =
         await interaction.response.send_message(view=_v2("Usuário não banido", "Não encontrei esse ID na lista de banidos deste servidor.", COR_ERRO), ephemeral=True)
         return
     motivo = motivo.strip()[:450] or "Revisão da equipe"
+    evidence = prova.url if prova else None
     user = entry.user
+    confirm_body = f"**Usuário:** {user} (`{user.id}`)\n**Motivo:** {motivo}"
+    if evidence:
+        confirm_body += f"\n**Evidência:** [Abrir anexo]({evidence})"
     async def run(confirm_interaction):
         await interaction.guild.unban(user, reason=f"Hallow | {interaction.user} ({interaction.user.id}) | {motivo}")
-        case_id, _ = _case(interaction.guild.id, user.id, interaction.user.id, "UNBAN", motivo)
-        await _notify_and_log(interaction.guild, user, interaction.user, "UNBAN", motivo, case_id)
+        case_id, _ = _case(interaction.guild.id, user.id, interaction.user.id, "UNBAN", motivo, evidence_url=evidence)
+        await _notify_and_log(interaction.guild, user, interaction.user, "UNBAN", motivo, case_id, evidence_url=evidence)
         await confirm_interaction.edit_original_response(view=_success_view("UNBAN", user, interaction.user, motivo, case_id))
-    await _ask_confirmation(interaction, "remoção do banimento", f"**Usuário:** {user} (`{user.id}`)\n**Motivo:** {motivo}", run)
+    await _ask_confirmation(interaction, "remoção do banimento", confirm_body, run)
 
 
 @app_commands.command(name="modhistorico", description="Consulta o dossiê de moderação de um usuário")
