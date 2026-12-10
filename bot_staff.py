@@ -40,7 +40,18 @@ ABERTOS: dict[tuple[int, str], int] = {}
 # ============================================================
 # Funções auxiliares
 # ============================================================
+def tags_ativas(guild):
+    if guild is None:
+        return False
+    cfg = get_guild_config(guild.id)
+    if 'tags_enabled' in cfg:
+        return bool(cfg['tags_enabled'])
+    return any(guild.get_role(rid) is not None for _, rid in TAGS)
+
+
 def tags_do_membro(membro):
+    if not tags_ativas(getattr(membro, 'guild', None)):
+        return []
     return [i for i, (_, rid) in enumerate(TAGS) if tem_cargo(membro, rid)]
 
 
@@ -126,6 +137,8 @@ def montar_embed(chave, guild=None, membro=None):
         return embed_hierarquia(guild)
     d = CENTRAL[chave]
     texto = d['texto']
+    if chave == 'tags' and not tags_ativas(guild):
+        texto = 'As tags não estão habilitadas neste servidor.'
     if chave == 'tags' and membro is not None and not tags_do_membro(membro):
         texto += '\n\n⚠️ Você não possui nenhum cargo de tag, então não há tag disponível para você.'
     return discord.Embed(title=d['titulo'], description=texto, color=COR)
@@ -256,19 +269,24 @@ class TopicoView(discord.ui.View):
 # Painel da Central
 # ============================================================
 class CentralSelect(discord.ui.Select):
-    def __init__(self):
+    def __init__(self, guild=None):
         options = [
             discord.SelectOption(label=d['label'], value=k, emoji=d['emoji'], description=d['desc'])
             for k, d in CENTRAL.items()
+            if k != 'tags' or tags_ativas(guild)
         ]
         super().__init__(custom_id='staff_central', placeholder='Selecione uma opção...', options=options)
 
     async def callback(self, interaction: discord.Interaction):
         chave = self.values[0]
+        guild = interaction.guild
+        if chave == 'tags' and not tags_ativas(guild):
+            await interaction.response.send_message('As tags não estão habilitadas neste servidor.', ephemeral=True)
+            return
         d = CENTRAL[chave]
         await interaction.response.defer(ephemeral=True)
         # reseta o menu para poder escolher a mesma opção de novo
-        await interaction.message.edit(view=CentralView())
+        await interaction.message.edit(view=CentralView(guild))
 
         guild = interaction.guild
         usuario = interaction.user
@@ -316,9 +334,9 @@ class CentralSelect(discord.ui.Select):
 
 
 class CentralView(discord.ui.View):
-    def __init__(self):
+    def __init__(self, guild=None):
         super().__init__(timeout=None)  # persistente: continua funcionando após reiniciar o bot
-        self.add_item(CentralSelect())
+        self.add_item(CentralSelect(guild))
 
 
 # ============================================================
@@ -336,9 +354,12 @@ async def staff(interaction: discord.Interaction):
     if not isinstance(target, discord.TextChannel):
         await interaction.response.send_message('O canal da Central configurado não existe mais. Use /configurar_servidor para ajustar.', ephemeral=True)
         return
-    embed = discord.Embed(title=TITULO_CENTRAL, description=TEXTO_CENTRAL, color=COR)
+    texto_central = TEXTO_CENTRAL
+    if not tags_ativas(interaction.guild):
+        texto_central = '\n'.join(linha for linha in texto_central.splitlines() if 'Tags' not in linha and '🏷️' not in linha)
+    embed = discord.Embed(title=TITULO_CENTRAL, description=texto_central, color=COR)
     try:
-        await target.send(embed=embed, view=CentralView())
+        await target.send(embed=embed, view=CentralView(interaction.guild))
     except discord.Forbidden:
         await interaction.response.send_message('Não tenho permissão para enviar mensagens no canal da Central configurado.', ephemeral=True)
         return
