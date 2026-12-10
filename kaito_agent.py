@@ -322,7 +322,7 @@ async def process_kaito_agent(message):
         await message.reply("Esse tipo de operação ainda não está disponível. Diga exatamente o que deseja alterar e em qual canal/cargo.",mention_author=False)
         return True
     # Verifica permissões do bot antes de solicitar confirmação e informa o nome exato.
-    required = ["manage_channels"] if action["action"] in ("create_channel","create_category","edit_channel","set_channel_permission") else ["manage_roles"]
+    required = [ACTION_PERMISSION[action["action"]]] if action.get("action") in ACTION_PERMISSION else []
     err=_bot_permission_error(message.guild,required)
     if err:
         await message.reply("⚠️ Não consigo executar ainda. "+err+" Depois disso, repita a ordem.",mention_author=False)
