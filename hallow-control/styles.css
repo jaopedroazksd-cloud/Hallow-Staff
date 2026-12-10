@@ -171,3 +171,25 @@
 @keyframes intro-snowfall{to{background-position:0 520px}}
 @keyframes intro-load{from{transform:translateX(-120%)}to{transform:translateX(340%)}}
 @media(prefers-reduced-motion:reduce){.intro-screen::before,.intro-screen::after,.intro-logo,.intro-content,.intro-kicker,.intro-title,.intro-subtitle,.intro-loader,.intro-snow,.intro-logo-wrap::after,.intro-loader i{animation:none!important}.intro-screen{transition:none}}
+
+
+/* Server role assignment */
+.hallow-roles-panel{padding:22px}
+.hallow-roles-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:16px}
+.hallow-roles-heading h3{margin:0 0 6px}
+.hallow-roles-list{display:grid;gap:0;max-height:520px;overflow:auto}
+.hallow-assign-role{display:flex;align-items:center;gap:12px;padding:12px 4px;cursor:default}
+.hallow-role-copy{display:grid;gap:4px;flex:1;min-width:0}
+.hallow-role-copy b{overflow-wrap:anywhere}
+.hallow-role-copy small{font-size:10px;color:var(--muted,#9296a7);overflow-wrap:anywhere}
+.role-access-ok{font-size:10px;color:#82d7aa;border:1px solid rgba(90,210,150,.22);background:rgba(70,190,125,.09);border-radius:999px;padding:5px 9px;white-space:nowrap}
+.role-no-access{font-size:10px;font-weight:700;letter-spacing:.02em;color:#ff8992;border:1px solid rgba(255,93,107,.28);background:rgba(220,55,72,.12);border-radius:999px;padding:5px 9px;white-space:nowrap}
+.hallow-role-check{width:17px;height:17px;accent-color:#a78bfa;cursor:pointer;flex:0 0 auto}
+.hallow-assign-form{border-top:1px solid rgba(255,255,255,.09);margin-top:18px;padding-top:18px;display:grid;gap:9px}
+.hallow-assign-form>label{font-size:12px;color:var(--text-secondary,#c5c7d1)}
+.hallow-assign-form input{width:100%;box-sizing:border-box;border:1px solid rgba(255,255,255,.12);border-radius:10px;background:#11131b;color:#f2f3f7;padding:12px 13px;font:inherit}
+.hallow-assign-form input:focus{outline:none;border-color:#9b7cff;box-shadow:0 0 0 3px rgba(155,124,255,.12)}
+.hallow-assign-footer{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.hallow-assign-footer small{color:var(--muted,#9296a7);font-size:11px;flex:1;min-width:180px}
+.hallow-assign-footer button:disabled{opacity:.45;cursor:not-allowed}
+@media(max-width:600px){.hallow-roles-panel{padding:15px}.hallow-roles-heading{align-items:flex-start;flex-direction:column}.hallow-assign-footer{align-items:stretch;flex-direction:column}.hallow-assign-footer button{width:100%}}
