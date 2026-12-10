@@ -1539,58 +1539,55 @@ async def control_community(request):
 
 
 async def control_moderation(request):
-    if not _authorized(request): return web.json_response({"error":"unauthorized"},status=401)
-    bot=request.app["discord_bot"]; gid=str(request.query.get("guild_id",""))
-    guild=bot.get_guild(int(gid)) if gid.isdigit() else None
-    if guild is None: return web.json_response({"error":"server_not_found"},status=404)
-    uid=request.headers.get("X-Hallow-User-Id","")
-    if not await _resolve_access(request,guild,"manage_moderation"): return web.json_response({"error":"forbidden"},status=403)
-    if request.method=="GET":
-        with sqlite3.connect(DB_PATH,timeout=5) as con:
-            rows=con.execute("SELECT id,target_id,moderator_id,action,reason,duration_minutes,created_at FROM hallow_moderation_cases WHERE guild_id=? ORDER BY id DESC LIMIT 50",(gid,)).fetchall()
-        return web.json_response({"cases":[{"id":r[0],"target_id":r[1],"moderator_id":r[2],"action":r[3],"reason":r[4],"duration_minutes":r[5],"created_at":r[6]} for r in rows]})
-    try: body=await request.json()
-    except Exception: return web.json_response({"error":"invalid_json"},status=400)
-    action=str(body.get("action","")).lower(); target_id=str(body.get("target_id","")); reason=str(body.get("reason","")).strip()[:500] or "Ação aplicada pela Hallow Control"
-    if not target_id.isdigit() or action not in ("timeout","kick","ban","unban"): return web.json_response({"error":"invalid_action_or_target"},status=400)
-    if target_id==uid: return web.json_response({"error":"cannot_moderate_self"},status=400)
-    duration_minutes=None
-    if action=="timeout":
-        try: duration_minutes=int(body.get("duration_minutes",10))
-        except (TypeError,ValueError): return web.json_response({"error":"invalid_duration"},status=400)
-        if not 1<=duration_minutes<=40320: return web.json_response({"error":"duration_must_be_1_to_40320"},status=400)
-    moderator=guild.get_member(int(uid)) if uid.isdigit() else None
-    if moderator is None:
-        try: moderator=await guild.fetch_member(int(uid))
-        except (discord.NotFound,discord.Forbidden,discord.HTTPException): return web.json_response({"error":"moderator_not_found"},status=403)
+    if not _authorized(request):
+        return web.json_response({"error": "unauthorized"}, status=401)
+    uid = request.headers.get("X-Hallow-User-Id", "")
+    if not _is_global_owner(uid, request):
+        return web.json_response({"error": "owner_only"}, status=403)
+    bot = request.app["discord_bot"]
+    gid = str(request.query.get("guild_id", ""))
+    guild = bot.get_guild(int(gid)) if gid.isdigit() else None
+    if guild is None:
+        return web.json_response({"error": "server_not_found"}, status=404)
+    if request.method == "GET":
+        with sqlite3.connect(DB_PATH, timeout=5) as con:
+            rows = con.execute(
+                "SELECT id,target_id,moderator_id,action,reason,duration_minutes,created_at FROM hallow_moderation_cases WHERE guild_id=? AND action='ban' ORDER BY id DESC LIMIT 50",
+                (gid,)
+            ).fetchall()
+        return web.json_response({"cases": [
+            {"id": r[0], "target_id": r[1], "moderator_id": r[2], "action": r[3],
+             "reason": r[4], "duration_minutes": r[5], "created_at": r[6]}
+            for r in rows
+        ]})
     try:
-        if action=="unban":
-            await guild.unban(discord.Object(id=int(target_id)),reason=reason)
-        else:
-            target=guild.get_member(int(target_id))
-            if target is None: return web.json_response({"error":"member_not_found"},status=404)
-            if target.id==guild.owner_id or (guild.me and target.top_role>=guild.me.top_role): return web.json_response({"error":"bot_role_hierarchy_blocked"},status=403)
-            if moderator.id!=guild.owner_id and target.top_role>=moderator.top_role: return web.json_response({"error":"moderator_role_hierarchy_blocked"},status=403)
-            if action=="timeout":
-                await target.timeout(timedelta(minutes=duration_minutes),reason=reason)
-            elif action=="kick":
-                await target.kick(reason=reason)
-            elif action=="ban":
-                await target.ban(reason=reason,delete_message_seconds=0)
-        with sqlite3.connect(DB_PATH,timeout=5) as con:
-            cur = con.execute("INSERT INTO hallow_moderation_cases (guild_id,target_id,moderator_id,action,reason,duration_minutes,created_at) VALUES (?,?,?,?,?,?,?)",(gid,target_id,uid,action,reason,duration_minutes,datetime.now(timezone.utc).isoformat()))
-            case_id = cur.lastrowid
-        score = 1 if action == "timeout" else 2 if action in ("kick", "ban") else 0
-        if score:
-            await register_points(bot, guild.id, uid, score, "moderation_" + action, case_id)
-        _event("moderation_"+action,guild,f"{action} aplicado ao usuário {target_id} por {moderator}")
-        return web.json_response({"ok":True,"action":action,"target_id":target_id})
+        body = await request.json()
+    except Exception:
+        return web.json_response({"error": "invalid_json"}, status=400)
+    action = str(body.get("action", "")).lower()
+    target_id = str(body.get("target_id", ""))
+    reason = str(body.get("reason", "")).strip()[:500] or "Banimento aplicado pela Hallow Control"
+    if action != "ban" or not target_id.isdigit() or not 15 <= len(target_id) <= 22:
+        return web.json_response({"error": "invalid_action_or_target"}, status=400)
+    if target_id == uid:
+        return web.json_response({"error": "cannot_ban_owner_account"}, status=400)
+    try:
+        # Ban by Discord ID: works even if the account is not currently in the server.
+        # No DM or public-channel message is sent by this operation.
+        await guild.ban(discord.Object(id=int(target_id)), reason=reason, delete_message_seconds=0)
+        with sqlite3.connect(DB_PATH, timeout=5) as con:
+            con.execute(
+                "INSERT INTO hallow_moderation_cases (guild_id,target_id,moderator_id,action,reason,duration_minutes,created_at) VALUES (?,?,?,?,?,?,?)",
+                (gid, target_id, uid, "ban", reason, None, datetime.now(timezone.utc).isoformat())
+            )
+        _event("moderation_ban", guild, f"Banimento do usuário {target_id} executado pela Hallow Control")
+        return web.json_response({"ok": True, "action": "ban", "target_id": target_id, "notifications_sent": False})
     except discord.Forbidden:
-        return web.json_response({"error":"bot_permission_or_role_hierarchy"},status=403)
+        return web.json_response({"error": "bot_missing_ban_members_permission"}, status=403)
     except discord.NotFound:
-        return web.json_response({"error":"target_not_found"},status=404)
+        return web.json_response({"error": "target_not_found"}, status=404)
     except discord.HTTPException as error:
-        return web.json_response({"error":"discord_api_error","detail":str(error)[:200]},status=502)
+        return web.json_response({"error": "discord_api_error", "detail": str(error)[:200]}, status=502)
 
 
 def _is_global_owner(user_id, request=None):
@@ -1704,13 +1701,13 @@ async def _access_middleware(request, handler):
         if guild is None:
             return web.json_response({"error": "server_not_found"}, status=404)
         if len(parts) == 4 and parts[3] == "access":
-            if not (_is_global_owner(user_id, request) or str(guild.owner_id) == user_id):
+            if not _is_global_owner(user_id, request):
                 return web.json_response({"error": "owner_only"}, status=403)
         elif len(parts) == 5 and parts[3] == "roles" and parts[4] == "assign":
-            if request.method != "POST" or not (_is_global_owner(user_id, request) or str(guild.owner_id) == user_id):
+            if request.method != "POST" or not _is_global_owner(user_id, request):
                 return web.json_response({"error": "owner_only"}, status=403)
         elif len(parts) == 6 and parts[3] == "roles" and parts[5] == "permissions":
-            if request.method != "PUT" or not (_is_global_owner(user_id, request) or str(guild.owner_id) == user_id):
+            if request.method != "PUT" or not _is_global_owner(user_id, request):
                 return web.json_response({"error": "owner_only"}, status=403)
         else:
             permission = "view_servers"
