@@ -123,14 +123,16 @@ async def _interpret(text, guild=None):
     context = ""
     if guild is not None:
         categories = [c.name for c in guild.categories]
-        roles = [{"name": r.name, "id": r.id} for r in guild.roles if not r.is_default() and not r.managed]
+        channels = [{"name": ch.name, "id": ch.id, "type": type(ch).__name__, "category": ch.category.name if ch.category else None} for ch in list(guild.channels)[:60]]
+        members = [{"name": m.display_name, "username": str(m), "id": m.id} for m in list(guild.members)[:30]]
+        roles = [{"name": r.name, "id": r.id, "position": r.position} for r in guild.roles if not r.is_default() and not r.managed]
         try:
             admin_ids = cargos_superiores_ids(guild.id)
         except Exception:
             admin_ids = set()
         configured_admins = [{"name": guild.get_role(rid).name, "id": rid} for rid in admin_ids if guild.get_role(rid)]
         context = "\n\nCONTEXTO REAL DO SERVIDOR:\n" + json.dumps({"categories":categories,"channels":channels,"members":members,"roles":roles,"configured_admin_roles":configured_admins},ensure_ascii=False)
-    payload = {"model": ROTEIA_MODEL, "messages": [{"role":"system","content":SYSTEM},{"role":"user","content":str(text)[:2200]+context}], "max_tokens":700, "temperature":0}
+    payload = {"model": ROTEIA_MODEL, "messages": [{"role":"system","content":SYSTEM},{"role":"user","content":str(text)[:2200]+context}], "max_tokens":3000, "temperature":0}
     headers = {"Authorization": f"Bearer {ROTEIA_API_KEY}", "Content-Type":"application/json"}
     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=40)) as session:
         async with session.post(ROTEIA_URL, headers=headers, json=payload) as response:
@@ -635,7 +637,13 @@ async def process_kaito_agent(message):
         await message.reply("Você precisa ter a permissão administrativa correspondente à ação solicitada (por exemplo, Gerenciar Canais, Gerenciar Cargos ou Banir Membros).",mention_author=False,allowed_mentions=discord.AllowedMentions.none())
         return True
     try:
-        interpreted=await _interpret(text,message.guild)
+        normalized = unicodedata.normalize("NFKD", text.lower()).encode("ascii", "ignore").decode()
+        if re.search(r"\b(cargos?|roles?)\b", normalized) and re.search(r"\b(lista|listar|mostra|mostrar|veja|ver|consulta|consultar|quais|todos?)\b", normalized):
+            interpreted = {"action":"list_roles"}
+        elif re.search(r"\b(canais?|categorias?)\b", normalized) and re.search(r"\b(lista|listar|mostra|mostrar|veja|ver|consulta|consultar|quais|todos?)\b", normalized):
+            interpreted = {"action":"list_channels"}
+        else:
+            interpreted=await _interpret(text,message.guild)
     except Exception as error:
         await message.reply(f"⚠️ Não consegui interpretar o pedido: {str(error)[:300]}",mention_author=False)
         return True
