@@ -138,7 +138,12 @@ async def _interpret(text, guild=None):
     if raw.startswith("```"):
         raw = raw.split("\n",1)[-1].rsplit("```",1)[0].strip()
     result=json.loads(raw)
-    if not isinstance(result,dict) or not isinstance(result.get("action"),str):
+    if not isinstance(result,dict):
+        raise ValueError("A IA retornou um plano em formato inválido.")
+    if isinstance(result.get("actions"),list):
+        if not result["actions"] or len(result["actions"])>5 or any(not isinstance(a,dict) or not isinstance(a.get("action"),str) for a in result["actions"]):
+            raise ValueError("A IA retornou uma lista de operações inválida.")
+    elif not isinstance(result.get("action"),str):
         raise ValueError("A IA retornou uma ação em formato inválido.")
     return result
 
