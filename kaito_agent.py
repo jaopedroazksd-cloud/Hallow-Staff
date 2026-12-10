@@ -18,7 +18,7 @@ TASK_WORDS = re.compile(
     r"permissa|permissão|cargo|canal|categoria|timeout|silencia|silencie|"
     r"configuração|configurações|ajuda|ajudar|resolve|resolva|trava|destrava|"
     r"bloquear|desbloquear|limpa|limpar|deleta|deletar|move|mover|manda|envia|"
-    r"enviar|mensagem|fixa|desafixa|promove|rebaixa)\b", re.I
+    r"enviar|mensagem|fixa|desafixa|promove|rebaixa|deixa|deixe|torna|tornar|transforma|transforme|privado|privada|público|publico|somente|todos|ninguém|ninguem|permite|proíbe|proibe)\b", re.I
 )
 
 SYSTEM = """
@@ -474,6 +474,11 @@ async def process_kaito_agent(message):
     if action.get("action")=="chat":
         question=str(action.get("question") or "O que exatamente você quer configurar?").strip()[:350]
         await message.reply(f"Entendi que você quer configurar algo, mas preciso de um detalhe para não alterar o item errado: **{question}**",mention_author=False)
+        return True
+    needed = ACTION_PERMISSION.get(action.get("action"))
+    if needed and not _is_operator(message.author,message.guild,action):
+        labels = {"manage_channels":"Gerenciar Canais","manage_roles":"Gerenciar Cargos","manage_messages":"Gerenciar Mensagens","send_messages":"Enviar Mensagens","manage_nicknames":"Gerenciar Apelidos","kick_members":"Expulsar Membros","ban_members":"Banir Membros","moderate_members":"Moderar Membros"}
+        await message.reply("Para essa ação, sua conta precisa da permissão **"+labels.get(needed,needed)+"**. O Kaito não vai depender de Administrador quando a permissão específica já for suficiente.",mention_author=False)
         return True
     preview=_preview(action)
     if not preview:
