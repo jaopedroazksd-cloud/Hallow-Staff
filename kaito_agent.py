@@ -10,13 +10,15 @@ ROTEIA_API_KEY = os.getenv("ROTEIA_API_KEY")
 ROTEIA_MODEL = os.getenv("ROTEIA_MODEL", "anthropic/claude-opus-5.5")
 
 TASK_WORDS = re.compile(
-    r"\b(cria|crie|criar|faz|faça|fazer|apaga|apague|exclui|exclua|remove|remova|"
+    r"\\b(cria|crie|criar|faz|faça|fazer|apaga|apague|exclui|exclua|remove|remova|"
     r"retira|retire|configura|configure|configurar|configurando|organiza|organize|"
     r"organizar|arruma|arrume|ajusta|ajuste|altera|altere|muda|mude|modifica|"
     r"modifique|edita|edite|editar|bane|banir|expulsa|expulse|avisa|avise|"
     r"adiciona|adicione|ativa|ative|desativa|desative|bloqueia|bloqueie|"
     r"permissa|permissão|cargo|canal|categoria|timeout|silencia|silencie|"
-    r"configuração|configurações|ajuda|ajudar|resolve|resolva)\b", re.I
+    r"configuração|configurações|ajuda|ajudar|resolve|resolva|trava|destrava|"
+    r"bloquear|desbloquear|limpa|limpar|deleta|deletar|move|mover|manda|envia|"
+    r"enviar|mensagem|fixa|desafixa|promove|rebaixa)\\b", re.I
 )
 
 SYSTEM = """
@@ -90,16 +92,6 @@ def _find_channel(guild, name):
 def _find_role(guild, name):
     name = str(name or "").strip().lstrip("@").casefold()
     return discord.utils.find(lambda r: r.name.casefold() == name, guild.roles)
-
-def _find_member(guild, value):
-    raw=str(value or "").strip()
-    match=re.fullmatch(r"<@!?(\\d+)>",raw)
-    ident=match.group(1) if match else (raw if raw.isdigit() else None)
-    if ident:
-        return guild.get_member(int(ident))
-    key=raw.lstrip("@").casefold()
-    return discord.utils.find(lambda m: m.name.casefold()==key or m.display_name.casefold()==key, guild.members)
-
 
 def _find_member(guild, value):
     raw = str(value or "").strip()
