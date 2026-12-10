@@ -26,12 +26,13 @@ module.exports = async (req, res) => {
   const action = String(req.query.action || "");
   const isModule = Object.prototype.hasOwnProperty.call(moduleRoutes, moduleName);
   const isRoleAssignment = action === "assign_roles";
+  const isRolePermissionUpdate = action === "manage_role_permissions";
   if (isModule) {
     const methods = moduleName === "memory" ? ["GET", "DELETE"] :
       ["sandbox", "moderation", "tickets_panel"].includes(moduleName) ? ["POST"] :
       ["ai", "settings", "tickets"].includes(moduleName) ? ["GET", "PUT"] : ["GET"];
     if (!methods.includes(req.method)) { res.status(405).json({ error: "Method not allowed" }); return; }
-  } else if (isRoleAssignment ? req.method !== "POST" : req.method !== "GET") {
+  } else if (isRoleAssignment ? req.method !== "POST" : isRolePermissionUpdate ? req.method !== "PUT" : req.method !== "GET") {
     res.status(405).json({ error: "Method not allowed" }); return;
   }
 
@@ -42,7 +43,13 @@ module.exports = async (req, res) => {
   } else {
     const id = String(req.query.id || "");
     if (!/^[0-9]{15,22}$/.test(id)) { res.status(400).json({ error: "Invalid server ID" }); return; }
-    target = new URL(isRoleAssignment ? "/api/servers/" + id + "/roles/assign" : "/api/servers/" + id, base);
+    if (isRolePermissionUpdate) {
+      const roleId = String(req.query.role_id || "");
+      if (!/^[0-9]{15,22}$/.test(roleId)) { res.status(400).json({ error: "Invalid role ID" }); return; }
+      target = new URL("/api/servers/" + id + "/roles/" + roleId + "/permissions", base);
+    } else {
+      target = new URL(isRoleAssignment ? "/api/servers/" + id + "/roles/assign" : "/api/servers/" + id, base);
+    }
   }
 
   try {
