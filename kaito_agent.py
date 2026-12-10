@@ -202,7 +202,7 @@ class KaitoActionView(discord.ui.View):
                     if index < len(self.actions):
                         results.append("⏹️ As próximas etapas foram interrompidas para evitar alterações incompletas.")
                     break
-            await interaction.edit_original_response(content="\\n".join(results),view=None)
+            await interaction.edit_original_response(content="\n".join(results),view=None)
         except discord.Forbidden:
             await interaction.edit_original_response(content="❌ O Discord negou a operação. Verifique a permissão indicada e a posição do cargo do Kaito na hierarquia.",view=None)
         except Exception as error:
