@@ -25,6 +25,21 @@ Sua função é interpretar pedidos em linguagem natural e converter em JSON par
 Responda SOMENTE JSON válido, sem markdown. Nunca afirme que executou algo.
 Formato: {"action":"...","...":...}
 Ações disponíveis:
+- configure_channel_access: {"action":"configure_channel_access","channel_name":"denúncias","deny_everyone":true,"allow_roles":["Admin"],"deny_roles":[]}
+- delete_channel: {"action":"delete_channel","channel_name":"canal"}
+- move_channel: {"action":"move_channel","channel_name":"canal","category_name":"categoria"}
+- create_voice_channel: {"action":"create_voice_channel","name":"voz","category_name":null}
+- lock_channel: {"action":"lock_channel","channel_name":"canal","locked":true}
+- send_message: {"action":"send_message","channel_name":"avisos","content":"mensagem"}
+- clear_messages: {"action":"clear_messages","channel_name":"chat","amount":20}
+- pin_message: {"action":"pin_message","channel_name":"chat","message_id":"ID"}
+- add_member_role: {"action":"add_member_role","member":"@usuario","role_name":"Membro"}
+- remove_member_role: {"action":"remove_member_role","member":"@usuario","role_name":"Membro"}
+- set_nickname: {"action":"set_nickname","member":"@usuario","nickname":"Novo nome"}
+- kick_member: {"action":"kick_member","member":"@usuario","reason":"motivo"}
+- ban_member: {"action":"ban_member","member":"@usuario","reason":"motivo","delete_message_days":0}
+- timeout_member: {"action":"timeout_member","member":"@usuario","minutes":10,"reason":"motivo"}
+- remove_timeout: {"action":"remove_timeout","member":"@usuario"}
 - create_channel: {"action":"create_channel","name":"slug","category_name":null}
 - create_category: {"action":"create_category","name":"nome"}
 - edit_channel: {"action":"edit_channel","channel_name":"nome existente","new_name":null,"topic":null,"slowmode":null}
@@ -44,13 +59,24 @@ Regras:
 - Uma única ação por solicitação nesta versão. Se houver várias tarefas, pergunte qual executar primeiro.
 """
 
+ACTION_PERMISSION = {
+    "create_channel":"manage_channels","create_category":"manage_channels","edit_channel":"manage_channels",
+    "set_channel_permission":"manage_channels","configure_channel_access":"manage_channels","delete_channel":"manage_channels",
+    "move_channel":"manage_channels","create_voice_channel":"manage_channels","lock_channel":"manage_channels",
+    "send_message":"manage_messages","clear_messages":"manage_messages","pin_message":"manage_messages",
+    "create_role":"manage_roles","edit_role":"manage_roles","set_role_permission":"manage_roles",
+    "add_member_role":"manage_roles","remove_member_role":"manage_roles","set_nickname":"manage_nicknames",
+    "kick_member":"kick_members","ban_member":"ban_members","timeout_member":"moderate_members","remove_timeout":"moderate_members"
+}
+
 def _is_operator(member, guild, action=None):
-    if member.id == guild.owner_id or member.guild_permissions.administrator or member.guild_permissions.manage_guild:
+    if member.id == guild.owner_id or member.guild_permissions.administrator:
         return True
     if action:
-        needed = "manage_channels" if action.get("action") in ("create_channel","create_category","edit_channel","set_channel_permission") else "manage_roles"
-        return bool(getattr(member.guild_permissions, needed, False))
-    return bool(member.guild_permissions.manage_channels or member.guild_permissions.manage_roles or member.guild_permissions.manage_messages)
+        needed=ACTION_PERMISSION.get(action.get("action"))
+        return bool(needed and getattr(member.guild_permissions,needed,False))
+    p=member.guild_permissions
+    return any((p.manage_channels,p.manage_roles,p.manage_messages,p.kick_members,p.ban_members,p.moderate_members,p.manage_nicknames))
 
 def _slug(value):
     value = unicodedata.normalize("NFKD", str(value or "").strip().lower()).encode("ascii", "ignore").decode()
@@ -65,13 +91,22 @@ def _find_role(guild, name):
     name = str(name or "").strip().lstrip("@").casefold()
     return discord.utils.find(lambda r: r.name.casefold() == name, guild.roles)
 
+def _find_member(guild, value):
+    raw=str(value or "").strip()
+    match=re.fullmatch(r"<@!?(\\d+)>",raw)
+    ident=match.group(1) if match else (raw if raw.isdigit() else None)
+    if ident:
+        return guild.get_member(int(ident))
+    key=raw.lstrip("@").casefold()
+    return discord.utils.find(lambda m: m.name.casefold()==key or m.display_name.casefold()==key, guild.members)
+
 def _missing(perms, names):
     return [name for name in names if not getattr(perms, name, False)]
 
 async def _interpret(text):
     if not ROTEIA_API_KEY:
         raise RuntimeError("A chave ROTEIA_API_KEY não está configurada no Railway.")
-    payload = {"model": ROTEIA_MODEL, "messages": [{"role":"system","content":SYSTEM},{"role":"user","content":str(text)[:2200]}], "max_tokens":350, "temperature":0}
+    payload = {"model": ROTEIA_MODEL, "messages": [{"role":"system","content":SYSTEM},{"role":"user","content":str(text)[:2200]}], "max_tokens":700, "temperature":0}
     headers = {"Authorization": f"Bearer {ROTEIA_API_KEY}", "Content-Type":"application/json"}
     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=40)) as session:
         async with session.post(ROTEIA_URL, headers=headers, json=payload) as response:
