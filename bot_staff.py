@@ -790,7 +790,109 @@ async def dashboard(interaction: discord.Interaction):
     await interaction.response.send_message(embed=embed, view=view)
 
 
-COMANDOS = [staff, ausencia, voltei, ausencias, aviso, avisos, remover_aviso, zerar_avisos, demitir, dashboard, help_hallow] + COMANDOS_EXTRAS + feature_commands() + community_commands() + ticket_builder_commands() + moderation_commands()
+# ============================================================
+# Perfil do Hallow por servidor
+# ============================================================
+config = app_commands.Group(name='config', description='Personaliza o perfil do Hallow neste servidor')
+
+def _config_admin(interaction: discord.Interaction) -> bool:
+    return interaction.guild is not None and interaction.user.guild_permissions.administrator
+
+async def _responder_config(interaction: discord.Interaction, mensagem: str):
+    if interaction.response.is_done():
+        await interaction.followup.send(mensagem, ephemeral=True)
+    else:
+        await interaction.response.send_message(mensagem, ephemeral=True)
+
+@config.command(name='nome', description='Altera o apelido do Hallow somente neste servidor')
+@app_commands.describe(nome='Novo nome/apelido do Hallow (até 32 caracteres)')
+async def config_nome(interaction: discord.Interaction, nome: app_commands.Range[str, 1, 32]):
+    if not _config_admin(interaction):
+        await interaction.response.send_message('❌ Somente administradores podem alterar o perfil do Hallow.', ephemeral=True)
+        return
+    try:
+        await interaction.guild.me.edit(nick=nome.strip(), reason=f'Perfil do Hallow configurado por {interaction.user} ({interaction.user.id})')
+        await interaction.response.send_message(f'✅ Meu apelido neste servidor agora é **{nome.strip()}**. Os outros servidores não foram alterados.', ephemeral=True)
+    except discord.Forbidden:
+        await interaction.response.send_message('❌ Não consegui alterar meu apelido. Verifique a permissão **Alterar apelido** do Hallow.', ephemeral=True)
+    except discord.HTTPException as error:
+        await interaction.response.send_message(f'❌ O Discord recusou a alteração: {str(error)[:250]}', ephemeral=True)
+
+@config.command(name='foto', description='Altera a foto de perfil do Hallow somente neste servidor')
+@app_commands.describe(imagem='Imagem PNG, JPG, GIF ou WEBP')
+async def config_foto(interaction: discord.Interaction, imagem: discord.Attachment):
+    if not _config_admin(interaction):
+        await interaction.response.send_message('❌ Somente administradores podem alterar o perfil do Hallow.', ephemeral=True)
+        return
+    if imagem.content_type and not imagem.content_type.startswith('image/'):
+        await interaction.response.send_message('❌ Envie um arquivo de imagem.', ephemeral=True)
+        return
+    await interaction.response.defer(ephemeral=True)
+    try:
+        dados = await imagem.read()
+        await interaction.guild.me.edit(avatar=dados, reason=f'Avatar deste servidor configurado por {interaction.user} ({interaction.user.id})')
+        await interaction.followup.send('✅ Foto de perfil atualizada somente neste servidor.', ephemeral=True)
+    except (discord.Forbidden, discord.HTTPException, ValueError) as error:
+        await interaction.followup.send(f'❌ Não foi possível alterar a foto. Confira o formato/tamanho e tente novamente. Detalhe: {str(error)[:180]}', ephemeral=True)
+
+@config.command(name='banner', description='Altera o banner do perfil do Hallow neste servidor')
+@app_commands.describe(imagem='Imagem PNG, JPG, GIF ou WEBP')
+async def config_banner(interaction: discord.Interaction, imagem: discord.Attachment):
+    if not _config_admin(interaction):
+        await interaction.response.send_message('❌ Somente administradores podem alterar o perfil do Hallow.', ephemeral=True)
+        return
+    if imagem.content_type and not imagem.content_type.startswith('image/'):
+        await interaction.response.send_message('❌ Envie um arquivo de imagem.', ephemeral=True)
+        return
+    await interaction.response.defer(ephemeral=True)
+    try:
+        dados = await imagem.read()
+        await interaction.guild.me.edit(banner=dados, reason=f'Banner deste servidor configurado por {interaction.user} ({interaction.user.id})')
+        await interaction.followup.send('✅ Banner atualizado somente neste servidor.', ephemeral=True)
+    except (discord.Forbidden, discord.HTTPException, ValueError) as error:
+        await interaction.followup.send(f'❌ Não foi possível alterar o banner. O Discord pode exigir recursos/limites específicos para este perfil. Detalhe: {str(error)[:180]}', ephemeral=True)
+
+@config.command(name='bio', description='Altera a bio do perfil do Hallow neste servidor')
+@app_commands.describe(texto='Nova bio (até 190 caracteres)')
+async def config_bio(interaction: discord.Interaction, texto: app_commands.Range[str, 1, 190]):
+    if not _config_admin(interaction):
+        await interaction.response.send_message('❌ Somente administradores podem alterar o perfil do Hallow.', ephemeral=True)
+        return
+    try:
+        await interaction.guild.me.edit(bio=texto, reason=f'Bio deste servidor configurada por {interaction.user} ({interaction.user.id})')
+        await interaction.response.send_message('✅ Bio atualizada somente neste servidor.', ephemeral=True)
+    except (discord.Forbidden, discord.HTTPException, ValueError) as error:
+        await interaction.response.send_message(f'❌ Não foi possível alterar a bio. Detalhe: {str(error)[:180]}', ephemeral=True)
+
+@config.command(name='ver', description='Mostra o perfil atual do Hallow neste servidor')
+async def config_ver(interaction: discord.Interaction):
+    if interaction.guild is None:
+        await interaction.response.send_message('Use este comando dentro de um servidor.', ephemeral=True)
+        return
+    membro = interaction.guild.me
+    embed = discord.Embed(title=f'Perfil do Hallow • {interaction.guild.name}', color=0xE83F59)
+    embed.add_field(name='Nome neste servidor', value=membro.display_name, inline=False)
+    embed.add_field(name='Foto específica', value='Configurada' if membro.guild_avatar else 'Usando foto global', inline=True)
+    embed.add_field(name='Banner específico', value='Configurado' if membro.guild_banner else 'Sem banner específico', inline=True)
+    embed.set_thumbnail(url=membro.display_avatar.url)
+    if membro.guild_banner:
+        embed.set_image(url=membro.guild_banner.url)
+    await interaction.response.send_message(embed=embed, ephemeral=True)
+
+@config.command(name='resetar', description='Restaura o perfil global do Hallow neste servidor')
+async def config_resetar(interaction: discord.Interaction):
+    if not _config_admin(interaction):
+        await interaction.response.send_message('❌ Somente administradores podem alterar o perfil do Hallow.', ephemeral=True)
+        return
+    try:
+        await interaction.guild.me.edit(nick=None, avatar=None, banner=None, bio=None, reason=f'Perfil deste servidor restaurado por {interaction.user} ({interaction.user.id})')
+        await interaction.response.send_message('✅ Perfil deste servidor restaurado para os dados globais do Hallow. Os outros servidores não foram alterados.', ephemeral=True)
+    except (discord.Forbidden, discord.HTTPException, ValueError) as error:
+        await interaction.response.send_message(f'❌ Não foi possível restaurar todo o perfil. Detalhe: {str(error)[:180]}', ephemeral=True)
+
+
+
+COMANDOS = [config, staff, ausencia, voltei, ausencias, aviso, avisos, remover_aviso, zerar_avisos, demitir, dashboard, help_hallow] + COMANDOS_EXTRAS + feature_commands() + community_commands() + ticket_builder_commands() + moderation_commands()
 
 
 # ============================================================
