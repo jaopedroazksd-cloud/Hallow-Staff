@@ -27,9 +27,13 @@ module.exports = async (req, res) => {
   const isModule = Object.prototype.hasOwnProperty.call(moduleRoutes, moduleName);
   const isRoleAssignment = action === "assign_roles";
   const isRolePermissionUpdate = action === "manage_role_permissions";
+  const isAccessManagement = action === "manage_access";
+  if ((moduleName === "moderation" || isRoleAssignment || isRolePermissionUpdate || isAccessManagement) && !allowed(String(user.id))) {
+    res.status(403).json({ error: "Owner account only" }); return;
+  }
   if (isModule) {
     const methods = moduleName === "memory" ? ["GET", "DELETE"] :
-      ["sandbox", "moderation", "tickets_panel"].includes(moduleName) ? ["POST"] :
+      ["sandbox", "tickets_panel"].includes(moduleName) ? ["POST"] : moduleName === "moderation" ? ["GET", "POST"] :
       ["ai", "settings", "tickets"].includes(moduleName) ? ["GET", "PUT"] : ["GET"];
     if (!methods.includes(req.method)) { res.status(405).json({ error: "Method not allowed" }); return; }
   } else if (isRoleAssignment ? req.method !== "POST" : isRolePermissionUpdate ? req.method !== "PUT" : req.method !== "GET") {

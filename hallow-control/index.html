@@ -161,18 +161,14 @@
       <section class="page" id="page-sandbox"><div class="page-heading"><div><div class="eyebrow">SAFE EXPERIMENTS</div><h1>Sandbox<span class="accent">.</span></h1><p>Prévia isolada sem publicar mensagens ou alterar servidores.</p></div></div><div class="panel form-panel"><label>Servidor de contexto<select id="sandboxServer"><option value="">Carregando servidores...</option></select></label><label class="field-label">Resposta de comando<textarea id="sandboxResponse" rows="3" placeholder="Olá {user}, bem-vindo a {server}!"></textarea></label><button class="outline-btn" id="sandboxCommandTest">Testar variáveis</button><hr><label class="field-label">Teste da Hallow AI<textarea id="sandboxAiPrompt" rows="3" placeholder="Faça um resumo do que é uma equipe de staff."></textarea></label><button class="primary-btn" id="sandboxAiTest">Testar modelo</button><div class="preview-box" id="sandboxResult">Os testes não enviam mensagens ao Discord.</div></div></section>
       <section class="page" id="page-extensions"><div class="page-heading"><div><div class="eyebrow">HALLOW ECOSYSTEM</div><h1>Extensões<span class="accent">.</span></h1><p>Catálogo com estado real de instalação no bot.</p></div><button class="outline-btn" id="refreshExtensions">↻ Atualizar</button></div><div class="feature-grid" id="extensionsList"><div class="empty-state">Consultando módulos registrados...</div></div></section>
       <section class="page" id="page-moderation">
-        <div class="page-heading"><div><div class="eyebrow">SAFETY & ENFORCEMENT</div><h1>Hallow Moderation<span class="accent">.</span></h1><p>Ações administrativas com registro de casos, validação de hierarquia e permissões do Discord.</p></div><button class="outline-btn" id="refreshModeration">↻ Atualizar</button></div>
+        <div class="page-heading"><div><div class="eyebrow">OWNER ONLY · PRIVATE ACTIONS</div><h1>Banimento<span class="accent">.</span></h1><p>Banir uma conta pelo ID, diretamente pela Hallow Control. Nenhuma mensagem será enviada por DM ou em canais do servidor.</p></div><button class="outline-btn" id="refreshModeration">↻ Atualizar histórico</button></div>
         <div class="panel form-panel">
           <label>Servidor<select id="moderationServer"><option value="">Carregando servidores...</option></select></label>
-          <div class="form-grid">
-            <label>ID do membro<input id="moderationTarget" inputmode="numeric" placeholder="ID do usuário"></label>
-            <label>Ação<select id="moderationAction"><option value="timeout">Timeout</option><option value="kick">Expulsar</option><option value="ban">Banir</option><option value="unban">Desbanir por ID</option></select></label>
-            <label>Duração do timeout (minutos)<input id="moderationDuration" type="number" min="1" max="40320" value="10"></label>
-          </div>
-          <label class="field-label">Motivo<textarea id="moderationReason" rows="3" maxlength="500" placeholder="Descreva o motivo da ação."></textarea></label>
-          <div class="form-actions"><button class="danger-btn" id="applyModeration">Aplicar ação</button><small id="moderationStatus" aria-live="polite">Apenas cargos autorizados podem executar ações.</small></div>
+          <label class="field-label">ID do usuário que será banido<input id="moderationTarget" inputmode="numeric" autocomplete="off" placeholder="Ex.: 123456789012345678" maxlength="22"></label>
+          <label class="field-label">Motivo interno / registro de auditoria (opcional)<textarea id="moderationReason" rows="2" maxlength="500" placeholder="Motivo do banimento (opcional)."></textarea></label>
+          <div class="form-actions"><button class="danger-btn" id="applyModeration">Banir usuário</button><small id="moderationStatus" aria-live="polite">Ação privada, exclusiva do proprietário da Hallow Control.</small></div>
         </div>
-        <div class="panel form-panel"><div class="section-title"><div><h2>Histórico de moderação</h2><p>Últimos 50 casos registrados neste servidor.</p></div></div><div id="moderationCases" class="resource-list">Selecione um servidor.</div></div>
+        <div class="panel form-panel"><div class="section-title"><div><h2>Histórico privado de banimentos</h2><p>Registros visíveis somente pela conta autorizada na Hallow Control.</p></div></div><div id="moderationCases" class="resource-list">Selecione um servidor.</div></div>
       </section>
       <section class="page" id="page-tickets">
         <div class="page-heading"><div><div class="eyebrow">SUPPORT OPERATIONS</div><h1>Hallow Tickets<span class="accent">.</span></h1><p>Configure atendimento privado, cargos de suporte e publique o painel de abertura.</p></div><button class="outline-btn" id="refreshTickets">↻ Atualizar</button></div>

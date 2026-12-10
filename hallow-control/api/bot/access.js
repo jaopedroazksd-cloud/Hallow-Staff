@@ -5,6 +5,7 @@ module.exports = async (req, res) => {
   if (!["GET", "PUT"].includes(req.method)) { res.status(405).json({ error: "Method not allowed" }); return; }
   const user = readSession(req);
   if (!user) { res.status(401).json({ error: "Unauthorized" }); return; }
+  if (!allowed(String(user.id))) { res.status(403).json({ error: "Owner account only" }); return; }
   const id = String(req.query.id || "");
   if (!/^\d{15,22}$/.test(id)) { res.status(400).json({ error: "Invalid server ID" }); return; }
   const base = (process.env.HALLOW_BOT_API_URL || "").replace(/\/+$/, "");

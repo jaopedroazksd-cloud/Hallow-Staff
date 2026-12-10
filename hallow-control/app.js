@@ -277,34 +277,28 @@ async function loadOverview(){
 async function loadModerationModule(){
   const id=document.getElementById("moderationServer")?.value, box=document.getElementById("moderationCases");
   if(!id){if(box)box.textContent="Selecione um servidor.";return;}
-  box.textContent="Carregando histórico...";
+  box.textContent="Carregando histórico privado...";
   try{
     const d=await moduleRequest("moderation","GET",null,id);
-    box.innerHTML=d.cases.length?d.cases.map(x=>'<div class="resource-row"><span><b>'+escapeHtml(({timeout:"Timeout",kick:"Expulsão",ban:"Banimento",unban:"Desbanimento"})[x.action]||x.action)+' · '+escapeHtml(x.target_id)+'</b><small>Por '+escapeHtml(x.moderator_id)+' · '+escapeHtml(x.reason)+'</small></span><small>'+new Date(x.created_at).toLocaleString("pt-BR")+'</small></div>').join(""):'Nenhum caso registrado neste servidor.';
+    box.innerHTML=d.cases.length?d.cases.map(x=>'<div class="resource-row"><span><b>Banimento · '+escapeHtml(x.target_id)+'</b><small>Executado pela Hallow Control · '+escapeHtml(x.reason)+'</small></span><small>'+new Date(x.created_at).toLocaleString("pt-BR")+'</small></div>').join(""):'Nenhum banimento registrado neste servidor.';
   }catch(error){box.textContent=error.message;}
 }
 document.getElementById("moderationServer")?.addEventListener("change",loadModerationModule);
 document.getElementById("refreshModeration")?.addEventListener("click",loadModerationModule);
-document.getElementById("moderationAction")?.addEventListener("change",e=>{
-  document.getElementById("moderationDuration").disabled=e.target.value!=="timeout";
-});
 document.getElementById("applyModeration")?.addEventListener("click",async()=>{
   const id=document.getElementById("moderationServer").value;
-  const action=document.getElementById("moderationAction").value;
   const target_id=document.getElementById("moderationTarget").value.trim();
   const reason=document.getElementById("moderationReason").value.trim();
   const status=document.getElementById("moderationStatus");
-  if(!id||!/^\d{15,22}$/.test(target_id)){status.textContent="Selecione servidor e informe um ID Discord válido.";return;}
-  if(["ban","kick","unban"].includes(action)&&!window.confirm("Confirmar "+action+" do usuário "+target_id+"?"))return;
-  status.textContent="Executando ação no Discord...";
+  if(!id||!/^\d{15,22}$/.test(target_id)){status.textContent="Selecione o servidor e informe um ID Discord válido.";return;}
+  if(!window.confirm("Confirmar banimento do ID "+target_id+"?"))return;
+  status.textContent="Processando banimento...";
   try{
-    const body={action,target_id,reason};
-    if(action==="timeout")body.duration_minutes=Number(document.getElementById("moderationDuration").value);
-    await moduleRequest("moderation","POST",body,id);
-    status.textContent="Ação aplicada e registrada.";
-    notify("Ação de moderação concluída.");
+    await moduleRequest("moderation","POST",{action:"ban",target_id,reason},id);
+    status.textContent="Banimento aplicado. Nenhuma mensagem foi enviada ao usuário ou ao servidor.";
+    document.getElementById("moderationTarget").value="";
     await loadModerationModule();
-  }catch(error){status.textContent="Não foi possível aplicar: "+error.message;}
+  }catch(error){status.textContent="Falha no banimento: "+error.message;}
 });
 
 async function loadTicketsModule(){
@@ -346,8 +340,9 @@ document.getElementById("publishTicketsPanel")?.addEventListener("click",async()
 });
 
 function showLogin(message,hint){gate.hidden=false;shell.hidden=true;if(message)loginMessage.textContent=message;if(hint)loginHint.textContent=hint;}
-function showDashboard(user){gate.hidden=true;shell.hidden=false;const name=user.global_name||user.username||"Conta Discord";document.getElementById("profileName").textContent=name;document.getElementById("profileRole").textContent="Acesso autorizado";const avatar=document.getElementById("profileAvatar"),fallback=document.getElementById("profileFallback");if(user.avatar){avatar.src=user.avatar;avatar.hidden=false;fallback.hidden=true;}else{avatar.hidden=true;fallback.hidden=false;fallback.textContent=name.slice(0,1).toUpperCase();}}
-async function checkSession(){try{const response=await fetch("/api/auth/me",{credentials:"same-origin",cache:"no-store"});const data=await response.json();if(data.authenticated){showDashboard(data.user);return;}if(!data.configured){showLogin("O login Discord está preparado, mas falta concluir a configuração segura no Vercel.","Configure as variáveis OAuth e a lista de usuários autorizados.");return;}showLogin();}catch(_){showLogin("Não foi possível verificar sua sessão.","Verifique sua conexão e tente novamente.");}}
+let hallowIsOwner=false;
+function showDashboard(user,isOwner=false){hallowIsOwner=Boolean(isOwner);gate.hidden=true;shell.hidden=false;document.querySelectorAll('[data-page="moderation"],[data-page="security"]').forEach(link=>{link.hidden=!hallowIsOwner;});const name=user.global_name||user.username||"Conta Discord";document.getElementById("profileName").textContent=name;document.getElementById("profileRole").textContent="Acesso autorizado";const avatar=document.getElementById("profileAvatar"),fallback=document.getElementById("profileFallback");if(user.avatar){avatar.src=user.avatar;avatar.hidden=false;fallback.hidden=true;}else{avatar.hidden=true;fallback.hidden=false;fallback.textContent=name.slice(0,1).toUpperCase();}}
+async function checkSession(){try{const response=await fetch("/api/auth/me",{credentials:"same-origin",cache:"no-store"});const data=await response.json();if(data.authenticated){showDashboard(data.user,data.is_owner);return;}if(!data.configured){showLogin("O login Discord está preparado, mas falta concluir a configuração segura no Vercel.","Configure as variáveis OAuth e a lista de usuários autorizados.");return;}showLogin();}catch(_){showLogin("Não foi possível verificar sua sessão.","Verifique sua conexão e tente novamente.");}}
 loginButton.addEventListener("click",()=>{loginButton.disabled=true;loginButton.textContent="Conectando ao Discord…";window.location.href="/api/auth/discord";});
 document.getElementById("logoutButton").addEventListener("click",async()=>{await fetch("/api/auth/logout",{method:"POST",credentials:"same-origin"});window.location.reload();});
 const authResult=new URLSearchParams(window.location.search).get("auth");if(authResult==="denied")showLogin("Sua conta Discord ainda não está autorizada para esta central.","Peça ao proprietário para incluir seu ID na lista de acesso.");else if(authResult==="setup")showLogin("A autenticação ainda não foi configurada.","As credenciais do Discord e a chave de sessão precisam ser adicionadas no Vercel.");else if(authResult)showLogin("Não foi possível concluir o login Discord.","Tente novamente. Se persistir, revise a configuração OAuth.");
@@ -401,7 +396,7 @@ async function openGuildDetails(id){
 function renderGuildDetails(g){
   const target=document.getElementById("serverResults");
   const perms=Object.entries(g.bot.permissions||{});
-  target.innerHTML='<div class="server-detail"><button class="back-link" id="backToServers">← Todos os servidores</button><div class="server-detail-hero"><div class="server-avatar large">'+(g.icon?'<img src="'+escapeHtml(g.icon)+'" alt="">':escapeHtml(g.name.slice(0,1).toUpperCase()))+'</div><div class="server-detail-title"><div class="eyebrow">PAINEL DO SERVIDOR</div><h2>'+escapeHtml(g.name)+'</h2><p>ID '+escapeHtml(g.id)+'</p></div><span class="online-chip"><i></i> BOT ONLINE</span></div><div class="server-tabs"><button class="server-tab active" data-server-tab="overview">Visão geral</button><button class="server-tab" data-server-tab="channels">Canais <b>'+g.channels.length+'</b></button><button class="server-tab" data-server-tab="roles">Cargos <b>'+g.roles.length+'</b></button><button class="server-tab" data-server-tab="role-management">Gerenciar Cargos</button><button class="server-tab" data-server-tab="settings">Configurações</button></div><div id="serverTabContent"></div></div>';
+  target.innerHTML='<div class="server-detail"><button class="back-link" id="backToServers">← Todos os servidores</button><div class="server-detail-hero"><div class="server-avatar large">'+(g.icon?'<img src="'+escapeHtml(g.icon)+'" alt="">':escapeHtml(g.name.slice(0,1).toUpperCase()))+'</div><div class="server-detail-title"><div class="eyebrow">PAINEL DO SERVIDOR</div><h2>'+escapeHtml(g.name)+'</h2><p>ID '+escapeHtml(g.id)+'</p></div><span class="online-chip"><i></i> BOT ONLINE</span></div><div class="server-tabs"><button class="server-tab active" data-server-tab="overview">Visão geral</button><button class="server-tab" data-server-tab="channels">Canais <b>'+g.channels.length+'</b></button><button class="server-tab" data-server-tab="roles">Cargos <b>'+g.roles.length+'</b></button>'+(hallowIsOwner?'<button class="server-tab" data-server-tab="role-management">Gerenciar Cargos</button>':'')+'<button class="server-tab" data-server-tab="settings">Configurações</button></div><div id="serverTabContent"></div></div>';
   document.getElementById("backToServers").addEventListener("click",()=>renderGuildCards(hallowGuilds));
   target.querySelectorAll("[data-server-tab]").forEach(btn=>btn.addEventListener("click",()=>{target.querySelectorAll(".server-tab").forEach(t=>t.classList.toggle("active",t===btn));renderGuildTab(g,btn.dataset.serverTab);}));
   renderGuildTab(g,"overview");
