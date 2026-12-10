@@ -401,7 +401,7 @@ async def _execute(guild, action, actor):
     if kind == "set_nickname":
         err = _bot_permission_error(guild, ["manage_nicknames"])
         if err: raise RuntimeError(err)
-        member = _find_member(guild, action.get("member"))
+        member = await _find_member(guild, action.get("member"))
         if member is None: raise RuntimeError("Membro não encontrado. Use uma menção ou ID.")
         if member.id == guild.owner_id or (actor.id != guild.owner_id and member.top_role >= actor.top_role):
             raise RuntimeError("Sua hierarquia não permite alterar esse apelido.")
