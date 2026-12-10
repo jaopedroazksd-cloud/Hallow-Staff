@@ -44,8 +44,13 @@ Regras:
 - Uma única ação por solicitação nesta versão. Se houver várias tarefas, pergunte qual executar primeiro.
 """
 
-def _is_operator(member, guild):
-    return bool(member.id == guild.owner_id or member.guild_permissions.administrator or member.guild_permissions.manage_guild)
+def _is_operator(member, guild, action=None):
+    if member.id == guild.owner_id or member.guild_permissions.administrator or member.guild_permissions.manage_guild:
+        return True
+    if action:
+        needed = "manage_channels" if action.get("action") in ("create_channel","create_category","edit_channel","set_channel_permission") else "manage_roles"
+        return bool(getattr(member.guild_permissions, needed, False))
+    return bool(member.guild_permissions.manage_channels or member.guild_permissions.manage_roles or member.guild_permissions.manage_messages)
 
 def _slug(value):
     value = unicodedata.normalize("NFKD", str(value or "").strip().lower()).encode("ascii", "ignore").decode()
@@ -120,7 +125,7 @@ class KaitoActionView(discord.ui.View):
     async def interaction_check(self, interaction):
         if interaction.user.id != self.requester_id:
             await interaction.response.send_message("Somente quem solicitou pode confirmar.",ephemeral=True); return False
-        if not interaction.guild or interaction.guild.id != self.guild_id or not _is_operator(interaction.user,interaction.guild):
+        if not interaction.guild or interaction.guild.id != self.guild_id or not _is_operator(interaction.user,interaction.guild,self.action):
             await interaction.response.send_message("Sua autorização administrativa não está mais válida.",ephemeral=True); return False
         return True
 
