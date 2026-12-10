@@ -63,8 +63,8 @@ Regras:
 
 ACTION_PERMISSION = {
     "create_channel":"manage_channels","create_category":"manage_channels","edit_channel":"manage_channels",
-    "set_channel_permission":"manage_channels","configure_channel_access":"manage_channels","delete_channel":"manage_channels",
-    "move_channel":"manage_channels","create_voice_channel":"manage_channels","lock_channel":"manage_channels",
+    "set_channel_permission":"manage_roles","configure_channel_access":"manage_roles","delete_channel":"manage_channels",
+    "move_channel":"manage_channels","create_voice_channel":"manage_channels","lock_channel":"manage_roles",
     "send_message":"send_messages","clear_messages":"manage_messages","pin_message":"manage_messages",
     "create_role":"manage_roles","edit_role":"manage_roles","set_role_permission":"manage_roles",
     "add_member_role":"manage_roles","remove_member_role":"manage_roles","set_nickname":"manage_nicknames",
@@ -216,7 +216,8 @@ async def _execute(guild, action, actor):
 
 
     if kind in ("delete_channel", "move_channel", "create_voice_channel", "lock_channel"):
-        err = _bot_permission_error(guild, ["manage_channels"])
+        required = ["manage_roles"] if kind == "lock_channel" else ["manage_channels"]
+        err = _bot_permission_error(guild, required)
         if err: raise RuntimeError(err)
         reason = f"Kaito solicitado por {actor} ({actor.id})"
         if kind == "delete_channel":
@@ -370,7 +371,7 @@ async def _execute(guild, action, actor):
         return f"✅ Canal **#{ch.name}** atualizado."
 
     if kind=="set_channel_permission":
-        err=_bot_permission_error(guild,["manage_channels"])
+        err=_bot_permission_error(guild,["manage_roles"])
         if err: raise RuntimeError(err)
         ch=_find_channel(guild,action.get("channel_name"))
         role=_find_role(guild,action.get("role_name"))
