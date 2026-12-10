@@ -225,7 +225,7 @@ def _success_view(action, target, actor, reason, case_id, duration=None, dm_sent
 @app_commands.describe(membro="Membro que será banido", motivo="Motivo do banimento", apagar_mensagens="Dias de mensagens para apagar (0 a 7)", prova="Evidência opcional")
 async def ban(interaction: discord.Interaction, membro: discord.Member, motivo: str, apagar_mensagens: app_commands.Range[int, 0, 7] = 0, prova: discord.Attachment = None):
     if not interaction.guild:
-        await interaction.response.send_message("Este comando só pode ser usado em um servidor.", ephemeral=True)
+        await interaction.response.send_message("Este comando só pode ser usado em um servidor.", ephemeral=False)
         return
     error = _permission_error(interaction, "ban_members") or _hierarchy_error(interaction.guild, interaction.user, membro)
     if error:
@@ -248,11 +248,11 @@ async def ban(interaction: discord.Interaction, membro: discord.Member, motivo: 
 @app_commands.describe(membro="Membro que será expulso", motivo="Motivo da expulsão", prova="Evidência opcional")
 async def kick(interaction: discord.Interaction, membro: discord.Member, motivo: str, prova: discord.Attachment = None):
     if not interaction.guild:
-        await interaction.response.send_message("Este comando só pode ser usado em um servidor.", ephemeral=True)
+        await interaction.response.send_message("Este comando só pode ser usado em um servidor.", ephemeral=False)
         return
     error = _permission_error(interaction, "kick_members") or _hierarchy_error(interaction.guild, interaction.user, membro)
     if error:
-        await interaction.response.send_message(view=_v2("Ação não permitida", error, COR_ERRO), ephemeral=True)
+        await interaction.response.send_message(view=_v2("Ação não permitida", error, COR_ERRO), ephemeral=False)
         return
     motivo = motivo.strip()[:450] or "Motivo não informado"
     evidence = prova.url if prova else None
@@ -271,11 +271,11 @@ async def kick(interaction: discord.Interaction, membro: discord.Member, motivo:
 @app_commands.describe(membro="Membro que receberá timeout", minutos="Duração em minutos (1 a 40320)", motivo="Motivo da punição", prova="Evidência opcional")
 async def timeout_member(interaction: discord.Interaction, membro: discord.Member, minutos: app_commands.Range[int, 1, 40320], motivo: str, prova: discord.Attachment = None):
     if not interaction.guild:
-        await interaction.response.send_message("Este comando só pode ser usado em um servidor.", ephemeral=True)
+        await interaction.response.send_message("Este comando só pode ser usado em um servidor.", ephemeral=False)
         return
     error = _permission_error(interaction, "moderate_members") or _hierarchy_error(interaction.guild, interaction.user, membro)
     if error:
-        await interaction.response.send_message(view=_v2("Ação não permitida", error, COR_ERRO), ephemeral=True)
+        await interaction.response.send_message(view=_v2("Ação não permitida", error, COR_ERRO), ephemeral=False)
         return
     motivo = motivo.strip()[:450] or "Motivo não informado"
     evidence = prova.url if prova else None
@@ -294,14 +294,14 @@ async def timeout_member(interaction: discord.Interaction, membro: discord.Membe
 @app_commands.describe(membro="Membro que terá o timeout removido", motivo="Motivo da remoção", prova="Evidência opcional")
 async def untimeout(interaction: discord.Interaction, membro: discord.Member, motivo: str = "Revisão da equipe", prova: discord.Attachment = None):
     if not interaction.guild:
-        await interaction.response.send_message("Este comando só pode ser usado em um servidor.", ephemeral=True)
+        await interaction.response.send_message("Este comando só pode ser usado em um servidor.", ephemeral=False)
         return
     error = _permission_error(interaction, "moderate_members") or _hierarchy_error(interaction.guild, interaction.user, membro)
     if error:
-        await interaction.response.send_message(view=_v2("Ação não permitida", error, COR_ERRO), ephemeral=True)
+        await interaction.response.send_message(view=_v2("Ação não permitida", error, COR_ERRO), ephemeral=False)
         return
     if membro.timed_out_until is None or membro.timed_out_until <= discord.utils.utcnow():
-        await interaction.response.send_message(view=_v2("Nenhum timeout ativo", "Esse membro não possui timeout ativo.", COR_ERRO), ephemeral=True)
+        await interaction.response.send_message(view=_v2("Nenhum timeout ativo", "Esse membro não possui timeout ativo.", COR_ERRO), ephemeral=False)
         return
     motivo = motivo.strip()[:450] or "Revisão da equipe"
     evidence = prova.url if prova else None
@@ -320,21 +320,21 @@ async def untimeout(interaction: discord.Interaction, membro: discord.Member, mo
 @app_commands.describe(usuario_id="ID numérico do usuário banido", motivo="Motivo da revisão", prova="Evidência opcional")
 async def unban(interaction: discord.Interaction, usuario_id: str, motivo: str = "Revisão da equipe", prova: discord.Attachment = None):
     if not interaction.guild:
-        await interaction.response.send_message("Este comando só pode ser usado em um servidor.", ephemeral=True)
+        await interaction.response.send_message("Este comando só pode ser usado em um servidor.", ephemeral=False)
         return
     error = _permission_error(interaction, "ban_members")
     if error:
-        await interaction.response.send_message(view=_v2("Ação não permitida", error, COR_ERRO), ephemeral=True)
+        await interaction.response.send_message(view=_v2("Ação não permitida", error, COR_ERRO), ephemeral=False)
         return
     try:
         target_id = int(usuario_id.strip())
     except (TypeError, ValueError):
-        await interaction.response.send_message(view=_v2("ID inválido", "Informe o ID numérico do usuário.", COR_ERRO), ephemeral=True)
+        await interaction.response.send_message(view=_v2("ID inválido", "Informe o ID numérico do usuário.", COR_ERRO), ephemeral=False)
         return
     try:
         entry = await interaction.guild.fetch_ban(discord.Object(id=target_id))
     except discord.NotFound:
-        await interaction.response.send_message(view=_v2("Usuário não banido", "Não encontrei esse ID na lista de banidos deste servidor.", COR_ERRO), ephemeral=True)
+        await interaction.response.send_message(view=_v2("Usuário não banido", "Não encontrei esse ID na lista de banidos deste servidor.", COR_ERRO), ephemeral=False)
         return
     motivo = motivo.strip()[:450] or "Revisão da equipe"
     evidence = prova.url if prova else None
@@ -354,10 +354,10 @@ async def unban(interaction: discord.Interaction, usuario_id: str, motivo: str =
 @app_commands.describe(usuario="Usuário cujo histórico será consultado")
 async def modhistorico(interaction: discord.Interaction, usuario: discord.User):
     if not interaction.guild:
-        await interaction.response.send_message("Este comando só pode ser usado em um servidor.", ephemeral=True)
+        await interaction.response.send_message("Este comando só pode ser usado em um servidor.", ephemeral=False)
         return
     if not (interaction.user.guild_permissions.moderate_members or interaction.user.guild_permissions.ban_members or interaction.user.guild_permissions.kick_members or interaction.user.guild_permissions.administrator):
-        await interaction.response.send_message(view=_v2("Acesso negado", "Você precisa de uma permissão de moderação para consultar dossiês.", COR_ERRO), ephemeral=True)
+        await interaction.response.send_message(view=_v2("Acesso negado", "Você precisa de uma permissão de moderação para consultar dossiês.", COR_ERRO), ephemeral=False)
         return
     with sqlite3.connect(DB_PATH, timeout=10) as con:
         rows = con.execute(
@@ -369,7 +369,7 @@ async def modhistorico(interaction: discord.Interaction, usuario: discord.User):
     if not rows:
         await interaction.response.send_message(
             view=_v2("Dossiê sem registros", f"Nenhuma ação de moderação foi registrada para **{usuario}** (`{usuario.id}`).", COR_MOD),
-            ephemeral=True,
+            ephemeral=False,
         )
         return
     labels = {"BAN": "Banimento", "UNBAN": "Desbanimento", "KICK": "Expulsão", "TIMEOUT": "Timeout", "UNTIMEOUT": "Remoção de timeout"}
@@ -447,7 +447,7 @@ class PrefixModerationConfirm(discord.ui.LayoutView):
 
     async def interaction_check(self, interaction):
         if interaction.user.id != self.actor_id:
-            await interaction.response.send_message("Somente quem iniciou esta ação pode confirmá-la.", ephemeral=True)
+            await interaction.response.send_message("Somente quem iniciou esta ação pode confirmá-la.", ephemeral=False)
             return False
         return not self.finished
 
