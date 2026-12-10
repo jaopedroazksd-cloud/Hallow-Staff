@@ -18,7 +18,7 @@ TASK_WORDS = re.compile(
     r"permissa|permissão|cargo|canal|categoria|timeout|silencia|silencie|"
     r"configuração|configurações|ajuda|ajudar|resolve|resolva|trava|destrava|"
     r"bloquear|desbloquear|limpa|limpar|deleta|deletar|move|mover|manda|envia|"
-    r"enviar|mensagem|fixa|desafixa|promove|rebaixa)\\b", re.I
+    r"enviar|mensagem|fixa|desafixa|promove|rebaixa)\b", re.I
 )
 
 SYSTEM = """
