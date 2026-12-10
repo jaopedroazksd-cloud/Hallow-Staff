@@ -49,6 +49,14 @@ Ferramentas disponíveis:
 - add_member_role(member, role_name) / remove_member_role(member, role_name): atribui/remove cargo.
 - set_nickname(member, nickname): altera apelido.
 - kick_member(member, reason), ban_member(member, reason, delete_message_days), timeout_member(member, minutes, reason), remove_timeout(member): moderação.
+- list_channels(): lista canais e categorias.
+- list_roles(): lista cargos e hierarquia.
+- find_member(member): consulta membro por nome, menção ou ID.
+- get_channel_info(channel_name): consulta tipo, categoria, tópico e permissões visíveis.
+- recent_messages(channel_name, amount, contains): consulta até 30 mensagens recentes.
+- edit_category(category_name, new_name): renomeia categoria.
+- delete_role(role_name): exclui cargo (destrutivo; exige confirmação).
+- create_thread(channel_name, name, message, auto_archive_minutes): cria tópico em canal de texto.
 - chat(question): pergunta de esclarecimento quando faltar informação essencial.
 Regras:
 - Planeje várias operações dependentes numa lista actions quando o pedido exigir mais de uma etapa. Ex.: criar categoria e depois criar canal dentro dela; criar canal e restringir acesso; criar cargo e atribuí-lo.
@@ -70,7 +78,7 @@ ACTION_PERMISSION = {
     "send_message":"send_messages","clear_messages":"manage_messages","pin_message":"manage_messages",
     "create_role":"manage_roles","edit_role":"manage_roles","set_role_permission":"manage_roles",
     "add_member_role":"manage_roles","remove_member_role":"manage_roles","set_nickname":"manage_nicknames",
-    "kick_member":"kick_members","ban_member":"ban_members","timeout_member":"moderate_members","remove_timeout":"moderate_members"
+    "kick_member":"kick_members","ban_member":"ban_members","timeout_member":"moderate_members","remove_timeout":"moderate_members","list_channels":"manage_channels","list_roles":"manage_roles","find_member":"manage_guild","get_channel_info":"manage_channels","recent_messages":"manage_messages","edit_category":"manage_channels","delete_role":"manage_roles","create_thread":"manage_channels"
 }
 
 def _is_operator(member, guild, action=None):
@@ -483,6 +491,14 @@ async def _execute(guild, action, actor):
         await role.edit(**changes,reason=f"Kaito solicitado por {actor} ({actor.id})")
         return f"✅ Cargo **{role.name}** atualizado."
 
+    if kind=="list_channels": return "consultar canais e categorias do servidor"
+    if kind=="list_roles": return "consultar cargos e hierarquia"
+    if kind=="find_member": return f"consultar o membro **{action.get('member')}**"
+    if kind=="get_channel_info": return f"consultar configurações de **#{action.get('channel_name')}**"
+    if kind=="recent_messages": return f"consultar mensagens recentes de **#{action.get('channel_name')}**"
+    if kind=="edit_category": return f"renomear **{action.get('category_name')}** para **{action.get('new_name')}**"
+    if kind=="delete_role": return f"excluir o cargo **{action.get('role_name')}**"
+    if kind=="create_thread": return f"criar o tópico **{action.get('name')}** em **#{action.get('channel_name')}**"
     if kind=="set_role_permission":
         err=_bot_permission_error(guild,["manage_roles"])
         if err: raise RuntimeError(err)
@@ -501,6 +517,70 @@ async def _execute(guild, action, actor):
             changed.append(role.name)
         return f"✅ Permissão **{perm}** {'ativada' if action.get('enabled') else 'removida'} em {len(changed)} de {len(roles)} cargos editáveis."
 
+
+    if kind=="list_channels":
+        return "CANAIS DO SERVIDOR:\\n"+"\\n".join(f"{'#' if isinstance(ch,discord.TextChannel) else '🔊' if isinstance(ch,discord.VoiceChannel) else '📁'} {ch.name} (categoria: {ch.category.name if ch.category else 'sem categoria'}, ID: {ch.id})" for ch in sorted(guild.channels,key=lambda x:((x.category.name if x.category else ''),x.position))[:150])
+    if kind=="list_roles":
+        return "CARGOS (maior hierarquia primeiro):\\n"+"\\n".join(f"{role.name} | posição {role.position} | ID {role.id}" for role in reversed(guild.roles) if not role.managed)[:3500]
+    if kind=="find_member":
+        member=_find_member(guild,action.get("member"))
+        if member is None: raise RuntimeError("Não encontrei esse membro. Use menção, ID ou nome exato.")
+        return f"Membro: {member} | apelido: {member.display_name} | ID: {member.id} | cargo mais alto: {member.top_role.name} | entrou: {member.joined_at} | conta criada: {member.created_at} | timeout: {member.is_timed_out()}"
+    if kind=="get_channel_info":
+        ch=_find_channel(guild,action.get("channel_name"))
+        if ch is None: raise RuntimeError("Canal não encontrado.")
+        overwrites=[]
+        for target,ow in list(ch.overwrites.items())[:30]:
+            visible=getattr(ow,"view_channel",None)
+            if visible is not None: overwrites.append(f"{getattr(target,'name',str(target))}: {'permitido' if visible else 'negado'}")
+        return f"Canal: {ch.name} | ID: {ch.id} | tipo: {type(ch).__name__} | categoria: {ch.category.name if ch.category else 'nenhuma'} | tópico: {getattr(ch,'topic',None) or 'sem tópico'} | modo lento: {getattr(ch,'slowmode_delay',0)}s | visualização: {', '.join(overwrites) or 'sem sobrescritas explícitas'}"
+    if kind=="recent_messages":
+        ch=_find_channel(guild,action.get("channel_name"))
+        if not isinstance(ch,discord.TextChannel): raise RuntimeError("Canal de texto não encontrado.")
+        amount=max(1,min(30,int(action.get("amount") or 10)))
+        needle=str(action.get("contains") or "").casefold()
+        if not ch.permissions_for(guild.me).read_message_history: raise RuntimeError("O Kaito não tem permissão para ler o histórico desse canal.")
+        found=[]
+        async for msg in ch.history(limit=100):
+            if needle and needle not in msg.content.casefold(): continue
+            body=msg.content.replace("\\n"," ")[:250]
+            found.append(f"{msg.created_at.isoformat()} | {msg.author} ({msg.author.id}): {body or '[sem texto]'} | ID {msg.id}")
+            if len(found)>=amount: break
+        return "MENSAGENS RECENTES:\\n"+"\\n".join(found) if found else "Nenhuma mensagem correspondente foi encontrada."
+    if kind=="edit_category":
+        err=_bot_permission_error(guild,["manage_channels"])
+        if err: raise RuntimeError(err)
+        cat=_find_channel(guild,action.get("category_name"))
+        if not isinstance(cat,discord.CategoryChannel): raise RuntimeError("Categoria não encontrada.")
+        new_name=str(action.get("new_name") or "").strip()[:100]
+        if not new_name: raise RuntimeError("Informe o novo nome da categoria.")
+        await cat.edit(name=new_name,reason=f"Kaito solicitado por {actor} ({actor.id})")
+        return f"Categoria renomeada para **{cat.name}**."
+    if kind=="delete_role":
+        err=_bot_permission_error(guild,["manage_roles"])
+        if err: raise RuntimeError(err)
+        role=_find_role(guild,action.get("role_name"))
+        if role is None: raise RuntimeError("Cargo não encontrado.")
+        if role.is_default() or role.managed or role>=guild.me.top_role: raise RuntimeError("O cargo não pode ser gerenciado pela hierarquia do Kaito.")
+        await role.delete(reason=f"Kaito solicitado por {actor} ({actor.id})")
+        return f"Cargo **{role.name}** excluído."
+    if kind=="create_thread":
+        err=_bot_permission_error(guild,["manage_channels"])
+        if err: raise RuntimeError(err)
+        ch=_find_channel(guild,action.get("channel_name"))
+        if not isinstance(ch,discord.TextChannel): raise RuntimeError("Canal de texto não encontrado.")
+        name=str(action.get("name") or "").strip()[:100]
+        if not name: raise RuntimeError("Informe o nome do tópico.")
+        minutes=int(action.get("auto_archive_minutes") or 1440)
+        if minutes not in (60,1440,4320,10080): minutes=1440
+        starter=str(action.get("message") or "").strip()
+        if starter:
+            if not ch.permissions_for(guild.me).send_messages: raise RuntimeError("Não posso enviar a mensagem inicial nesse canal.")
+            msg=await ch.send(starter,allowed_mentions=discord.AllowedMentions.none())
+            thread=await msg.create_thread(name=name,auto_archive_duration=minutes,reason=f"Kaito solicitado por {actor} ({actor.id})")
+        else:
+            thread=await ch.create_thread(name=name,auto_archive_duration=minutes,reason=f"Kaito solicitado por {actor} ({actor.id})")
+        return f"Tópico {thread.mention} criado em {ch.mention}."
     raise RuntimeError("Ação ainda não implementada.")
 
 def _preview(action):
