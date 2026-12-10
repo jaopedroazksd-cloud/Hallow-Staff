@@ -119,7 +119,7 @@ async def gerar_config_ticket(pedido, guild_name="servidor", current_config=None
     if isinstance(current_config, dict):
         safe = {"title": str(current_config.get("title", ""))[:100], "description": str(current_config.get("description", ""))[:900], "footer": str(current_config.get("footer", ""))[:150], "color": str(current_config.get("color", ""))[:7], "layout": str(current_config.get("layout", "select")), "categories": [{"label": str(x.get("label", ""))[:80], "description": str(x.get("description", ""))[:90]} for x in current_config.get("categories", [])[:8] if isinstance(x, dict)]}
         context = "\nConfiguração atual para refinar:\n" + json.dumps(safe, ensure_ascii=False)
-    payload = {"model": ROTEIA_MODEL, "messages": [{"role": "system", "content": system}, {"role": "user", "content": f"Servidor: {str(guild_name)[:100]}\nPedido: {str(pedido)[:1800]}{context}"}], "max_tokens": 1200, "temperature": 0.45}
+    payload = {"model": ROTEIA_MODEL, "messages": [{"role": "system", "content": system}, {"role": "user", "content": f"Servidor: {str(guild_name)[:100]}\nPedido: {str(pedido)[:1800]}{context}"}], "max_tokens": 3000, "temperature": 0.45}
     headers = {"Authorization": f"Bearer {ROTEIA_API_KEY}", "Content-Type": "application/json"}
     timeout = aiohttp.ClientTimeout(total=55)
     async with aiohttp.ClientSession(timeout=timeout) as session:
@@ -223,7 +223,7 @@ async def responder_hallow(message, bot_user):
                         resposta = conteudo.strip() if isinstance(conteudo, str) else ""
                         finish_reason = data.get("choices", [{}])[0].get("finish_reason")
                         if finish_reason == "length":
-                            print("[Hallow AI] Resposta atingiu o limite de tokens; max_tokens aumentado para 1200.")
+                            print("[Hallow AI] Resposta atingiu o limite de tokens; limite de saída configurado em 3000.")
                         if not resposta:
                             print(f"Roteia API: resposta sem conteúdo ou formato inesperado: {data}")
                             resposta = "⚠️ Recebi uma resposta vazia do modelo. Tente novamente em instantes."
