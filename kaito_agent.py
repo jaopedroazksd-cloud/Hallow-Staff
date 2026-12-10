@@ -105,14 +105,37 @@ def _find_role(guild, name):
     name = str(name or "").strip().lstrip("@").casefold()
     return discord.utils.find(lambda r: r.name.casefold() == name, guild.roles)
 
-def _find_member(guild, value):
+async def _find_member(guild, value):
     raw = str(value or "").strip()
     match = re.fullmatch(r"<@!?(\d+)>", raw)
     ident = match.group(1) if match else (raw if raw.isdigit() else None)
     if ident:
-        return guild.get_member(int(ident))
+        member = guild.get_member(int(ident))
+        if member is not None:
+            return member
+        try:
+            return await guild.fetch_member(int(ident))
+        except discord.NotFound:
+            return None
+        except discord.Forbidden:
+            raise RuntimeError("O Discord bloqueou a consulta desse membro. Ative Server Members Intent no Developer Portal e INTENT_MEMBROS=1 no Railway.")
     key = raw.lstrip("@").casefold()
-    return discord.utils.find(lambda m: m.name.casefold() == key or m.display_name.casefold() == key, guild.members)
+    if not key:
+        return None
+    member = discord.utils.find(lambda m: m.name.casefold() == key or m.display_name.casefold() == key or str(m).casefold() == key, guild.members)
+    if member is not None:
+        return member
+    if os.getenv("INTENT_MEMBROS") != "1":
+        raise RuntimeError("A busca por nome exige Server Members Intent. Ative essa opção em Discord Developer Portal > Bot > Privileged Gateway Intents e defina INTENT_MEMBROS=1 no Railway.")
+    try:
+        async for candidate in guild.fetch_members(limit=None):
+            if candidate.name.casefold() == key or candidate.display_name.casefold() == key or str(candidate).casefold() == key:
+                return candidate
+    except discord.Forbidden:
+        raise RuntimeError("O Discord recusou a lista de membros. Ative Server Members Intent em Discord Developer Portal > Bot > Privileged Gateway Intents.")
+    except discord.HTTPException as error:
+        raise RuntimeError(f"Falha ao consultar membros no Discord: {error}")
+    return None
 
 def _missing(perms, names):
     return [name for name in names if not getattr(perms, name, False)]
@@ -360,7 +383,7 @@ async def _execute(guild, action, actor):
     if kind in ("add_member_role", "remove_member_role"):
         err = _bot_permission_error(guild, ["manage_roles"])
         if err: raise RuntimeError(err)
-        member = _find_member(guild, action.get("member"))
+        member = await _find_member(guild, action.get("member"))
         role = _find_role(guild, action.get("role_name"))
         if member is None or role is None:
             raise RuntimeError("Não encontrei o membro ou o cargo. Use uma menção/ID e o nome exato do cargo.")
@@ -525,7 +548,7 @@ async def _execute(guild, action, actor):
     if kind=="list_roles":
         return "CARGOS (maior hierarquia primeiro):\\n"+"\\n".join(f"{role.name} | posição {role.position} | ID {role.id}" for role in reversed(guild.roles) if not role.managed)[:3500]
     if kind=="find_member":
-        member=_find_member(guild,action.get("member"))
+        member=await _find_member(guild,action.get("member"))
         if member is None: raise RuntimeError("Não encontrei esse membro. Use menção, ID ou nome exato.")
         return f"Membro: {member} | apelido: {member.display_name} | ID: {member.id} | cargo mais alto: {member.top_role.name} | entrou: {member.joined_at} | conta criada: {member.created_at} | timeout: {member.is_timed_out()}"
     if kind=="get_channel_info":
