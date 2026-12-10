@@ -206,7 +206,7 @@ async def _execute(guild, action, actor):
         err = _bot_permission_error(guild, ["manage_channels", "manage_roles"])
         if err: raise RuntimeError(err)
         raw_name = str(action.get("name") or "").strip()
-        name = re.sub(r"\\s+", "-", raw_name).strip("-")[:100]
+        name = re.sub(r"\s+", "-", raw_name).strip("-")[:100]
         if not name: raise RuntimeError("Informe o nome do canal.")
         catname = action.get("category_name")
         category = _find_channel(guild, catname) if catname else None
@@ -502,7 +502,8 @@ def _preview(action):
     if kind in ("add_member_role","remove_member_role"): return f"alterar o cargo **{action.get('role_name')}** de **{action.get('member')}**"
     if kind=="set_nickname": return f"alterar o apelido de **{action.get('member')}**"
     if kind in ("kick_member","ban_member","timeout_member","remove_timeout"): return f"executar {kind} em **{action.get('member')}**"
-    if kind=="create_private_text_channel": return f"criar o canal **{action.get('name')}** em **{action.get('category_name')}** e liberar somente os cargos administrativos"\n    if kind=="create_channel": return f"criar o canal **#{_slug(action.get('name'))}**"
+    if kind=="create_private_text_channel": return f"criar o canal **{action.get('name')}** em **{action.get('category_name')}** e liberar somente os cargos administrativos"
+    if kind=="create_channel": return f"criar o canal **#{_slug(action.get('name'))}**"
     if kind=="create_category": return f"criar a categoria **{action.get('name')}**"
     if kind=="edit_channel": return f"alterar as configurações do canal **{action.get('channel_name')}**"
     if kind=="set_channel_permission": return f"{'ativar' if action.get('enabled') else 'desativar'} **{action.get('permission')}** para **{action.get('role_name')}** em **#{action.get('channel_name')}**"
