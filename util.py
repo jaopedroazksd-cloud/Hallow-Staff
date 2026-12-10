@@ -1,16 +1,14 @@
 import os
 import sqlite3
+import json
 
 from textos import SUPERIORES, TAGS
 
 DB_PATH = os.path.join(os.getenv('RAILWAY_VOLUME_MOUNT_PATH', '.'), 'staff.db')
 
 
-# ============================================================
-# Banco de dados (SQLite)
-# ============================================================
 def q(sql, params=(), fetch=False):
-    con = sqlite3.connect(DB_PATH)
+    con = sqlite3.connect(DB_PATH, timeout=10)
     try:
         cur = con.execute(sql, params)
         linhas = cur.fetchall() if fetch else None
@@ -27,18 +25,65 @@ def iniciar_db():
     q('CREATE TABLE IF NOT EXISTS candidaturas (msg_id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, status TEXT NOT NULL, ts INTEGER NOT NULL)')
     q('CREATE TABLE IF NOT EXISTS hallow_memoria (id INTEGER PRIMARY KEY AUTOINCREMENT, guild_id INTEGER NOT NULL, user_id INTEGER NOT NULL, role TEXT NOT NULL, content TEXT NOT NULL, ts INTEGER NOT NULL)')
     q('CREATE INDEX IF NOT EXISTS idx_hallow_memoria_user ON hallow_memoria (guild_id, user_id, id)')
+    q('CREATE TABLE IF NOT EXISTS hallow_guild_config (guild_id TEXT PRIMARY KEY, config_json TEXT NOT NULL, updated_at TEXT NOT NULL)')
+    q("""CREATE TABLE IF NOT EXISTS hallow_server_settings (
+        guild_id TEXT PRIMARY KEY, welcome_enabled INTEGER NOT NULL DEFAULT 1,
+        welcome_channel_id TEXT, logs_channel_id TEXT, updated_at TEXT NOT NULL DEFAULT ''
+    )""")
 
 
-# ============================================================
-# Permissões
-# ============================================================
+def get_guild_config(guild_id):
+    rows = q('SELECT config_json FROM hallow_guild_config WHERE guild_id = ?', (str(guild_id),), fetch=True)
+    if not rows:
+        return {}
+    try:
+        data = json.loads(rows[0][0])
+        return data if isinstance(data, dict) else {}
+    except (TypeError, ValueError):
+        return {}
+
+
+def set_guild_config(guild_id, key, value):
+    data = get_guild_config(guild_id)
+    data[key] = value
+    q('INSERT OR REPLACE INTO hallow_guild_config (guild_id, config_json, updated_at) VALUES (?, ?, datetime("now"))',
+      (str(guild_id), json.dumps(data, ensure_ascii=False)))
+
+
+def cargos_staff_ids(guild_id):
+    data = get_guild_config(guild_id)
+    configured = data.get('staff_role_ids')
+    if isinstance(configured, list) and configured:
+        return {int(x) for x in configured if str(x).isdigit()}
+    return {int(rid) for _, rid in TAGS}
+
+
+def cargos_superiores_ids(guild_id):
+    data = get_guild_config(guild_id)
+    configured = data.get('admin_role_ids')
+    if isinstance(configured, list) and configured:
+        return {int(x) for x in configured if str(x).isdigit()}
+    return {int(rid) for rid in SUPERIORES}
+
+
+def cargos_staff_membro(membro):
+    if not getattr(membro, 'guild', None):
+        return set()
+    return cargos_staff_ids(membro.guild.id)
+
+
 def tem_cargo(membro, rid):
     return any(r.id == rid for r in membro.roles)
 
 
 def eh_staff(membro):
-    return any(tem_cargo(membro, rid) for _, rid in TAGS)
+    ids = cargos_staff_membro(membro)
+    return any(tem_cargo(membro, rid) for rid in ids)
 
 
 def eh_superior(membro):
-    return membro.guild_permissions.administrator or any(tem_cargo(membro, rid) for rid in SUPERIORES)
+    if membro.guild_permissions.administrator:
+        return True
+    if not getattr(membro, 'guild', None):
+        return False
+    return any(tem_cargo(membro, rid) for rid in cargos_superiores_ids(membro.guild.id))
