@@ -129,7 +129,7 @@ async def _interpret(text, guild=None):
         except Exception:
             admin_ids = set()
         configured_admins = [{"name": guild.get_role(rid).name, "id": rid} for rid in admin_ids if guild.get_role(rid)]
-        context = "\n\nCONTEXTO REAL DO SERVIDOR:\n" + json.dumps({"categories":categories,"roles":roles,"configured_admin_roles":configured_admins},ensure_ascii=False)
+        context = "\n\nCONTEXTO REAL DO SERVIDOR:\n" + json.dumps({"categories":categories,"channels":channels,"members":members,"roles":roles,"configured_admin_roles":configured_admins},ensure_ascii=False)
     payload = {"model": ROTEIA_MODEL, "messages": [{"role":"system","content":SYSTEM},{"role":"user","content":str(text)[:2200]+context}], "max_tokens":700, "temperature":0}
     headers = {"Authorization": f"Bearer {ROTEIA_API_KEY}", "Content-Type":"application/json"}
     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=40)) as session:
@@ -679,7 +679,8 @@ async def process_kaito_agent(message):
             labels={"manage_channels":"Gerenciar Canais","manage_roles":"Gerenciar Cargos","manage_messages":"Gerenciar Mensagens","send_messages":"Enviar Mensagens","manage_nicknames":"Gerenciar Apelidos","kick_members":"Expulsar Membros","ban_members":"Banir Membros","moderate_members":"Moderar Membros"}
             await message.reply("Para uma das etapas, sua conta precisa da permissão **"+labels.get(needed,needed)+"**. Nenhuma alteração foi feita.",mention_author=False)
             return True
-        required=["manage_channels","manage_roles"] if action.get("action")=="create_private_text_channel" else ([needed] if needed else [])
+        read_only_actions={"list_channels","list_roles","find_member","get_channel_info","recent_messages"}
+        required=[] if action.get("action") in read_only_actions else (["manage_channels","manage_roles"] if action.get("action")=="create_private_text_channel" else ([needed] if needed and needed!="manage_guild" else []))
         err=_bot_permission_error(message.guild,required)
         if err:
             await message.reply("⚠️ Não consigo executar o plano. "+err+" Nenhuma etapa foi executada.",mention_author=False)
