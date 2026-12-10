@@ -443,6 +443,17 @@ async def _execute(guild, action, actor):
 
 def _preview(action):
     kind=action.get("action")
+    if kind=="configure_channel_access": return f"restringir a visualização de **#{action.get('channel_name')}** e liberar os cargos {', '.join(action.get('allow_roles') or [])}"
+    if kind=="delete_channel": return f"excluir **#{action.get('channel_name')}**"
+    if kind=="move_channel": return f"mover **#{action.get('channel_name')}** para **{action.get('category_name')}**"
+    if kind=="create_voice_channel": return f"criar o canal de voz **{action.get('name')}**"
+    if kind=="lock_channel": return f"alterar o bloqueio de **#{action.get('channel_name')}**"
+    if kind=="send_message": return f"enviar uma mensagem em **#{action.get('channel_name')}**"
+    if kind=="clear_messages": return f"apagar {action.get('amount')} mensagens em **#{action.get('channel_name')}**"
+    if kind=="pin_message": return f"fixar uma mensagem em **#{action.get('channel_name')}**"
+    if kind in ("add_member_role","remove_member_role"): return f"alterar o cargo **{action.get('role_name')}** de **{action.get('member')}**"
+    if kind=="set_nickname": return f"alterar o apelido de **{action.get('member')}**"
+    if kind in ("kick_member","ban_member","timeout_member","remove_timeout"): return f"executar {kind} em **{action.get('member')}**"
     if kind=="create_channel": return f"criar o canal **#{_slug(action.get('name'))}**"
     if kind=="create_category": return f"criar a categoria **{action.get('name')}**"
     if kind=="edit_channel": return f"alterar as configurações do canal **{action.get('channel_name')}**"
@@ -461,7 +472,7 @@ async def process_kaito_agent(message):
     text=text.strip()
     if not text or not TASK_WORDS.search(text): return False
     if not _is_operator(message.author,message.guild):
-        await message.reply("Para executar alterações no servidor, você precisa ser o proprietário ou ter **Administrador** ou **Gerenciar Servidor**.",mention_author=False,allowed_mentions=discord.AllowedMentions.none())
+        await message.reply("Você precisa ter a permissão administrativa correspondente à ação solicitada (por exemplo, Gerenciar Canais, Gerenciar Cargos ou Banir Membros).",mention_author=False,allowed_mentions=discord.AllowedMentions.none())
         return True
     try:
         action=await _interpret(text)
