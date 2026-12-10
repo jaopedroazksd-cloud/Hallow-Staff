@@ -100,6 +100,16 @@ def _find_member(guild, value):
     key=raw.lstrip("@").casefold()
     return discord.utils.find(lambda m: m.name.casefold()==key or m.display_name.casefold()==key, guild.members)
 
+
+def _find_member(guild, value):
+    raw = str(value or "").strip()
+    match = re.fullmatch(r"<@!?(\\d+)>", raw)
+    ident = match.group(1) if match else (raw if raw.isdigit() else None)
+    if ident:
+        return guild.get_member(int(ident))
+    key = raw.lstrip("@").casefold()
+    return discord.utils.find(lambda m: m.name.casefold() == key or m.display_name.casefold() == key, guild.members)
+
 def _missing(perms, names):
     return [name for name in names if not getattr(perms, name, False)]
 
@@ -273,6 +283,62 @@ async def _execute(guild, action, actor):
             raise RuntimeError("Mensagem não encontrada pelo ID.")
         await msg.pin(reason=reason)
         return f"Mensagem fixada em {ch.mention}."
+
+
+    if kind in ("add_member_role", "remove_member_role"):
+        err = _bot_permission_error(guild, ["manage_roles"])
+        if err: raise RuntimeError(err)
+        member = _find_member(guild, action.get("member"))
+        role = _find_role(guild, action.get("role_name"))
+        if member is None or role is None:
+            raise RuntimeError("Não encontrei o membro ou o cargo. Use uma menção/ID e o nome exato do cargo.")
+        if role.is_default() or role.managed or role >= guild.me.top_role:
+            raise RuntimeError("O cargo está acima do Kaito ou não pode ser gerenciado.")
+        if member.id == guild.owner_id or (actor.id != guild.owner_id and member.top_role >= actor.top_role):
+            raise RuntimeError("Sua hierarquia não permite alterar os cargos desse membro.")
+        reason = f"Kaito solicitado por {actor} ({actor.id})"
+        if kind == "add_member_role":
+            await member.add_roles(role, reason=reason)
+            return f"Cargo {role.name} atribuído a {member.mention}."
+        await member.remove_roles(role, reason=reason)
+        return f"Cargo {role.name} removido de {member.mention}."
+
+    if kind == "set_nickname":
+        err = _bot_permission_error(guild, ["manage_nicknames"])
+        if err: raise RuntimeError(err)
+        member = _find_member(guild, action.get("member"))
+        if member is None: raise RuntimeError("Membro não encontrado. Use uma menção ou ID.")
+        if member.id == guild.owner_id or (actor.id != guild.owner_id and member.top_role >= actor.top_role):
+            raise RuntimeError("Sua hierarquia não permite alterar esse apelido.")
+        nick = action.get("nickname")
+        await member.edit(nick=str(nick)[:32] if nick else None, reason=f"Kaito solicitado por {actor} ({actor.id})")
+        return f"Apelido de {member.mention} atualizado."
+
+    if kind in ("kick_member", "ban_member", "timeout_member", "remove_timeout"):
+        needed = {"kick_member":["kick_members"], "ban_member":["ban_members"], "timeout_member":["moderate_members"], "remove_timeout":["moderate_members"]}[kind]
+        err = _bot_permission_error(guild, needed)
+        if err: raise RuntimeError(err)
+        member = _find_member(guild, action.get("member"))
+        if member is None: raise RuntimeError("Membro não encontrado. Use uma menção ou ID.")
+        if member.id in (guild.owner_id, guild.me.id) or member.top_role >= guild.me.top_role:
+            raise RuntimeError("A hierarquia do Discord impede essa ação contra esse membro.")
+        if actor.id != guild.owner_id and member.top_role >= actor.top_role:
+            raise RuntimeError("Sua hierarquia não permite essa ação contra esse membro.")
+        reason = str(action.get("reason") or "Solicitado pelo administrador via Kaito")[:450]
+        if kind == "kick_member":
+            await member.kick(reason=reason)
+            return f"{member} foi expulso. Motivo: {reason}"
+        if kind == "ban_member":
+            days = max(0, min(7, int(action.get("delete_message_days") or 0)))
+            await guild.ban(member, reason=reason, delete_message_days=days)
+            return f"{member} foi banido. Motivo: {reason}"
+        if kind == "timeout_member":
+            from datetime import timedelta
+            minutes = max(1, min(40320, int(action.get("minutes") or 10)))
+            await member.timeout(timedelta(minutes=minutes), reason=reason)
+            return f"{member.mention} recebeu timeout de {minutes} minuto(s)."
+        await member.timeout(None, reason=reason)
+        return f"Timeout removido de {member.mention}."
 
     if kind=="create_channel":
         err=_bot_permission_error(guild,["manage_channels"])
