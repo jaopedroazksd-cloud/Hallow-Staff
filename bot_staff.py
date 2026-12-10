@@ -517,7 +517,7 @@ class ConfirmarDemissaoView(discord.ui.View):
         self.finalizado = True
         await interaction.response.defer(ephemeral=True)
         try:
-            atuais = [role for role in self.alvo.roles if role.id in CARGOS_STAFF_DEMISSAO]
+            atuais = [role for role in self.alvo.roles if role.id in cargos_staff_ids(interaction.guild.id)]
             if not atuais:
                 await interaction.edit_original_response(content='⚠️ O membro já não possui cargos da Staff.', embed=None, view=None)
                 return
@@ -587,7 +587,7 @@ async def demitir(interaction: discord.Interaction, membro: discord.Member, moti
     if membro.id == interaction.guild.owner_id:
         await interaction.response.send_message('❌ O proprietário do servidor não pode ser demitido por este comando.', ephemeral=True)
         return
-    cargos = [role for role in membro.roles if role.id in CARGOS_STAFF_DEMISSAO]
+    cargos = [role for role in membro.roles if role.id in cargos_staff_ids(interaction.guild.id)]
     if not cargos:
         await interaction.response.send_message('⚠️ Esse membro não possui nenhum cargo cadastrado na hierarquia da Staff.', ephemeral=True)
         return
