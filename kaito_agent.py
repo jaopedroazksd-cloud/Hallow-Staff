@@ -20,7 +20,7 @@ TASK_WORDS = re.compile(
     r"permissa|permissão|cargo|canal|categoria|timeout|silencia|silencie|"
     r"configuração|configurações|ajuda|ajudar|resolve|resolva|trava|destrava|"
     r"bloquear|desbloquear|limpa|limpar|deleta|deletar|move|mover|manda|envia|"
-    r"enviar|mensagem|fixa|desafixa|lista|listar|consulta|consultar|verifica|verificar|mostra|mostrar|procura|procurar|pesquisa|pesquisar|promove|rebaixa|deixa|deixe|torna|tornar|transforma|transforme|privado|privada|público|publico|somente|todos|ninguém|ninguem|permite|proíbe|proibe|acesso|staff|administrador|administradores|administração|visualizar|visível|visivel|logs)\b", re.I
+    r"enviar|mensagem|fixa|desafixa|lista|liste|listar|consulta|consultar|verifica|verificar|mostra|mostrar|procura|procurar|pesquisa|pesquisar|promove|rebaixa|deixa|deixe|torna|tornar|transforma|transforme|privado|privada|público|publico|somente|todos|ninguém|ninguem|permite|proíbe|proibe|acesso|staff|administrador|administradores|administração|visualizar|visível|visivel|logs)\b", re.I
 )
 
 SYSTEM = """
