@@ -185,6 +185,33 @@ class KaitoActionView(discord.ui.View):
 
 async def _execute(guild, action, actor):
     kind=action.get("action")
+
+    if kind == "configure_channel_access":
+        err = _bot_permission_error(guild, ["manage_channels"])
+        if err: raise RuntimeError(err)
+        ch = _find_channel(guild, action.get("channel_name"))
+        if ch is None: raise RuntimeError("Canal não encontrado.")
+        allow_names = action.get("allow_roles") or []
+        deny_names = action.get("deny_roles") or []
+        allow = [_find_role(guild, n) for n in allow_names]
+        deny = [_find_role(guild, n) for n in deny_names]
+        if any(r is None for r in allow + deny):
+            raise RuntimeError("Um ou mais cargos informados não existem neste servidor.")
+        reason = f"Kaito solicitado por {actor} ({actor.id})"
+        if action.get("deny_everyone", False):
+            ow = ch.overwrites_for(guild.default_role)
+            ow.view_channel = False
+            await ch.set_permissions(guild.default_role, overwrite=ow, reason=reason)
+        for role in deny:
+            ow = ch.overwrites_for(role)
+            ow.view_channel = False
+            await ch.set_permissions(role, overwrite=ow, reason=reason)
+        for role in allow:
+            ow = ch.overwrites_for(role)
+            ow.view_channel = True
+            await ch.set_permissions(role, overwrite=ow, reason=reason)
+        return f"Permissões de visualização atualizadas em {ch.mention}."
+
     if kind=="create_channel":
         err=_bot_permission_error(guild,["manage_channels"])
         if err: raise RuntimeError(err)
