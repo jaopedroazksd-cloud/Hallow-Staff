@@ -401,7 +401,7 @@ async function openGuildDetails(id){
 function renderGuildDetails(g){
   const target=document.getElementById("serverResults");
   const perms=Object.entries(g.bot.permissions||{});
-  target.innerHTML='<div class="server-detail"><button class="back-link" id="backToServers">← Todos os servidores</button><div class="server-detail-hero"><div class="server-avatar large">'+(g.icon?'<img src="'+escapeHtml(g.icon)+'" alt="">':escapeHtml(g.name.slice(0,1).toUpperCase()))+'</div><div class="server-detail-title"><div class="eyebrow">PAINEL DO SERVIDOR</div><h2>'+escapeHtml(g.name)+'</h2><p>ID '+escapeHtml(g.id)+'</p></div><span class="online-chip"><i></i> BOT ONLINE</span></div><div class="server-tabs"><button class="server-tab active" data-server-tab="overview">Visão geral</button><button class="server-tab" data-server-tab="channels">Canais <b>'+g.channels.length+'</b></button><button class="server-tab" data-server-tab="roles">Cargos <b>'+g.roles.length+'</b></button><button class="server-tab" data-server-tab="settings">Configurações</button></div><div id="serverTabContent"></div></div>';
+  target.innerHTML='<div class="server-detail"><button class="back-link" id="backToServers">← Todos os servidores</button><div class="server-detail-hero"><div class="server-avatar large">'+(g.icon?'<img src="'+escapeHtml(g.icon)+'" alt="">':escapeHtml(g.name.slice(0,1).toUpperCase()))+'</div><div class="server-detail-title"><div class="eyebrow">PAINEL DO SERVIDOR</div><h2>'+escapeHtml(g.name)+'</h2><p>ID '+escapeHtml(g.id)+'</p></div><span class="online-chip"><i></i> BOT ONLINE</span></div><div class="server-tabs"><button class="server-tab active" data-server-tab="overview">Visão geral</button><button class="server-tab" data-server-tab="channels">Canais <b>'+g.channels.length+'</b></button><button class="server-tab" data-server-tab="roles">Cargos <b>'+g.roles.length+'</b></button><button class="server-tab" data-server-tab="role-management">Gerenciar Cargos</button><button class="server-tab" data-server-tab="settings">Configurações</button></div><div id="serverTabContent"></div></div>';
   document.getElementById("backToServers").addEventListener("click",()=>renderGuildCards(hallowGuilds));
   target.querySelectorAll("[data-server-tab]").forEach(btn=>btn.addEventListener("click",()=>{target.querySelectorAll(".server-tab").forEach(t=>t.classList.toggle("active",t===btn));renderGuildTab(g,btn.dataset.serverTab);}));
   renderGuildTab(g,"overview");
@@ -440,6 +440,8 @@ function renderGuildTab(g,tab){
       }catch(error){status.textContent="Falha: "+(error.message||"não foi possível concluir a atribuição.");}
       finally{assignButton.disabled=!g.bot.can_manage_roles;}
     });
+  }else if(tab==="role-management"){
+    renderRoleManagement(g);
   }else if(tab==="activity"){
     const events=g.events||[];
     out.innerHTML='<div class="panel detail-panel"><h3>Atividade recente</h3><p class="detail-note">Eventos capturados desde a última inicialização do bot. A lista é mantida em memória e pode reiniciar junto com o serviço.</p>'+(events.length?'<div class="resource-list">'+events.map(e=>'<div class="resource-row"><span class="resource-kind">'+(e.type==="member_join"?"↗":e.type==="member_leave"?"↙":"⌘")+'</span><span><b>'+escapeHtml(e.detail)+'</b><small>'+escapeHtml(e.guild_name)+'</small></span><em>'+new Date(e.at).toLocaleString("pt-BR")+'</em></div>').join("")+'</div>':'<div class="empty-state"><b>Nenhum evento registrado ainda</b><small>Entradas, saídas e comandos aparecerão aqui.</small></div>')+'</div>';
@@ -447,6 +449,67 @@ function renderGuildTab(g,tab){
     renderGuildSettings(g);
   }
 }
+
+const rolePermissionGroups = [
+  ["Administração", ["administrator","manage_guild","manage_roles","manage_channels","manage_webhooks","manage_events","manage_expressions","manage_emojis_and_stickers","view_audit_log","view_guild_insights"]],
+  ["Membros", ["kick_members","ban_members","moderate_members","change_nickname","manage_nicknames","create_instant_invite"]],
+  ["Texto e canais", ["view_channel","manage_messages","send_messages","send_messages_in_threads","create_public_threads","create_private_threads","manage_threads","embed_links","attach_files","read_message_history","add_reactions","mention_everyone","send_tts_messages","use_external_emojis","use_external_stickers","use_application_commands","send_polls","use_external_apps"]],
+  ["Voz", ["connect","speak","stream","use_vad","priority_speaker","mute_members","deafen_members","move_members","request_to_speak","use_soundboard","use_external_sounds","use_embedded_activities","set_voice_channel_status","send_voice_messages"]]
+];
+const rolePermissionLabels = {
+  administrator:"Administrador",manage_guild:"Gerenciar servidor",manage_roles:"Gerenciar cargos",manage_channels:"Gerenciar canais",
+  manage_webhooks:"Gerenciar webhooks",manage_events:"Gerenciar eventos",manage_expressions:"Gerenciar expressões",manage_emojis_and_stickers:"Gerenciar emojis e figurinhas",
+  view_audit_log:"Ver registro de auditoria",view_guild_insights:"Ver insights do servidor",kick_members:"Expulsar membros",ban_members:"Banir membros",
+  moderate_members:"Moderar membros",change_nickname:"Alterar próprio apelido",manage_nicknames:"Gerenciar apelidos",create_instant_invite:"Criar convite",
+  view_channel:"Ver canais",manage_messages:"Gerenciar mensagens",send_messages:"Enviar mensagens",send_messages_in_threads:"Enviar mensagens em tópicos",
+  create_public_threads:"Criar tópicos públicos",create_private_threads:"Criar tópicos privados",manage_threads:"Gerenciar tópicos",embed_links:"Inserir links",
+  attach_files:"Anexar arquivos",read_message_history:"Ler histórico",add_reactions:"Adicionar reações",mention_everyone:"Mencionar @everyone e @here",
+  send_tts_messages:"Enviar mensagens TTS",use_external_emojis:"Usar emojis externos",use_external_stickers:"Usar figurinhas externas",
+  use_application_commands:"Usar comandos de aplicativos",send_polls:"Criar enquetes",use_external_apps:"Usar aplicativos externos",
+  connect:"Conectar em canais de voz",speak:"Falar",stream:"Transmitir vídeo",use_vad:"Usar detecção de voz",priority_speaker:"Voz prioritária",
+  mute_members:"Silenciar membros",deafen_members:"Ensurdecer membros",move_members:"Mover membros",request_to_speak:"Solicitar fala",
+  use_soundboard:"Usar soundboard",use_external_sounds:"Usar sons externos",use_embedded_activities:"Usar atividades",set_voice_channel_status:"Definir status de voz",
+  send_voice_messages:"Enviar mensagens de voz"
+};
+function renderRoleManagement(g){
+  const out=document.getElementById("serverTabContent");if(!out)return;
+  const roles=g.role_management||g.roles||[];
+  const rows=roles.map(role=>{
+    const can=Boolean(role.manageable);
+    return '<button type="button" class="role-manager-row" data-edit-role="'+escapeHtml(role.id)+'" '+(can?'':'disabled')+'><span class="role-dot" style="background:'+escapeHtml(role.color||"#777777")+'"></span><span class="role-manager-copy"><b>'+escapeHtml(role.name)+'</b><small>'+Number(role.members||0).toLocaleString("pt-BR")+' membros · posição '+Number(role.position||0)+'</small></span><span class="'+(can?'role-access-ok':'role-no-access')+'">'+(can?'Editar permissões':'Sem acesso')+'</span><span class="role-manager-arrow">›</span></button>';
+  }).join("");
+  out.innerHTML='<div class="panel detail-panel role-manager-panel"><div class="hallow-roles-heading"><div><h3>Gerenciar Cargos</h3><p class="detail-note">Selecione um cargo para configurar as permissões nativas do Discord. Somente cargos abaixo do Hallow Staff e não gerenciados por integrações podem ser editados.</p></div><span class="muted-label">'+roles.length+' CARGOS</span></div><div class="role-manager-layout"><div class="role-manager-list">'+(rows||'<div class="empty-state">Nenhum cargo encontrado.</div>')+'</div><section id="rolePermissionEditor" class="role-permission-editor"><div class="empty-state"><b>Selecione um cargo</b><small>As permissões serão exibidas aqui.</small></div></section></div></div>';
+  out.querySelectorAll("[data-edit-role]").forEach(button=>button.addEventListener("click",()=>renderRolePermissionEditor(g,button.dataset.editRole)));
+}
+function renderRolePermissionEditor(g,roleId){
+  const editor=document.getElementById("rolePermissionEditor");if(!editor)return;
+  const role=(g.role_management||[]).find(item=>String(item.id)===String(roleId));
+  if(!role||!role.manageable){editor.innerHTML='<div class="empty-state"><b>Cargo indisponível</b><small>O bot não pode gerenciar este cargo.</small></div>';return;}
+  const permissions=role.permissions||{};
+  const keys=Object.keys(permissions);
+  const grouped=new Set(rolePermissionGroups.flatMap(group=>group[1]));
+  const groups=rolePermissionGroups.map(([title,names])=>{
+    const available=names.filter(name=>Object.prototype.hasOwnProperty.call(permissions,name));
+    return available.length?'<div class="role-permission-group"><h4>'+title+'</h4><div class="role-permission-grid">'+available.map(name=>'<label class="role-permission-toggle"><span><b>'+escapeHtml(rolePermissionLabels[name]||name.replaceAll("_"," "))+'</b><small>'+escapeHtml(name)+'</small></span><input type="checkbox" data-role-permission="'+escapeHtml(name)+'"'+(permissions[name]?' checked':'')+'></label>').join("")+'</div></div>':'';
+  }).join("");
+  const extra=keys.filter(name=>!grouped.has(name));
+  const extraHtml=extra.length?'<div class="role-permission-group"><h4>Outras permissões</h4><div class="role-permission-grid">'+extra.map(name=>'<label class="role-permission-toggle"><span><b>'+escapeHtml(name.replaceAll("_"," "))+'</b><small>'+escapeHtml(name)+'</small></span><input type="checkbox" data-role-permission="'+escapeHtml(name)+'"'+(permissions[name]?' checked':'')+'></label>').join("")+'</div></div>':'';
+  editor.innerHTML='<div class="role-permission-head"><div><span class="role-dot" style="background:'+escapeHtml(role.color||"#777777")+'"></span><h3>'+escapeHtml(role.name)+'</h3><small>ID '+escapeHtml(role.id)+'</small></div><span class="role-access-ok">Editável</span></div><p class="detail-note">As alterações serão aplicadas diretamente ao cargo no Discord.</p>'+groups+extraHtml+'<div class="role-permission-actions"><small id="rolePermissionStatus" aria-live="polite"></small><button class="primary-btn" id="saveRolePermissions">Salvar permissões</button></div>';
+  document.getElementById("saveRolePermissions").addEventListener("click",async()=>{
+    const button=document.getElementById("saveRolePermissions"),status=document.getElementById("rolePermissionStatus");
+    const payload={permissions:Object.fromEntries([...editor.querySelectorAll("[data-role-permission]")].map(input=>[input.dataset.rolePermission,input.checked]))};
+    button.disabled=true;status.textContent="Salvando permissões no Discord...";
+    try{
+      const response=await fetch("/api/bot/server?id="+encodeURIComponent(g.id)+"&action=manage_role_permissions&role_id="+encodeURIComponent(role.id),{method:"PUT",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+      const data=await response.json();if(!response.ok)throw new Error(data.error||"Não foi possível salvar as permissões.");
+      role.permissions=data.permissions||payload.permissions;
+      status.textContent="Permissões de "+role.name+" atualizadas com sucesso.";
+      notify("Permissões do cargo atualizadas.");
+    }catch(error){status.textContent="Falha: "+error.message;}
+    finally{button.disabled=false;}
+  });
+}
+
 async function renderGuildSettings(g){
   const out=document.getElementById("serverTabContent");if(!out)return;
   const textChannels=(g.channels||[]).filter(c=>c.type==="text");
