@@ -277,34 +277,28 @@ async function loadOverview(){
 async function loadModerationModule(){
   const id=document.getElementById("moderationServer")?.value, box=document.getElementById("moderationCases");
   if(!id){if(box)box.textContent="Selecione um servidor.";return;}
-  box.textContent="Carregando histórico...";
+  box.textContent="Carregando histórico privado...";
   try{
     const d=await moduleRequest("moderation","GET",null,id);
-    box.innerHTML=d.cases.length?d.cases.map(x=>'<div class="resource-row"><span><b>'+escapeHtml(({timeout:"Timeout",kick:"Expulsão",ban:"Banimento",unban:"Desbanimento"})[x.action]||x.action)+' · '+escapeHtml(x.target_id)+'</b><small>Por '+escapeHtml(x.moderator_id)+' · '+escapeHtml(x.reason)+'</small></span><small>'+new Date(x.created_at).toLocaleString("pt-BR")+'</small></div>').join(""):'Nenhum caso registrado neste servidor.';
+    box.innerHTML=d.cases.length?d.cases.map(x=>'<div class="resource-row"><span><b>Banimento · '+escapeHtml(x.target_id)+'</b><small>Executado pela Hallow Control · '+escapeHtml(x.reason)+'</small></span><small>'+new Date(x.created_at).toLocaleString("pt-BR")+'</small></div>').join(""):'Nenhum banimento registrado neste servidor.';
   }catch(error){box.textContent=error.message;}
 }
 document.getElementById("moderationServer")?.addEventListener("change",loadModerationModule);
 document.getElementById("refreshModeration")?.addEventListener("click",loadModerationModule);
-document.getElementById("moderationAction")?.addEventListener("change",e=>{
-  document.getElementById("moderationDuration").disabled=e.target.value!=="timeout";
-});
 document.getElementById("applyModeration")?.addEventListener("click",async()=>{
   const id=document.getElementById("moderationServer").value;
-  const action=document.getElementById("moderationAction").value;
   const target_id=document.getElementById("moderationTarget").value.trim();
   const reason=document.getElementById("moderationReason").value.trim();
   const status=document.getElementById("moderationStatus");
-  if(!id||!/^\d{15,22}$/.test(target_id)){status.textContent="Selecione servidor e informe um ID Discord válido.";return;}
-  if(["ban","kick","unban"].includes(action)&&!window.confirm("Confirmar "+action+" do usuário "+target_id+"?"))return;
-  status.textContent="Executando ação no Discord...";
+  if(!id||!/^\\d{15,22}$/.test(target_id)){status.textContent="Selecione o servidor e informe um ID Discord válido.";return;}
+  if(!window.confirm("Confirmar banimento do ID "+target_id+"?"))return;
+  status.textContent="Processando banimento...";
   try{
-    const body={action,target_id,reason};
-    if(action==="timeout")body.duration_minutes=Number(document.getElementById("moderationDuration").value);
-    await moduleRequest("moderation","POST",body,id);
-    status.textContent="Ação aplicada e registrada.";
-    notify("Ação de moderação concluída.");
+    await moduleRequest("moderation","POST",{action:"ban",target_id,reason},id);
+    status.textContent="Banimento aplicado. Nenhuma mensagem foi enviada ao usuário ou ao servidor.";
+    document.getElementById("moderationTarget").value="";
     await loadModerationModule();
-  }catch(error){status.textContent="Não foi possível aplicar: "+error.message;}
+  }catch(error){status.textContent="Falha no banimento: "+error.message;}
 });
 
 async function loadTicketsModule(){
