@@ -10,7 +10,7 @@ ROTEIA_API_KEY = os.getenv("ROTEIA_API_KEY")
 ROTEIA_MODEL = os.getenv("ROTEIA_MODEL", "anthropic/claude-opus-5.5")
 
 TASK_WORDS = re.compile(
-    r"\\b(cria|crie|criar|faz|faça|fazer|apaga|apague|exclui|exclua|remove|remova|"
+    r"\b(cria|crie|criar|faz|faça|fazer|apaga|apague|exclui|exclua|remove|remova|"
     r"retira|retire|configura|configure|configurar|configurando|organiza|organize|"
     r"organizar|arruma|arrume|ajusta|ajuste|altera|altere|muda|mude|modifica|"
     r"modifique|edita|edite|editar|bane|banir|expulsa|expulse|avisa|avise|"
@@ -95,7 +95,7 @@ def _find_role(guild, name):
 
 def _find_member(guild, value):
     raw = str(value or "").strip()
-    match = re.fullmatch(r"<@!?(\\d+)>", raw)
+    match = re.fullmatch(r"<@!?(\d+)>", raw)
     ident = match.group(1) if match else (raw if raw.isdigit() else None)
     if ident:
         return guild.get_member(int(ident))
