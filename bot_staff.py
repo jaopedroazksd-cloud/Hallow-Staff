@@ -406,7 +406,7 @@ async def ausencias(interaction: discord.Interaction):
         return
     agora = int(time.time())
     q('DELETE FROM hallow_ausencias WHERE guild_id = ? AND ate <= ?', (str(interaction.guild.id), agora))
-    rows = q('SELECT user_id, ate, motivo FROM hallow_ausencias WHERE guild_id = ? ORDER BY ate', fetch=True)
+    rows = q('SELECT user_id, ate, motivo FROM hallow_ausencias WHERE guild_id = ? ORDER BY ate', (str(interaction.guild.id),), fetch=True)
     if not rows:
         await interaction.response.send_message('Nenhuma ausência ativa no momento.', ephemeral=True)
         return
