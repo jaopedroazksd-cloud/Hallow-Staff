@@ -21,6 +21,11 @@ def q(sql, params=(), fetch=False):
 def iniciar_db():
     q('CREATE TABLE IF NOT EXISTS ausencias (user_id INTEGER PRIMARY KEY, ate INTEGER NOT NULL, motivo TEXT NOT NULL, desde INTEGER NOT NULL)')
     q('CREATE TABLE IF NOT EXISTS avisos (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, autor_id INTEGER NOT NULL, motivo TEXT NOT NULL, prova TEXT, ts INTEGER NOT NULL)')
+    # Registros operacionais separados por servidor; tabelas antigas preservadas como histórico legado.
+    q('CREATE TABLE IF NOT EXISTS hallow_ausencias (guild_id TEXT NOT NULL, user_id INTEGER NOT NULL, ate INTEGER NOT NULL, motivo TEXT NOT NULL, desde INTEGER NOT NULL, PRIMARY KEY (guild_id, user_id))')
+    q('CREATE INDEX IF NOT EXISTS idx_hallow_ausencias_guild ON hallow_ausencias (guild_id, ate)')
+    q('CREATE TABLE IF NOT EXISTS hallow_avisos (id INTEGER PRIMARY KEY AUTOINCREMENT, guild_id TEXT NOT NULL, user_id INTEGER NOT NULL, autor_id INTEGER NOT NULL, motivo TEXT NOT NULL, prova TEXT, ts INTEGER NOT NULL)')
+    q('CREATE INDEX IF NOT EXISTS idx_hallow_avisos_guild_user ON hallow_avisos (guild_id, user_id, id DESC)')
     q('CREATE TABLE IF NOT EXISTS config (chave TEXT PRIMARY KEY, valor TEXT NOT NULL)')
     q('CREATE TABLE IF NOT EXISTS candidaturas (msg_id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, status TEXT NOT NULL, ts INTEGER NOT NULL)')
     q('CREATE TABLE IF NOT EXISTS hallow_memoria (id INTEGER PRIMARY KEY AUTOINCREMENT, guild_id INTEGER NOT NULL, user_id INTEGER NOT NULL, role TEXT NOT NULL, content TEXT NOT NULL, ts INTEGER NOT NULL)')
