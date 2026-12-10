@@ -17,6 +17,8 @@ from hallow_features import feature_commands, feature_views, register_points, ru
 from hallow_community import community_commands, process_community_message
 from hallow_ticket_builder import ticket_builder_commands, register_ticket_views
 from hallow_moderation import moderation_commands, process_moderation_prefix
+from hallow_server_config import server_config_commands
+from util import get_guild_config, cargos_staff_ids
 
 TOKEN = os.getenv('DISCORD_TOKEN')  # o token vem de variável de ambiente
 COR = 0x5865F2
@@ -315,11 +317,25 @@ class CentralView(discord.ui.View):
 # ============================================================
 # Comandos
 # ============================================================
-@app_commands.command(name='staff', description='Envia a Central da Staff neste canal')
+@app_commands.command(name='staff', description='Envia a Central da Staff no canal configurado')
 @app_commands.default_permissions(administrator=True)
 async def staff(interaction: discord.Interaction):
+    if interaction.guild is None:
+        await interaction.response.send_message('Use este comando dentro de um servidor.', ephemeral=True)
+        return
+    cfg = get_guild_config(interaction.guild.id)
+    channel_id = cfg.get('central_channel_id')
+    target = interaction.guild.get_channel(int(channel_id)) if channel_id else interaction.channel
+    if not isinstance(target, discord.TextChannel):
+        await interaction.response.send_message('O canal da Central configurado não existe mais. Use /configurar_servidor para ajustar.', ephemeral=True)
+        return
     embed = discord.Embed(title=TITULO_CENTRAL, description=TEXTO_CENTRAL, color=COR)
-    await interaction.response.send_message(embed=embed, view=CentralView())
+    try:
+        await target.send(embed=embed, view=CentralView())
+    except discord.Forbidden:
+        await interaction.response.send_message('Não tenho permissão para enviar mensagens no canal da Central configurado.', ephemeral=True)
+        return
+    await interaction.response.send_message(f'✅ Central Staff publicada em {target.mention}.', ephemeral=True)
 
 
 @app_commands.command(name='ausencia', description='Avise que vai ficar ausente da staff')
@@ -892,7 +908,7 @@ async def config_resetar(interaction: discord.Interaction):
 
 
 
-COMANDOS = [config, staff, ausencia, voltei, ausencias, aviso, avisos, remover_aviso, zerar_avisos, demitir, dashboard, help_hallow] + COMANDOS_EXTRAS + feature_commands() + community_commands() + ticket_builder_commands() + moderation_commands()
+COMANDOS = [config, *server_config_commands(), staff, ausencia, voltei, ausencias, aviso, avisos, remover_aviso, zerar_avisos, demitir, dashboard, help_hallow] + COMANDOS_EXTRAS + feature_commands() + community_commands() + ticket_builder_commands() + moderation_commands()
 
 
 # ============================================================
