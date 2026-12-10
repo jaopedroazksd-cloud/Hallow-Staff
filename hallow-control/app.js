@@ -418,23 +418,27 @@ function renderGuildTab(g,tab){
       const available=Boolean(r.assignable);
       return '<label class="resource-row hallow-assign-role"><span class="role-dot" style="background:'+escapeHtml(r.color)+'"></span><span class="hallow-role-copy"><b>'+escapeHtml(r.name)+'</b><small>'+Number(r.members||0).toLocaleString("pt-BR")+' membros · ID '+escapeHtml(r.id)+'</small></span>'+(available?'<span class="role-access-ok">Disponível</span>':'<span class="role-no-access">sem acesso</span>')+(available?'<input class="hallow-role-check" type="checkbox" value="'+escapeHtml(r.id)+'" aria-label="Selecionar '+escapeHtml(r.name)+'">':'')+'</label>';
     }).join("");
-    out.innerHTML='<div class="panel detail-panel hallow-roles-panel"><div class="hallow-roles-heading"><div><h3>Cargos do servidor</h3><p class="detail-note">Selecione os cargos que deseja atribuir ao membro.</p></div><span class="muted-label">'+(g.roles||[]).length+' CARGOS</span></div><div class="resource-list hallow-roles-list">'+(roleRows||'<div class="empty-state">Este servidor não possui cargos personalizados.</div>')+'</div><form id="hallowAssignRolesForm" class="hallow-assign-form" novalidate><label for="hallowTargetMember">ID do usuário</label><input id="hallowTargetMember" name="member_id" inputmode="numeric" autocomplete="off" pattern="[0-9]{15,22}" minlength="15" maxlength="22" placeholder="Digite o ID do membro" required><div class="hallow-assign-footer"><small id="hallowAssignStatus" aria-live="polite">A atribuição é feita pelo bot e respeita as permissões atuais.</small><button class="primary-btn" type="submit" '+(g.bot.can_manage_roles?"":"disabled")+'>Atribuir cargos</button></div></form></div>';
-    document.getElementById("hallowAssignRolesForm")?.addEventListener("submit",async event=>{
+    out.innerHTML='<div class="panel detail-panel hallow-roles-panel"><div class="hallow-roles-heading"><div><h3>Cargos do servidor</h3><p class="detail-note">Selecione os cargos que deseja atribuir ao membro.</p></div><span class="muted-label">'+(g.roles||[]).length+' CARGOS</span></div><div class="resource-list hallow-roles-list">'+(roleRows||'<div class="empty-state">Este servidor não possui cargos personalizados.</div>')+'</div><form id="hallowAssignRolesForm" class="hallow-assign-form" novalidate><label for="hallowTargetMember">ID do usuário</label><input id="hallowTargetMember" name="member_id" inputmode="numeric" autocomplete="off" pattern="[0-9]{15,22}" minlength="15" maxlength="22" placeholder="Digite o ID do membro" required><div class="hallow-assign-footer"><small id="hallowAssignStatus" aria-live="polite">A atribuição é feita pelo bot e respeita as permissões atuais.</small><button id="hallowAssignRolesButton" class="primary-btn" type="button" '+(g.bot.can_manage_roles?"":"disabled")+'>Atribuir cargos</button></div></form></div>';
+    const assignButton=document.getElementById("hallowAssignRolesButton");
+    assignButton?.addEventListener("click",async event=>{
       event.preventDefault();
-      const form=event.currentTarget,status=document.getElementById("hallowAssignStatus");
-      const memberId=document.getElementById("hallowTargetMember").value.trim();
+      const form=document.getElementById("hallowAssignRolesForm");
+      const status=document.getElementById("hallowAssignStatus");
+      const memberInput=document.getElementById("hallowTargetMember");
+      const memberId=(memberInput?.value||"").trim();
       const roleIds=[...form.querySelectorAll(".hallow-role-check:checked")].map(input=>input.value);
-      if(!/^[0-9]{15,22}$/.test(memberId)){status.textContent="Informe um ID de usuário válido.";return;}
-      if(!roleIds.length){status.textContent="Selecione pelo menos um cargo disponível.";return;}
-      const submit=form.querySelector('button[type="submit"]');submit.disabled=true;status.textContent="Atribuindo cargos...";
+      if(!/^[0-9]{15,22}$/.test(memberId)){status.textContent="ID inválido. Informe os 15 a 22 números do usuário.";memberInput?.focus();return;}
+      if(!roleIds.length){status.textContent="Marque pelo menos um cargo com status Disponível.";return;}
+      assignButton.disabled=true;status.textContent="Enviando solicitação ao Discord...";
       try{
         const response=await fetch("/api/bot/server?id="+encodeURIComponent(g.id)+"&action=assign_roles",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({member_id:memberId,role_ids:roleIds})});
-        const data=await response.json();if(!response.ok)throw new Error(data.error||"Não foi possível atribuir os cargos.");
-        status.textContent=data.assigned.length+" cargo(s) atribuído(s) a "+(data.member_name||data.member_id)+".";
-        notify("Cargos atribuídos com sucesso.");
+        const raw=await response.text();let data={};
+        try{data=JSON.parse(raw);}catch(_){throw new Error("A API retornou uma resposta inválida ("+response.status+").");}
+        if(!response.ok)throw new Error(data.error||"Falha ao atribuir cargos ("+response.status+").");
+        status.textContent=(data.assigned||[]).length+" cargo(s) atribuído(s) a "+(data.member_name||data.member_id)+".";notify("Cargos atribuídos com sucesso.");
         form.querySelectorAll(".hallow-role-check").forEach(input=>input.checked=false);
-      }catch(error){status.textContent=error.message;}
-      finally{submit.disabled=!g.bot.can_manage_roles;}
+      }catch(error){status.textContent="Falha: "+(error.message||"não foi possível concluir a atribuição.");}
+      finally{assignButton.disabled=!g.bot.can_manage_roles;}
     });
   }else if(tab==="activity"){
     const events=g.events||[];
