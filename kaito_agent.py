@@ -1,6 +1,7 @@
 import os
 import re
 import json
+import time
 import unicodedata
 import aiohttp
 import discord
@@ -512,13 +513,30 @@ def _preview(action):
     if kind=="set_role_permission": return f"{'ativar' if action.get('enabled') else 'remover'} **{action.get('permission')}** de todos os cargos editáveis"
     return None
 
+_PENDING_KAITO = {}
+
 async def process_kaito_agent(message):
     if message.guild is None or message.author.bot: return False
     bot_user=message.guild.me
-    if bot_user is None or bot_user not in message.mentions: return False
+    if bot_user is None: return False
+    key=(message.guild.id,message.channel.id,message.author.id)
+    pending=_PENDING_KAITO.get(key)
+    if pending and time.monotonic()-pending["time"]>300:
+        _PENDING_KAITO.pop(key,None)
+        pending=None
+    addressed = bot_user in message.mentions
+    if not addressed and message.reference:
+        ref=message.reference.resolved
+        if ref is None and message.reference.message_id:
+            try: ref=await message.channel.fetch_message(message.reference.message_id)
+            except Exception: ref=None
+        addressed = bool(ref and getattr(ref,"author",None) and ref.author.id==bot_user.id)
+    if not addressed and not pending: return False
     text=message.content
     for mention in (f"<@{bot_user.id}>",f"<@!{bot_user.id}>"): text=text.replace(mention,"")
     text=text.strip()
+    if pending:
+        text=pending["original"]+"\nComplemento/clarificação do usuário: "+text
     if not text or not TASK_WORDS.search(text): return False
     if not _is_operator(message.author,message.guild):
         await message.reply("Você precisa ter a permissão administrativa correspondente à ação solicitada (por exemplo, Gerenciar Canais, Gerenciar Cargos ou Banir Membros).",mention_author=False,allowed_mentions=discord.AllowedMentions.none())
@@ -530,8 +548,10 @@ async def process_kaito_agent(message):
         return True
     if action.get("action")=="chat":
         question=str(action.get("question") or "O que exatamente você quer configurar?").strip()[:350]
+        _PENDING_KAITO[key]={"original":text,"time":time.monotonic()}
         await message.reply(f"Entendi que você quer configurar algo, mas preciso de um detalhe para não alterar o item errado: **{question}**",mention_author=False)
         return True
+    _PENDING_KAITO.pop(key,None)
     needed = ACTION_PERMISSION.get(action.get("action"))
     if needed and not _is_operator(message.author,message.guild,action):
         labels = {"manage_channels":"Gerenciar Canais","manage_roles":"Gerenciar Cargos","manage_messages":"Gerenciar Mensagens","send_messages":"Enviar Mensagens","manage_nicknames":"Gerenciar Apelidos","kick_members":"Expulsar Membros","ban_members":"Banir Membros","moderate_members":"Moderar Membros"}
