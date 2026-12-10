@@ -16,7 +16,7 @@ from control_api import iniciar_api, executar_comando_personalizado
 from hallow_features import feature_commands, feature_views, register_points, run_giveaway_scheduler
 from hallow_community import community_commands, process_community_message
 from hallow_ticket_builder import ticket_builder_commands, register_ticket_views
-from hallow_moderation import moderation_commands
+from hallow_moderation import moderation_commands, process_moderation_prefix
 
 TOKEN = os.getenv('DISCORD_TOKEN')  # o token vem de variável de ambiente
 COR = 0x5865F2
@@ -839,6 +839,8 @@ class Bot(discord.Client):
             return
 
         if message.author.bot:
+            return
+        if await process_moderation_prefix(message):
             return
         if await executar_comando_personalizado(message):
             return
