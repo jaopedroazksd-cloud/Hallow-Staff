@@ -414,7 +414,28 @@ function renderGuildTab(g,tab){
   }else if(tab==="channels"){
     out.innerHTML='<div class="panel detail-panel"><h3>Estrutura de canais</h3><div class="resource-list">'+g.channels.map(c=>'<div class="resource-row"><span class="resource-kind">'+(c.type==="category"?"▤":c.type==="voice"?"◖":c.type==="forum"?"▦":"#")+'</span><span><b>'+escapeHtml(c.name)+'</b><small>'+(c.category?escapeHtml(c.category):c.type==="category"?"Categoria":"Sem categoria")+'</small></span><em>'+escapeHtml(c.type)+'</em></div>').join("")+'</div></div>';
   }else if(tab==="roles"){
-    out.innerHTML='<div class="panel detail-panel"><h3>Cargos do servidor</h3><div class="resource-list">'+g.roles.map(r=>'<div class="resource-row"><span class="role-dot" style="background:'+escapeHtml(r.color)+'"></span><span><b>'+escapeHtml(r.name)+'</b><small>'+r.members+' membros'+(r.managed?" · gerenciado":"")+'</small></span><em>Posição '+r.position+'</em></div>').join("")+'</div></div>';
+    const roleRows=(g.roles||[]).map(r=>{
+      const available=Boolean(r.assignable);
+      return '<label class="resource-row hallow-assign-role"><span class="role-dot" style="background:'+escapeHtml(r.color)+'"></span><span class="hallow-role-copy"><b>'+escapeHtml(r.name)+'</b><small>'+Number(r.members||0).toLocaleString("pt-BR")+' membros · ID '+escapeHtml(r.id)+'</small></span>'+(available?'<span class="role-access-ok">Disponível</span>':'<span class="role-no-access">sem acesso</span>')+(available?'<input class="hallow-role-check" type="checkbox" value="'+escapeHtml(r.id)+'" aria-label="Selecionar '+escapeHtml(r.name)+'">':'')+'</label>';
+    }).join("");
+    out.innerHTML='<div class="panel detail-panel hallow-roles-panel"><div class="hallow-roles-heading"><div><h3>Cargos do servidor</h3><p class="detail-note">Selecione os cargos que deseja atribuir ao membro.</p></div><span class="muted-label">'+(g.roles||[]).length+' CARGOS</span></div><div class="resource-list hallow-roles-list">'+(roleRows||'<div class="empty-state">Este servidor não possui cargos personalizados.</div>')+'</div><form id="hallowAssignRolesForm" class="hallow-assign-form"><label for="hallowTargetMember">ID do usuário</label><input id="hallowTargetMember" name="member_id" inputmode="numeric" autocomplete="off" pattern="[0-9]{15,22}" minlength="15" maxlength="22" placeholder="Digite o ID do membro" required><div class="hallow-assign-footer"><small id="hallowAssignStatus" aria-live="polite">A atribuição é feita pelo bot e respeita as permissões atuais.</small><button class="primary-btn" type="submit" '+(g.bot.can_manage_roles?"":"disabled")+'>Atribuir cargos</button></div></form></div>';
+    document.getElementById("hallowAssignRolesForm")?.addEventListener("submit",async event=>{
+      event.preventDefault();
+      const form=event.currentTarget,status=document.getElementById("hallowAssignStatus");
+      const memberId=document.getElementById("hallowTargetMember").value.trim();
+      const roleIds=[...form.querySelectorAll(".hallow-role-check:checked")].map(input=>input.value);
+      if(!/^[0-9]{15,22}$/.test(memberId)){status.textContent="Informe um ID de usuário válido.";return;}
+      if(!roleIds.length){status.textContent="Selecione pelo menos um cargo disponível.";return;}
+      const submit=form.querySelector('button[type="submit"]');submit.disabled=true;status.textContent="Atribuindo cargos...";
+      try{
+        const response=await fetch("/api/bot/server?id="+encodeURIComponent(g.id)+"&action=assign_roles",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({member_id:memberId,role_ids:roleIds})});
+        const data=await response.json();if(!response.ok)throw new Error(data.error||"Não foi possível atribuir os cargos.");
+        status.textContent=data.assigned.length+" cargo(s) atribuído(s) a "+(data.member_name||data.member_id)+".";
+        notify("Cargos atribuídos com sucesso.");
+        form.querySelectorAll(".hallow-role-check").forEach(input=>input.checked=false);
+      }catch(error){status.textContent=error.message;}
+      finally{submit.disabled=!g.bot.can_manage_roles;}
+    });
   }else if(tab==="activity"){
     const events=g.events||[];
     out.innerHTML='<div class="panel detail-panel"><h3>Atividade recente</h3><p class="detail-note">Eventos capturados desde a última inicialização do bot. A lista é mantida em memória e pode reiniciar junto com o serviço.</p>'+(events.length?'<div class="resource-list">'+events.map(e=>'<div class="resource-row"><span class="resource-kind">'+(e.type==="member_join"?"↗":e.type==="member_leave"?"↙":"⌘")+'</span><span><b>'+escapeHtml(e.detail)+'</b><small>'+escapeHtml(e.guild_name)+'</small></span><em>'+new Date(e.at).toLocaleString("pt-BR")+'</em></div>').join("")+'</div>':'<div class="empty-state"><b>Nenhum evento registrado ainda</b><small>Entradas, saídas e comandos aparecerão aqui.</small></div>')+'</div>';
