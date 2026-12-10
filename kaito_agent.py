@@ -20,7 +20,7 @@ TASK_WORDS = re.compile(
     r"permissa|permissão|cargo|canal|categoria|timeout|silencia|silencie|"
     r"configuração|configurações|ajuda|ajudar|resolve|resolva|trava|destrava|"
     r"bloquear|desbloquear|limpa|limpar|deleta|deletar|move|mover|manda|envia|"
-    r"enviar|mensagem|fixa|desafixa|lista|liste|listar|consulta|consultar|verifica|verificar|mostra|mostrar|procura|procurar|pesquisa|pesquisar|promove|rebaixa|deixa|deixe|torna|tornar|transforma|transforme|privado|privada|público|publico|somente|todos|ninguém|ninguem|permite|proíbe|proibe|acesso|staff|administrador|administradores|administração|visualizar|visível|visivel|logs)\b", re.I
+    r"enviar|mensagem|fixa|desafixa|lista|liste|listar|consulta|consultar|verifica|verificar|mostra|mostrar|procura|procure|procurar|pesquisa|pesquise|pesquisar|busca|busque|buscar|encontre|encontrar|localiza|localize|localizar|promove|rebaixa|deixa|deixe|torna|tornar|transforma|transforme|privado|privada|público|publico|somente|todos|ninguém|ninguem|permite|proíbe|proibe|acesso|staff|administrador|administradores|administração|visualizar|visível|visivel|logs)\b", re.I
 )
 
 SYSTEM = """
@@ -661,7 +661,11 @@ async def process_kaito_agent(message):
         return True
     try:
         normalized = unicodedata.normalize("NFKD", text.lower()).encode("ascii", "ignore").decode()
-        if re.search(r"\b(cargos?|roles?)\b", normalized) and re.search(r"\b(lista|listar|mostra|mostrar|veja|ver|consulta|consultar|quais|todos?)\b", normalized):
+        member_mention = re.search(r"<@!?(\d+)>", text)
+        member_lookup_verb = re.search(r"\b(procura|procure|procurar|pesquisa|pesquise|pesquisar|busca|busque|buscar|encontre|encontrar|localiza|localize|localizar)\b", normalized)
+        if member_mention and member_lookup_verb:
+            interpreted = {"action":"find_member","member":member_mention.group(0)}
+        elif re.search(r"\b(cargos?|roles?)\b", normalized) and re.search(r"\b(lista|listar|mostra|mostrar|veja|ver|consulta|consultar|quais|todos?)\b", normalized):
             interpreted = {"action":"list_roles"}
         elif re.search(r"\b(canais?|categorias?)\b", normalized) and re.search(r"\b(lista|listar|mostra|mostrar|veja|ver|consulta|consultar|quais|todos?)\b", normalized):
             interpreted = {"action":"list_channels"}
