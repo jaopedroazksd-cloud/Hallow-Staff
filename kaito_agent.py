@@ -20,7 +20,7 @@ TASK_WORDS = re.compile(
     r"permissa|permissão|cargo|canal|categoria|timeout|silencia|silencie|"
     r"configuração|configurações|ajuda|ajudar|resolve|resolva|trava|destrava|"
     r"bloquear|desbloquear|limpa|limpar|deleta|deletar|move|mover|manda|envia|"
-    r"enviar|mensagem|fixa|desafixa|promove|rebaixa|deixa|deixe|torna|tornar|transforma|transforme|privado|privada|público|publico|somente|todos|ninguém|ninguem|permite|proíbe|proibe|acesso|staff|administrador|administradores|administração|visualizar|visível|visivel|logs)\b", re.I
+    r"enviar|mensagem|fixa|desafixa|lista|listar|consulta|consultar|verifica|verificar|mostra|mostrar|procura|procurar|pesquisa|pesquisar|promove|rebaixa|deixa|deixe|torna|tornar|transforma|transforme|privado|privada|público|publico|somente|todos|ninguém|ninguem|permite|proíbe|proibe|acesso|staff|administrador|administradores|administração|visualizar|visível|visivel|logs)\b", re.I
 )
 
 SYSTEM = """
@@ -652,6 +652,22 @@ async def process_kaito_agent(message):
         await message.reply(f"Entendi o objetivo. Só preciso confirmar um detalhe para não alterar o item errado: **{question or 'Qual detalhe está faltando?'}**",mention_author=False)
         return True
     _PENDING_KAITO.pop(key,None)
+    read_only={"list_channels","list_roles","find_member","get_channel_info","recent_messages"}
+    if all(a.get("action") in read_only for a in actions):
+        outputs=[]
+        for action in actions:
+            needed=ACTION_PERMISSION.get(action.get("action"))
+            if needed and not _is_operator(message.author,message.guild,action):
+                await message.reply("Sua conta não tem a permissão necessária para essa consulta.",mention_author=False)
+                return True
+            try:
+                outputs.append(await _execute(message.guild,action,message.author))
+            except Exception as error:
+                outputs.append("⚠️ "+str(error)[:600])
+        response="\\n\\n".join(outputs)
+        for pos in range(0,len(response),1800):
+            await message.reply(response[pos:pos+1800],mention_author=False,allowed_mentions=discord.AllowedMentions.none())
+        return True
     previews=[]
     for action in actions:
         preview=_preview(action)
