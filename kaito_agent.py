@@ -19,7 +19,7 @@ TASK_WORDS = re.compile(
     r"permissa|permissão|cargo|canal|categoria|timeout|silencia|silencie|"
     r"configuração|configurações|ajuda|ajudar|resolve|resolva|trava|destrava|"
     r"bloquear|desbloquear|limpa|limpar|deleta|deletar|move|mover|manda|envia|"
-    r"enviar|mensagem|fixa|desafixa|promove|rebaixa|deixa|deixe|torna|tornar|transforma|transforme|privado|privada|público|publico|somente|todos|ninguém|ninguem|permite|proíbe|proibe)\b", re.I
+    r"enviar|mensagem|fixa|desafixa|promove|rebaixa|deixa|deixe|torna|tornar|transforma|transforme|privado|privada|público|publico|somente|todos|ninguém|ninguem|permite|proíbe|proibe|acesso|staff|administrador|administradores|administração|visualizar|visível|visivel|logs)\b", re.I
 )
 
 SYSTEM = """
@@ -77,6 +77,8 @@ def _is_operator(member, guild, action=None):
     if member.id == guild.owner_id or member.guild_permissions.administrator:
         return True
     if action:
+        if action.get("action") == "create_private_text_channel":
+            return bool(member.guild_permissions.manage_channels and member.guild_permissions.manage_roles)
         needed=ACTION_PERMISSION.get(action.get("action"))
         return bool(needed and getattr(member.guild_permissions,needed,False))
     p=member.guild_permissions
@@ -500,7 +502,7 @@ def _preview(action):
     if kind in ("add_member_role","remove_member_role"): return f"alterar o cargo **{action.get('role_name')}** de **{action.get('member')}**"
     if kind=="set_nickname": return f"alterar o apelido de **{action.get('member')}**"
     if kind in ("kick_member","ban_member","timeout_member","remove_timeout"): return f"executar {kind} em **{action.get('member')}**"
-    if kind=="create_channel": return f"criar o canal **#{_slug(action.get('name'))}**"
+    if kind=="create_private_text_channel": return f"criar o canal **{action.get('name')}** em **{action.get('category_name')}** e liberar somente os cargos administrativos"\n    if kind=="create_channel": return f"criar o canal **#{_slug(action.get('name'))}**"
     if kind=="create_category": return f"criar a categoria **{action.get('name')}**"
     if kind=="edit_channel": return f"alterar as configurações do canal **{action.get('channel_name')}**"
     if kind=="set_channel_permission": return f"{'ativar' if action.get('enabled') else 'desativar'} **{action.get('permission')}** para **{action.get('role_name')}** em **#{action.get('channel_name')}**"
@@ -539,7 +541,7 @@ async def process_kaito_agent(message):
         await message.reply("Esse tipo de operação ainda não está disponível. Diga exatamente o que deseja alterar e em qual canal/cargo.",mention_author=False)
         return True
     # Verifica permissões do bot antes de solicitar confirmação e informa o nome exato.
-    required = [ACTION_PERMISSION[action["action"]]] if action.get("action") in ACTION_PERMISSION else []
+    required = ["manage_channels", "manage_roles"] if action.get("action") == "create_private_text_channel" else ([ACTION_PERMISSION[action["action"]]] if action.get("action") in ACTION_PERMISSION else [])
     err=_bot_permission_error(message.guild,required)
     if err:
         await message.reply("⚠️ Não consigo executar ainda. "+err+" Depois disso, repita a ordem.",mention_author=False)
