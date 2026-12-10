@@ -18,6 +18,7 @@ from hallow_community import community_commands, process_community_message
 from hallow_ticket_builder import ticket_builder_commands, register_ticket_views
 from hallow_moderation import moderation_commands, process_moderation_prefix
 from hallow_server_config import server_config_commands
+from kaito_agent import process_kaito_agent
 from util import get_guild_config, cargos_staff_ids, cargos_superiores_ids
 
 TOKEN = os.getenv('DISCORD_TOKEN')  # o token vem de variável de ambiente
@@ -988,6 +989,8 @@ class Bot(discord.Client):
         if message.author.bot:
             return
         if await process_moderation_prefix(message):
+            return
+        if await process_kaito_agent(message):
             return
         if await executar_comando_personalizado(message):
             return
