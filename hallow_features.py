@@ -118,7 +118,7 @@ async def perfil(interaction: discord.Interaction, membro: discord.Member = None
         tickets = con.execute("SELECT COUNT(*) FROM hallow_tickets WHERE guild_id=? AND assigned_to=?", (gid,str(alvo.id))).fetchone()[0]
         closed_tickets = con.execute("SELECT COUNT(*) FROM hallow_tickets WHERE guild_id=? AND assigned_to=? AND status='closed'", (gid,str(alvo.id))).fetchone()[0]
         cases = con.execute("SELECT action,COUNT(*) FROM hallow_moderation_cases WHERE guild_id=? AND moderator_id=? GROUP BY action", (gid,str(alvo.id))).fetchall()
-        warnings = con.execute("SELECT COUNT(*) FROM avisos WHERE user_id=?", (alvo.id,)).fetchone()[0]
+        warnings = con.execute("SELECT COUNT(*) FROM hallow_avisos WHERE guild_id=? AND user_id=?", (gid,str(alvo.id))).fetchone()[0]
     roles = [r.mention for r in reversed(alvo.roles) if not r.is_default()][:12]
     case_text = "\n".join(f"• {name}: {count}" for name,count in cases) or "Nenhuma ação registrada"
     embed = discord.Embed(title=f"👤 Perfil de {alvo.display_name}",color=RED)
