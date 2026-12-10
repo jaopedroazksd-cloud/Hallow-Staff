@@ -45,15 +45,7 @@ def salvar_mensagem(guild_id, user_id, role, content):
         "INSERT INTO hallow_memoria (guild_id, user_id, role, content, ts) VALUES (?, ?, ?, ?, ?)",
         (guild_id, user_id, role, content[:MAX_INPUT], int(time.time())),
     )
-    q(
-        """DELETE FROM hallow_memoria
-           WHERE guild_id = ? AND user_id = ? AND id NOT IN (
-             SELECT id FROM hallow_memoria
-             WHERE guild_id = ? AND user_id = ?
-             ORDER BY id DESC LIMIT ?
-           )""",
-        (guild_id, user_id, guild_id, user_id, MAX_HISTORY),
-    )
+    # Mantém o histórico completo para recuperação futura; o contexto enviado ao modelo é filtrado separadamente.
 
 
 def carregar_historico(guild_id, user_id):
@@ -67,6 +59,41 @@ def carregar_historico(guild_id, user_id):
         fetch=True,
     )
     return [{"role": role, "content": content} for role, content in rows]
+
+
+def eh_continuacao(texto, tem_referencia=False):
+    """Só reutiliza o diálogo recente quando a mensagem realmente depende dele."""
+    if tem_referencia:
+        return True
+    texto = str(texto or "").strip().casefold()
+    padroes = (
+        r"^(e|mas e|então e|entao e|sobre isso|nesse caso|e nesse caso)\b",
+        r"\b(continua|continue|continuando|como eu disse|igual falei|sobre o que falamos)\b",
+        r"\b(esse|essa|isso|ele|ela|aquele|aquela|o mesmo|a mesma|lá|la)\b",
+        r"\b(por quê|porque|como assim|qual deles|qual delas|e depois|e agora)\b",
+    )
+    return any(re.search(p, texto) for p in padroes)
+
+
+def buscar_memoria_relevante(guild_id, user_id, texto):
+    """Busca lembranças antigas apenas quando o usuário pede para recordar algo."""
+    if not re.search(r"\b(lembra|lembrar|recorda|recordar|histórico|historico|da outra vez|antes eu|já falei|ja falei|o que eu disse|qual era|qual foi)\b", str(texto or "").casefold()):
+        return []
+    stop = {"lembra", "lembrar", "recorda", "recordar", "histórico", "historico", "antes", "outra", "vez", "falei", "disse", "qual", "como", "quando", "sobre", "aquela", "aquele", "isso", "para", "com", "uma", "que", "era", "foi"}
+    termos = []
+    for termo in re.findall(r"[\wÀ-ÿ]{4,}", str(texto or "").casefold()):
+        if termo not in stop and termo not in termos:
+            termos.append(termo)
+    if not termos:
+        return []
+    where = " OR ".join(["content LIKE ?" for _ in termos[:6]])
+    params = [guild_id, user_id] + [f"%{t}%" for t in termos[:6]]
+    rows = q(
+        f"SELECT role, content, ts FROM hallow_memoria WHERE guild_id = ? AND user_id = ? AND ({where}) ORDER BY id DESC LIMIT 6",
+        tuple(params),
+        fetch=True,
+    )
+    return [{"role": role, "content": content[:900]} for role, content, _ in reversed(rows)]
 
 
 async def gerar_config_ticket(pedido, guild_name="servidor", current_config=None):
@@ -152,12 +179,26 @@ async def responder_hallow(message, bot_user):
         salvar_mensagem(message.guild.id, message.author.id, "user", texto)
         contexto_servidor = montar_conhecimento(message.guild)
         mensagens = [{"role": "system", "content": SYSTEM_PROMPT + "\n\nBASE DE CONHECIMENTO DO SERVIDOR:\n" + contexto_servidor}]
-        mensagens.extend(carregar_historico(message.guild.id, message.author.id))
+        # Uma mensagem nova começa um assunto novo. Histórico recente só entra
+        # quando há sinais de continuação; lembranças antigas só entram sob pedido.
+        if eh_continuacao(texto, bool(message.reference)):
+            historico = carregar_historico(message.guild.id, message.author.id)[-8:]
+            mensagens.extend(historico)
+        else:
+            mensagens.append({"role": "user", "content": texto[:MAX_INPUT]})
+
+        lembrancas = buscar_memoria_relevante(message.guild.id, message.author.id, texto)
+        if lembrancas:
+            memoria = "\n".join(f"{item['role']}: {item['content']}" for item in lembrancas)
+            mensagens.insert(1, {
+                "role": "system",
+                "content": "MEMÓRIA RECUPERADA A PEDIDO DO USUÁRIO (use somente se responder à pergunta atual):\n" + memoria,
+            })
 
         payload = {
             "model": ROTEIA_MODEL,
             "messages": mensagens,
-            "max_tokens": 450,
+            "max_tokens": 1200,
             "temperature": 0.7,
         }
         headers = {"Authorization": f"Bearer {ROTEIA_API_KEY}", "Content-Type": "application/json"}
@@ -177,7 +218,12 @@ async def responder_hallow(message, bot_user):
                         except (KeyError, IndexError, TypeError):
                             conteudo = None
 
+                        if isinstance(conteudo, list):
+                            conteudo = "".join(part.get("text", "") for part in conteudo if isinstance(part, dict))
                         resposta = conteudo.strip() if isinstance(conteudo, str) else ""
+                        finish_reason = data.get("choices", [{}])[0].get("finish_reason")
+                        if finish_reason == "length":
+                            print("[Hallow AI] Resposta atingiu o limite de tokens; max_tokens aumentado para 1200.")
                         if not resposta:
                             print(f"Roteia API: resposta sem conteúdo ou formato inesperado: {data}")
                             resposta = "⚠️ Recebi uma resposta vazia do modelo. Tente novamente em instantes."
@@ -186,8 +232,25 @@ async def responder_hallow(message, bot_user):
             resposta = "⚠️ A conexão com minha IA falhou. Tente novamente daqui a pouco."
 
         salvar_mensagem(message.guild.id, message.author.id, "assistant", resposta)
+        # Discord limita cada mensagem a 2.000 caracteres. Divide sem descartar o final.
+        partes = []
+        restante = resposta.strip()
+        while len(restante) > 1900:
+            corte = restante.rfind("\n", 0, 1900)
+            if corte < 900:
+                corte = restante.rfind(" ", 0, 1900)
+            if corte < 900:
+                corte = 1900
+            partes.append(restante[:corte].strip())
+            restante = restante[corte:].strip()
+        if restante:
+            partes.append(restante)
+        if not partes:
+            partes = ["Não consegui montar uma resposta completa desta vez."]
         await message.reply(
-            resposta[:1900],
+            partes[0],
             mention_author=False,
             allowed_mentions=discord.AllowedMentions.none(),
         )
+        for parte in partes[1:]:
+            await message.channel.send(parte, allowed_mentions=discord.AllowedMentions.none())
