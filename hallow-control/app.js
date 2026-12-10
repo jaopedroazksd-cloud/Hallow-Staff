@@ -426,7 +426,7 @@ function renderGuildTab(g,tab){
       const status=document.getElementById("hallowAssignStatus");
       const memberInput=document.getElementById("hallowTargetMember");
       const memberId=(memberInput?.value||"").trim();
-      const roleIds=[...form.querySelectorAll(".hallow-role-check:checked")].map(input=>input.value);
+      const roleIds=[...out.querySelectorAll(".hallow-role-check:checked")].map(input=>input.value);
       if(!/^[0-9]{15,22}$/.test(memberId)){status.textContent="ID inválido. Informe os 15 a 22 números do usuário.";memberInput?.focus();return;}
       if(!roleIds.length){status.textContent="Marque pelo menos um cargo com status Disponível.";return;}
       assignButton.disabled=true;status.textContent="Enviando solicitação ao Discord...";
