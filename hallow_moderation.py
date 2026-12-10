@@ -163,7 +163,7 @@ class ConfirmModerationView(discord.ui.LayoutView):
 
     async def interaction_check(self, interaction):
         if interaction.user.id != self.actor_id:
-            await interaction.response.send_message("Somente quem iniciou esta ação pode confirmá-la.", ephemeral=True)
+            await interaction.response.send_message("Somente quem iniciou esta ação pode confirmá-la.", ephemeral=False)
             return False
         return True
 
@@ -193,7 +193,7 @@ class ConfirmModerationView(discord.ui.LayoutView):
 async def _ask_confirmation(interaction, title, body, runner):
     await interaction.response.send_message(
         view=ConfirmModerationView(interaction.user.id, runner, title, body),
-        ephemeral=True,
+        ephemeral=False,
         allowed_mentions=discord.AllowedMentions.none(),
     )
 
@@ -229,7 +229,7 @@ async def ban(interaction: discord.Interaction, membro: discord.Member, motivo: 
         return
     error = _permission_error(interaction, "ban_members") or _hierarchy_error(interaction.guild, interaction.user, membro)
     if error:
-        await interaction.response.send_message(view=_v2("Ação não permitida", error, COR_ERRO), ephemeral=True)
+        await interaction.response.send_message(view=_v2("Ação não permitida", error, COR_ERRO), ephemeral=False)
         return
     motivo = motivo.strip()[:450] or "Motivo não informado"
     evidence = prova.url if prova else None
@@ -388,7 +388,7 @@ async def modhistorico(interaction: discord.Interaction, usuario: discord.User):
     body = f"**Usuário:** {usuario} (`{usuario.id}`)\n**Registros exibidos:** {len(rows)}\n\n" + "\n\n".join(lines)
     await interaction.response.send_message(
         view=_v2(f"📁 Dossiê de moderação • {usuario}", body[:3900], COR_MOD, "HALLOW MODERATION • CASE HISTORY"),
-        ephemeral=True,
+        ephemeral=False,
         allowed_mentions=discord.AllowedMentions.none(),
     )
 
