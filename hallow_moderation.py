@@ -393,9 +393,54 @@ async def modhistorico(interaction: discord.Interaction, usuario: discord.User):
     )
 
 
+
+@app_commands.command(name="ban-teste", description="Testa por DM a notificação do banimento sem punir ninguém")
+async def ban_teste(interaction: discord.Interaction):
+    if not interaction.guild:
+        await interaction.response.send_message("Este comando só pode ser usado em um servidor.", ephemeral=False)
+        return
+    if not (interaction.user.guild_permissions.ban_members or interaction.user.guild_permissions.administrator):
+        await interaction.response.send_message(
+            view=_v2("Acesso negado", "Você precisa da permissão **Banir membros** para testar esta notificação.", COR_ERRO),
+            ephemeral=False,
+        )
+        return
+
+    try:
+        await interaction.user.send(
+            view=_v2(
+                f"Notificação de moderação • {interaction.guild.name}",
+                "Uma medida de moderação foi aplicada à sua conta neste servidor.\\n\\n"
+                "**Ação:** Banimento\\n"
+                "**Motivo:** Teste de notificação do Hallow\\n"
+                "**Caso:** `#TESTE`\\n\\n"
+                "-# Esta é uma mensagem de teste. Nenhum banimento foi aplicado.",
+                COR_MOD,
+                "HALLOW • MODERATION",
+            ),
+            allowed_mentions=discord.AllowedMentions.none(),
+        )
+    except discord.Forbidden:
+        await interaction.response.send_message(
+            view=_v2("DM não enviada", "Não consegui enviar a mensagem. Verifique se suas mensagens diretas permitem mensagens deste servidor.", COR_ERRO),
+            ephemeral=False,
+        )
+        return
+    except discord.HTTPException as error:
+        await interaction.response.send_message(
+            view=_v2("Falha ao enviar DM", f"O Discord recusou a mensagem. Código HTTP: `{error.status}`.", COR_ERRO),
+            ephemeral=False,
+        )
+        return
+
+    await interaction.response.send_message(
+        view=_v2("✅ Teste enviado", "Enviei para sua DM uma prévia da notificação de banimento. **Nenhum membro foi punido e nenhum caso real foi registrado.**", COR_OK),
+        ephemeral=False,
+    )
+
 def moderation_commands():
     _db()
-    return [ban, kick, timeout_member, untimeout, unban, modhistorico]
+    return [ban, ban_teste, kick, timeout_member, untimeout, unban, modhistorico]
 
 
 # ============================================================
