@@ -23,13 +23,15 @@ module.exports = async (req, res) => {
   if (!base || !secret) { res.status(503).json({ error: "Bot API not configured" }); return; }
 
   const moduleName = String(req.query.module || "");
+  const action = String(req.query.action || "");
   const isModule = Object.prototype.hasOwnProperty.call(moduleRoutes, moduleName);
+  const isRoleAssignment = action === "assign_roles";
   if (isModule) {
     const methods = moduleName === "memory" ? ["GET", "DELETE"] :
       ["sandbox", "moderation", "tickets_panel"].includes(moduleName) ? ["POST"] :
       ["ai", "settings", "tickets"].includes(moduleName) ? ["GET", "PUT"] : ["GET"];
     if (!methods.includes(req.method)) { res.status(405).json({ error: "Method not allowed" }); return; }
-  } else if (req.method !== "GET") {
+  } else if (isRoleAssignment ? req.method !== "POST" : req.method !== "GET") {
     res.status(405).json({ error: "Method not allowed" }); return;
   }
 
@@ -40,7 +42,7 @@ module.exports = async (req, res) => {
   } else {
     const id = String(req.query.id || "");
     if (!/^[0-9]{15,22}$/.test(id)) { res.status(400).json({ error: "Invalid server ID" }); return; }
-    target = new URL("/api/servers/" + id, base);
+    target = new URL(isRoleAssignment ? "/api/servers/" + id + "/roles/assign" : "/api/servers/" + id, base);
   }
 
   try {
