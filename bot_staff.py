@@ -652,7 +652,6 @@ async def demitir(interaction: discord.Interaction, membro: discord.Member, moti
 @app_commands.command(name='help', description='Mostra tudo o que o Hallow Staff pode fazer')
 async def help_hallow(interaction: discord.Interaction):
     cor = 0xE83F59
-    dashboard_url = 'https://hallow-control.vercel.app'
 
     geral = discord.Embed(
         title='🩸 HALLOW STAFF • CENTRAL DE AJUDA',
@@ -726,114 +725,13 @@ async def help_hallow(interaction: discord.Interaction):
     comunidade.add_field(
         name='⌨️ Comandos personalizados',
         value=(
-            'Comandos de texto podem ser criados e gerenciados no Command Lab do painel. '
-            'Quando ativos, são acionados pelo gatilho configurado (por padrão, prefixo `!`).'
+            'Comandos de texto personalizados são acionados pelo gatilho configurado '
+            '(por padrão, prefixo `!`).'
         ),
         inline=False,
     )
 
-    painel = discord.Embed(
-        title='🌐 HALLOW CONTROL • PAINEL WEB',
-        description=(
-            'Acesse a central para administrar os recursos conectados ao bot. '
-            'O que aparece e pode ser alterado depende das permissões da sua conta e '
-            'da configuração de cada servidor.'
-        ),
-        color=cor,
-        url=dashboard_url,
-    )
-    painel.add_field(
-        name='📊 Operação e acompanhamento',
-        value=(
-            '• Visão geral e lista de servidores\n'
-            '• Monitoramento, eventos e logs\n'
-            '• Analytics com indicadores dos eventos registrados\n'
-            '• Infraestrutura e configurações'
-        ),
-        inline=False,
-    )
-    painel.add_field(
-        name='⚙️ Ferramentas e automação',
-        value=(
-            '• Command Lab — comandos personalizados e permissões\n'
-            '• Flow Studio — gatilhos, condições e ações automáticas\n'
-            '• Hallow AI, memória e base de conhecimento\n'
-            '• Sandbox e catálogo de extensões'
-        ),
-        inline=False,
-    )
-    painel.add_field(
-        name='🛡️ Segurança e módulos',
-        value=(
-            '• Gestão de acessos e permissões da staff\n'
-            '• Hallow Moderation — ferramentas de moderação disponíveis conforme configuração\n'
-            '• Hallow Tickets — painel e atendimento por tickets após configurar o servidor'
-        ),
-        inline=False,
-    )
-    painel.add_field(
-        name='🏆 Novos sistemas da comunidade',
-        value=(
-            '• /desempenho ranking e /desempenho ver — pontos da staff\n'
-            '• /perfil — ficha do membro e histórico\n'
-            '• /antiraid — alertas de entradas em massa e spam\n'
-            '• /sorteio criar, encerrar e rerolar — sorteios com participantes e vencedores\n'
-            '• /sugestoes e /sugestao_revisar — votação e análise de ideias'
-        ),
-        inline=False,
-    )
-    painel.set_footer(text='HALLOW ECOSYSTEM • GLOBAL OPERATIONS')
-    painel.timestamp = discord.utils.utcnow()
-
-    view = discord.ui.View(timeout=180)
-    view.add_item(discord.ui.Button(
-        label='Abrir Hallow Control',
-        emoji='🌐',
-        style=discord.ButtonStyle.link,
-        url=dashboard_url,
-    ))
-    await interaction.response.send_message(embeds=[geral, comunidade, painel], view=view, ephemeral=True)
-
-
-@app_commands.command(name='dashboard', description='Abre a central de operações Hallow Control')
-async def dashboard(interaction: discord.Interaction):
-    embed = discord.Embed(
-        title='🩸 HALLOW CONTROL',
-        description=(
-            '**Sua central de operações começa aqui.**\n'
-            'Gerencie seu servidor, acompanhe atividades e mantenha tudo sob controle '
-            'em um só lugar.'
-        ),
-        color=0xE83F59,
-        url='https://hallow-control.vercel.app',
-    )
-    embed.add_field(
-        name='🛡️ Segurança e monitoramento',
-        value='Acompanhe eventos, registros e ferramentas de administração.',
-        inline=False,
-    )
-    embed.add_field(
-        name='⚙️ Automação e comandos',
-        value='Configure comandos personalizados e fluxos automáticos.',
-        inline=True,
-    )
-    embed.add_field(
-        name='📊 Controle e inteligência',
-        value='Consulte indicadores, servidores e recursos Hallow.',
-        inline=True,
-    )
-    embed.set_image(url='https://cdn.discordapp.com/attachments/1576425471506391192/1578867380229242993/20261115_214549.gif?ex=6b186555&is=6b1713d5&hm=86ae7de2f8489779969842d3e22a4db0f2962eff12f4fc450e9b03a385d3988c&')
-    embed.set_footer(text='HALLOW ECOSYSTEM • GLOBAL OPERATIONS')
-    embed.timestamp = discord.utils.utcnow()
-
-    view = discord.ui.View(timeout=180)
-    view.add_item(discord.ui.Button(
-        label='Abrir Hallow Control',
-        emoji='🌐',
-        style=discord.ButtonStyle.link,
-        url='https://hallow-control.vercel.app',
-    ))
-    await interaction.response.send_message(embed=embed, view=view)
+    await interaction.response.send_message(embeds=[geral, comunidade], ephemeral=True)
 
 
 # ============================================================
@@ -938,7 +836,7 @@ async def config_resetar(interaction: discord.Interaction):
 
 
 
-COMANDOS = [config, *server_config_commands(), staff, ausencia, voltei, ausencias, aviso, avisos, remover_aviso, zerar_avisos, demitir, dashboard, help_hallow] + COMANDOS_EXTRAS + feature_commands() + community_commands() + ticket_builder_commands() + moderation_commands()
+COMANDOS = [config, *server_config_commands(), staff, ausencia, voltei, ausencias, aviso, avisos, remover_aviso, zerar_avisos, demitir, help_hallow] + COMANDOS_EXTRAS + feature_commands() + community_commands() + ticket_builder_commands() + moderation_commands()
 
 
 # ============================================================
