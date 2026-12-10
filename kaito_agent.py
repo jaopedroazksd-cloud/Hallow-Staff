@@ -516,14 +516,6 @@ async def _execute(guild, action, actor):
         await role.edit(**changes,reason=f"Kaito solicitado por {actor} ({actor.id})")
         return f"✅ Cargo **{role.name}** atualizado."
 
-    if kind=="list_channels": return "consultar canais e categorias do servidor"
-    if kind=="list_roles": return "consultar cargos e hierarquia"
-    if kind=="find_member": return f"consultar o membro **{action.get('member')}**"
-    if kind=="get_channel_info": return f"consultar configurações de **#{action.get('channel_name')}**"
-    if kind=="recent_messages": return f"consultar mensagens recentes de **#{action.get('channel_name')}**"
-    if kind=="edit_category": return f"renomear **{action.get('category_name')}** para **{action.get('new_name')}**"
-    if kind=="delete_role": return f"excluir o cargo **{action.get('role_name')}**"
-    if kind=="create_thread": return f"criar o tópico **{action.get('name')}** em **#{action.get('channel_name')}**"
     if kind=="set_role_permission":
         err=_bot_permission_error(guild,["manage_roles"])
         if err: raise RuntimeError(err)
