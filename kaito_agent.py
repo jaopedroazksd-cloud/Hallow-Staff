@@ -212,6 +212,68 @@ async def _execute(guild, action, actor):
             await ch.set_permissions(role, overwrite=ow, reason=reason)
         return f"Permissões de visualização atualizadas em {ch.mention}."
 
+
+    if kind in ("delete_channel", "move_channel", "create_voice_channel", "lock_channel"):
+        err = _bot_permission_error(guild, ["manage_channels"])
+        if err: raise RuntimeError(err)
+        reason = f"Kaito solicitado por {actor} ({actor.id})"
+        if kind == "delete_channel":
+            ch = _find_channel(guild, action.get("channel_name"))
+            if ch is None: raise RuntimeError("Canal não encontrado.")
+            old = ch.name
+            await ch.delete(reason=reason)
+            return f"Canal #{old} excluído."
+        if kind == "move_channel":
+            ch = _find_channel(guild, action.get("channel_name"))
+            cat = _find_channel(guild, action.get("category_name"))
+            if ch is None or not isinstance(cat, discord.CategoryChannel):
+                raise RuntimeError("Canal ou categoria não encontrado.")
+            await ch.edit(category=cat, reason=reason)
+            return f"Canal #{ch.name} movido para {cat.name}."
+        if kind == "create_voice_channel":
+            name = _slug(action.get("name"))
+            if not name: raise RuntimeError("Informe o nome do canal.")
+            catname = action.get("category_name")
+            cat = _find_channel(guild, catname) if catname else None
+            if catname and not isinstance(cat, discord.CategoryChannel):
+                raise RuntimeError("Categoria não encontrada.")
+            ch = await guild.create_voice_channel(name, category=cat, reason=reason)
+            return f"Canal de voz {ch.name} criado."
+        ch = _find_channel(guild, action.get("channel_name"))
+        if ch is None: raise RuntimeError("Canal não encontrado.")
+        ow = ch.overwrites_for(guild.default_role)
+        ow.send_messages = not bool(action.get("locked", True))
+        await ch.set_permissions(guild.default_role, overwrite=ow, reason=reason)
+        return f"Canal #{ch.name} atualizado."
+
+    if kind in ("send_message", "clear_messages", "pin_message"):
+        ch = _find_channel(guild, action.get("channel_name"))
+        if not isinstance(ch, discord.TextChannel):
+            raise RuntimeError("Canal de texto não encontrado.")
+        reason = f"Kaito solicitado por {actor} ({actor.id})"
+        if kind == "send_message":
+            content = str(action.get("content") or "").strip()
+            if not content or len(content) > 2000:
+                raise RuntimeError("A mensagem precisa ter entre 1 e 2.000 caracteres.")
+            if not ch.permissions_for(guild.me).send_messages:
+                raise RuntimeError(f"Falta ao Kaito Enviar Mensagens em #{ch.name}.")
+            await ch.send(content, allowed_mentions=discord.AllowedMentions.none())
+            return f"Mensagem enviada em {ch.mention}."
+        err = _bot_permission_error(guild, ["manage_messages", "read_message_history"])
+        if err: raise RuntimeError(err)
+        if kind == "clear_messages":
+            amount = int(action.get("amount") or 0)
+            if not 1 <= amount <= 100:
+                raise RuntimeError("A limpeza aceita de 1 a 100 mensagens.")
+            deleted = await ch.purge(limit=amount, reason=reason)
+            return f"{len(deleted)} mensagens removidas de {ch.mention}."
+        try:
+            msg = await ch.fetch_message(int(action.get("message_id")))
+        except (ValueError, discord.NotFound):
+            raise RuntimeError("Mensagem não encontrada pelo ID.")
+        await msg.pin(reason=reason)
+        return f"Mensagem fixada em {ch.mention}."
+
     if kind=="create_channel":
         err=_bot_permission_error(guild,["manage_channels"])
         if err: raise RuntimeError(err)
