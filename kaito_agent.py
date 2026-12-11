@@ -80,13 +80,15 @@ ACTION_PERMISSION = {
     "send_message":"send_messages","clear_messages":"manage_messages","pin_message":"manage_messages",
     "create_role":"manage_roles","edit_role":"manage_roles","set_role_permission":"manage_roles",
     "add_member_role":"manage_roles","remove_member_role":"manage_roles","set_nickname":"manage_nicknames",
-    "kick_member":"kick_members","ban_member":"ban_members","timeout_member":"moderate_members","remove_timeout":"moderate_members","list_channels":"manage_channels","list_roles":"manage_roles","find_member":"manage_guild","get_channel_info":"manage_channels","recent_messages":"manage_messages","edit_category":"manage_channels","delete_role":"manage_roles","create_thread":"manage_channels"
+    "kick_member":"kick_members","ban_member":"ban_members","timeout_member":"moderate_members","remove_timeout":"moderate_members","list_channels":"manage_channels","list_roles":"manage_roles","find_member":"manage_guild","get_channel_info":"manage_channels","recent_messages":"manage_messages","edit_category":"manage_channels","delete_role":"manage_roles","create_thread":"manage_channels","configure_onboarding":"administrator"
 }
 
 def _is_operator(member, guild, action=None):
     if member.id == guild.owner_id or member.guild_permissions.administrator:
         return True
     if action:
+        if action.get("action") == "configure_onboarding":
+            return bool(member.guild_permissions.administrator)
         if action.get("action") in ("create_private_text_channel","build_server"):
             return bool(member.guild_permissions.manage_channels and member.guild_permissions.manage_roles)
         needed=ACTION_PERMISSION.get(action.get("action"))
@@ -276,6 +278,8 @@ def _bot_permission_error(guild, required):
             "view_channel":"Ver Canal",
             "send_messages":"Enviar Mensagens",
             "read_message_history":"Ler Histórico de Mensagens",
+            "administrator":"Administrador",
+            "manage_guild":"Gerenciar Servidor",
         }
         return "Está faltando no cargo do Kaito: " + ", ".join(labels.get(x,x) for x in missing) + "."
     return None
@@ -393,8 +397,234 @@ class AethBuildLayoutView(discord.ui.LayoutView):
         )
 
 
+
+
+async def _aeth_configure_onboarding(guild, actor):
+    me = guild.me
+    if me is None:
+        raise RuntimeError("Não consegui localizar o Kaito neste servidor.")
+    if not me.guild_permissions.administrator:
+        raise RuntimeError("Para ativar o modo Comunidade automaticamente, o cargo do Kaito precisa da permissão **Administrador**. A API do Discord exige essa permissão para alterar o recurso COMMUNITY.")
+    if not me.guild_permissions.manage_guild or not me.guild_permissions.manage_roles:
+        raise RuntimeError("O Kaito também precisa de Gerenciar Servidor e Gerenciar Cargos para configurar o Onboarding.")
+
+    public_channels = [
+        channel for channel in guild.text_channels
+        if not channel.is_nsfw() and channel.permissions_for(guild.default_role).view_channel
+    ]
+    sendable_channels = [
+        channel for channel in public_channels
+        if channel.permissions_for(guild.default_role).send_messages
+    ]
+    if len(public_channels) < 7 or len(sendable_channels) < 5:
+        raise RuntimeError(
+            "O Discord exige pelo menos **7 canais padrão** e que **5 deles permitam mensagens para @everyone**. "
+            f"Encontrei {len(public_channels)} canais públicos e {len(sendable_channels)} canais liberados para mensagens. "
+            "Monte ou ajuste a estrutura com /aeth montar e tente novamente. Nenhum canal foi alterado."
+        )
+
+    default_channels = list(sendable_channels[:5])
+    for channel in public_channels:
+        if channel not in default_channels and len(default_channels) < 7:
+            default_channels.append(channel)
+    if len(default_channels) < 7:
+        raise RuntimeError("Não consegui selecionar os 7 canais padrão exigidos pelo Discord.")
+
+    reason = f"Onboarding Aeth solicitado por {actor} ({actor.id})"
+
+    def find_named_channel(needles):
+        for channel in guild.text_channels:
+            key = _aeth_canonical_name(channel.name)
+            if any(needle in key for needle in needles):
+                return channel
+        return None
+
+    rules_channel = guild.rules_channel if "COMMUNITY" in guild.features else None
+    if rules_channel is None:
+        rules_channel = find_named_channel(("regras", "rules"))
+    created_channels = []
+
+    if rules_channel is None:
+        rules_channel = await guild.create_text_channel(
+            "📜・regras-comunidade",
+            overwrites={
+                guild.default_role: discord.PermissionOverwrite(view_channel=True, send_messages=False, read_message_history=True),
+                me: discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True)
+            },
+            reason=reason
+        )
+        created_channels.append(rules_channel)
+    else:
+        await rules_channel.set_permissions(
+            guild.default_role,
+            overwrite=discord.PermissionOverwrite(view_channel=True, send_messages=False, read_message_history=True),
+            reason=reason
+        )
+        await rules_channel.set_permissions(
+            me,
+            overwrite=discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True),
+            reason=reason
+        )
+
+    updates_channel = guild.public_updates_channel if "COMMUNITY" in guild.features else None
+    if updates_channel is None:
+        updates_channel = find_named_channel(("atualizacoesdiscord", "discordupdates", "updatesdiscord", "avisosdiscord", "communityupdates"))
+    if updates_channel is not None and updates_channel.overwrites_for(guild.default_role).view_channel is not False:
+        updates_channel = None
+
+    if updates_channel is None:
+        overwrites = {
+            guild.default_role: discord.PermissionOverwrite(view_channel=False),
+            me: discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True)
+        }
+        for role in guild.roles:
+            if role.is_default() or role.managed:
+                continue
+            role_key = _aeth_canonical_name(role.name)
+            if role_key in ("administracao", "admin", "administrator", "moderador", "moderation"):
+                overwrites[role] = discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True)
+        base_name = "🛡️・atualizacoes-discord"
+        candidate = base_name
+        suffix = 2
+        existing_names = {channel.name.casefold() for channel in guild.channels}
+        while candidate.casefold() in existing_names:
+            candidate = f"{base_name}-{suffix}"
+            suffix += 1
+        updates_channel = await guild.create_text_channel(candidate, overwrites=overwrites, reason=reason)
+        created_channels.append(updates_channel)
+
+    verification = guild.verification_level
+    if verification.value < discord.VerificationLevel.low.value:
+        verification = discord.VerificationLevel.low
+    content_filter = guild.explicit_content_filter
+    if content_filter.value < discord.ContentFilter.all_members.value:
+        content_filter = discord.ContentFilter.all_members
+
+    if "COMMUNITY" not in guild.features:
+        guild = await guild.edit(
+            community=True,
+            rules_channel=rules_channel,
+            public_updates_channel=updates_channel,
+            verification_level=verification,
+            explicit_content_filter=content_filter,
+            reason=reason
+        )
+    else:
+        needs_update = (
+            guild.rules_channel is None
+            or guild.public_updates_channel is None
+            or guild.verification_level.value < verification.value
+            or guild.explicit_content_filter.value < content_filter.value
+        )
+        if needs_update:
+            guild = await guild.edit(
+                rules_channel=rules_channel,
+                public_updates_channel=updates_channel,
+                verification_level=verification,
+                explicit_content_filter=content_filter,
+                reason=reason
+            )
+
+    if "COMMUNITY" not in guild.features:
+        raise RuntimeError("O Discord não confirmou a ativação do modo Comunidade. Verifique os requisitos de segurança e tente novamente.")
+
+    onboarding = await guild.onboarding()
+    if onboarding.enabled:
+        return (
+            "O modo Comunidade está ativo e o Onboarding nativo já estava habilitado. "
+            f"Canais padrão atuais: {len(onboarding.default_channel_ids)}. Não substituí as perguntas existentes."
+        )
+
+    prompt_title = "O que você quer acompanhar?"
+    prompt_options = []
+    groups = [
+        ("Conversas", "💬", ("chat", "geral", "offtopic", "memes"), "Participe das conversas da comunidade."),
+        ("Conteúdo", "🎬", ("midia", "clipe", "portfolio", "memes"), "Acompanhe fotos, vídeos e publicações."),
+        ("Ajuda", "🙋", ("duvidas", "faq", "suporte", "ajuda"), "Encontre ajuda e tire dúvidas."),
+        ("Novidades", "📢", ("anuncios", "novidades", "agenda", "eventos"), "Fique por dentro dos comunicados.")
+    ]
+    for title, emoji, needles, description in groups:
+        matches = [
+            channel for channel in public_channels
+            if any(needle in _aeth_canonical_name(channel.name) for needle in needles)
+        ]
+        if matches:
+            prompt_options.append(discord.OnboardingPromptOption(
+                title=title,
+                emoji=emoji,
+                description=description,
+                channels=matches[:10],
+                roles=[]
+            ))
+
+    if len(prompt_options) < 2:
+        midpoint = max(1, len(default_channels) // 2)
+        prompt_options = [
+            discord.OnboardingPromptOption(
+                title="Comunidade",
+                emoji="💬",
+                description="Acesse os principais espaços de conversa.",
+                channels=default_channels[:midpoint],
+                roles=[]
+            ),
+            discord.OnboardingPromptOption(
+                title="Mais canais",
+                emoji="📌",
+                description="Explore outros espaços do servidor.",
+                channels=default_channels[midpoint:],
+                roles=[]
+            )
+        ]
+
+    existing_prompts = list(onboarding.prompts)
+    replaced = False
+    for index, prompt in enumerate(existing_prompts):
+        if _aeth_canonical_name(prompt.title) == _aeth_canonical_name(prompt_title):
+            existing_prompts[index] = discord.OnboardingPrompt(
+                type=discord.OnboardingPromptType.multiple_choice,
+                title=prompt_title,
+                options=prompt_options,
+                single_select=False,
+                required=False,
+                in_onboarding=True
+            )
+            replaced = True
+            break
+    if not replaced and len(existing_prompts) < 5:
+        existing_prompts.append(discord.OnboardingPrompt(
+            type=discord.OnboardingPromptType.multiple_choice,
+            title=prompt_title,
+            options=prompt_options,
+            single_select=False,
+            required=False,
+            in_onboarding=True
+        ))
+
+    updated = await guild.edit_onboarding(
+        prompts=existing_prompts,
+        default_channels=default_channels,
+        enabled=True,
+        mode=discord.OnboardingMode.default,
+        reason=reason
+    )
+    if not updated.enabled:
+        raise RuntimeError("O Discord recebeu a configuração, mas não confirmou o Onboarding como habilitado.")
+
+    return (
+        "Modo Comunidade ativado e Onboarding nativo habilitado com sucesso.\n"
+        f"• Canal de regras: {rules_channel.mention}\n"
+        f"• Atualizações da equipe: {updates_channel.mention}\n"
+        f"• Canais padrão: {len(default_channels)} (5 permitem mensagens para @everyone)\n"
+        f"• Pergunta de interesses: {'atualizada' if replaced else ('adicionada' if len(existing_prompts) <= 5 and len(existing_prompts) > len(onboarding.prompts) else 'limite de perguntas já preenchido; perguntas existentes preservadas')}\n"
+        "• Segurança: verificação por e-mail e filtro de mídia explícita para todos os membros."
+    )
+
+
 async def _execute(guild, action, actor):
     kind=action.get("action")
+
+    if kind == "configure_onboarding":
+        return await _aeth_configure_onboarding(guild, actor)
 
     if kind == "create_private_text_channel":
         err = _bot_permission_error(guild, ["manage_channels", "manage_roles"])
@@ -1079,6 +1309,7 @@ async def _execute(guild, action, actor):
 
 def _preview(action):
     kind=action.get("action")
+    if kind=="configure_onboarding": return ("ativar o modo Comunidade se necessário, preparar os canais de regras e atualizações da equipe, ajustar as verificações de segurança exigidas e habilitar o Onboarding nativo do Discord com 7 canais padrão e uma pergunta de interesses")
     if kind=="configure_channel_access": return f"restringir a visualização de **#{action.get('channel_name')}** e liberar os cargos {', '.join(action.get('allow_roles') or [])}"
     if kind=="delete_channel": return f"excluir **#{action.get('channel_name')}**"
     if kind=="move_channel": return f"mover **#{action.get('channel_name')}** para **{action.get('category_name')}**"
@@ -1381,6 +1612,18 @@ async def aeth_montar(interaction: discord.Interaction, tipo: str, requisitos: s
         await _aeth_send_plan(interaction,[action],"🏗️ **PLANO COMPLETO DE MONTAGEM AETH**")
     except Exception as error:
         await interaction.followup.send(f"⚠️ Não consegui preparar a montagem: {str(error)[:500]}",ephemeral=True)
+
+@aeth.command(name="onboarding", description="Ativa e configura o Onboarding nativo do Discord")
+async def aeth_onboarding(interaction: discord.Interaction):
+    if interaction.guild is None:
+        await interaction.response.send_message("Use este comando dentro de um servidor.", ephemeral=True)
+        return
+    action = {"action": "configure_onboarding"}
+    if not _is_operator(interaction.user, interaction.guild, action):
+        await interaction.response.send_message("Para ativar o modo Comunidade e configurar o Onboarding, você precisa ser administrador ou proprietário do servidor.", ephemeral=True)
+        return
+    await interaction.response.defer(ephemeral=True, thinking=True)
+    await _aeth_send_plan(interaction, [action], "🌐 **CONFIGURAÇÃO DO ONBOARDING NATIVO**")
 
 @aeth.command(name="configurar", description="Use IA para configurar permissões e recursos existentes")
 @app_commands.describe(pedido="Descreva o que deseja configurar no servidor, cargos, canais ou permissões")
