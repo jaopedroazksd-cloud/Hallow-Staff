@@ -555,6 +555,7 @@ async def _execute(guild, action, actor):
                 overwrites={}
                 if private_roles:
                     overwrites[guild.default_role]=discord.PermissionOverwrite(view_channel=False)
+                    overwrites[guild.me]=discord.PermissionOverwrite(view_channel=True)
                     for role_name in private_roles:
                         role=role_lookup.get(str(role_name).casefold()) or _find_role(guild,role_name)
                         if role is None: raise RuntimeError(f"Cargo privado não encontrado: {role_name}.")
@@ -569,6 +570,7 @@ async def _execute(guild, action, actor):
                         everyone=channel_overwrites.get(guild.default_role,discord.PermissionOverwrite())
                         everyone.send_messages=False
                         channel_overwrites[guild.default_role]=everyone
+                        channel_overwrites[guild.me]=discord.PermissionOverwrite(view_channel=True,send_messages=True,read_message_history=True)
                         for role in created_roles:
                             if role.name.casefold() in ("administracao","moderador","suporte"):
                                 staff_overwrite=channel_overwrites.get(role,discord.PermissionOverwrite())
