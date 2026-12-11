@@ -823,8 +823,8 @@ def _preview(action):
             f"**Estrutura:** {len(roles)} cargos, {len(categories)} categorias e {total} canais.\n"
             f"**Cargos:** {', '.join(role_lines)}\n"
             f"**Categorias e acessos:**\n"+"\n".join(category_lines)+
-            f"**Módulos extras:** {modules or 'nenhum necessário'}\\n"
-            f"**Planejamento:** {action.get('planning_note','estrutura validada')}\\n"
+            f"**Módulos extras:** {modules or 'nenhum necessário'}\n"
+            f"**Planejamento:** {action.get('planning_note','estrutura validada')}\n"
             f"**Atenção:** {note}"
         )
     if kind=="edit_channel": return f"alterar as configurações do canal **{action.get('channel_name')}**"
