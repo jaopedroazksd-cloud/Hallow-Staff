@@ -18,7 +18,7 @@ from hallow_community import community_commands, process_community_message
 from hallow_ticket_builder import ticket_builder_commands, register_ticket_views
 from hallow_moderation import moderation_commands, process_moderation_prefix
 from hallow_server_config import server_config_commands
-from kaito_agent import process_kaito_agent
+from kaito_agent import process_kaito_agent, aeth_commands
 from util import get_guild_config, cargos_staff_ids, cargos_superiores_ids
 
 TOKEN = os.getenv('DISCORD_TOKEN')  # o token vem de variável de ambiente
@@ -836,7 +836,7 @@ async def config_resetar(interaction: discord.Interaction):
 
 
 
-COMANDOS = [config, *server_config_commands(), staff, ausencia, voltei, ausencias, aviso, avisos, remover_aviso, zerar_avisos, demitir, help_hallow] + COMANDOS_EXTRAS + feature_commands() + community_commands() + ticket_builder_commands() + moderation_commands()
+COMANDOS = [config, *server_config_commands(), staff, ausencia, voltei, ausencias, aviso, avisos, remover_aviso, zerar_avisos, demitir, help_hallow] + COMANDOS_EXTRAS + feature_commands() + community_commands() + ticket_builder_commands() + moderation_commands() + aeth_commands()
 
 
 # ============================================================
