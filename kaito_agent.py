@@ -819,6 +819,86 @@ async def process_kaito_agent(message):
     return True
 
 
+
+AETH_CORE_MODULES = ["info","community","support","staff","moderation","voice"]
+AETH_MODULES = {
+    "events":("EVENTOS",[("agenda","Agenda e avisos.",True),("inscricoes","Inscricoes.",False),("resultados","Resultados.",True)]),
+    "gaming":("JOGOS",[("jogos-em-destaque","Jogos da comunidade.",False),("procurar-equipe","Encontre jogadores.",False),("dicas-e-guias","Dicas e estrategias.",False),("clips-e-highlights","Clipes da comunidade.",False)]),
+    "clan":("CLA E COMPETITIVO",[("recrutamento","Recrutamento.",False),("estrategias","Estrategias.",False),("treinos-e-guerras","Treinos e partidas.",False)]),
+    "store":("LOJA E PEDIDOS",[("catalogo","Produtos disponiveis.",True),("pedidos","Acompanhamento de pedidos.",False),("suporte-da-loja","Atendimento da loja.",False)]),
+    "study":("ESTUDOS",[("disciplinas","Conversas por materia.",False),("duvidas-escolares","Ajuda nos estudos.",False),("materiais","Materiais.",False)]),
+    "creator":("CRIADORES",[("divulgacao-de-conteudo","Divulgue conteudos.",False),("portfolio","Mostre seus trabalhos.",False),("colaboracoes","Colaboracoes.",False)]),
+    "roleplay":("ROLEPLAY",[("lore-e-universo","Historia do universo.",True),("personagens","Personagens.",False),("fichas","Fichas.",False),("cenas-e-interacoes","Cenas.",False)]),
+    "partnerships":("PARCERIAS",[("regras-de-parceria","Regras de parceria.",True),("solicitar-parceria","Solicitacoes.",False),("divulgacao-de-parceiros","Divulgacao.",False)])
+}
+
+def _aeth_fallback_modules(tipo,requisitos):
+    text=unicodedata.normalize("NFKD",f"{tipo} {requisitos}".lower()).encode("ascii","ignore").decode()
+    rules={
+        "gaming":("game","jogo","minecraft","free fire","valorant","roblox","fortnite","gamer"),
+        "clan":("cla","guild","competitivo","rank","campeonato","time"),
+        "store":("loja","venda","produto","pedido","cliente","shop"),
+        "study":("estudo","escola","curso","aula","materia","disciplina"),
+        "creator":("criador","streamer","youtube","twitch","conteudo","portfolio"),
+        "roleplay":("roleplay","rpg","personagem","lore"),
+        "partnerships":("parceria","divulgacao"),
+        "events":("evento","torneio","campeonato","sorteio")
+    }
+    return {k for k,v in rules.items() if any(word in text for word in v)}
+
+async def _aeth_ai_modules(tipo,requisitos):
+    if not ROTEIA_API_KEY: raise RuntimeError("ROTEIA_API_KEY nao configurada.")
+    system=("Escolha ate 6 modulos extras para um servidor Discord. Responda SOMENTE JSON: "
+            "{\"modules\":[\"gaming\",\"events\"]}. IDs: "+", ".join(AETH_MODULES)+
+            ". Os modulos basicos sao automaticos. Nao gere canais nem cargos.")
+    headers={"Authorization":f"Bearer {ROTEIA_API_KEY}","Content-Type":"application/json"}
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=35)) as session:
+        for attempt in range(2):
+            payload={"model":ROTEIA_MODEL,"messages":[{"role":"system","content":system},
+                     {"role":"user","content":f"Tipo: {str(tipo)[:100]}. Requisitos: {str(requisitos)[:1200]}"}],
+                     "max_tokens":350,"temperature":0}
+            async with session.post(ROTEIA_URL,headers=headers,json=payload) as response:
+                data=await response.json(content_type=None)
+                if response.status>=400: raise RuntimeError(f"Roteia HTTP {response.status}")
+            raw=data.get("choices",[{}])[0].get("message",{}).get("content")
+            if isinstance(raw,list): raw="".join(p.get("text","") for p in raw if isinstance(p,dict))
+            if not isinstance(raw,str): continue
+            raw=raw.strip()
+            if raw.lstrip().startswith(chr(96)*3): raw=raw.split("\n",1)[-1].rsplit(chr(96)*3,1)[0].strip()
+            try:
+                obj=json.loads(raw)
+                values=obj.get("modules",[]) if isinstance(obj,dict) else []
+                if isinstance(values,list): return [v for v in values if isinstance(v,str) and v in AETH_MODULES][:6]
+            except (json.JSONDecodeError,AttributeError,TypeError): pass
+    raise RuntimeError("A IA nao devolveu modulos validos.")
+
+def _aeth_make_server_action(tipo,modules,ai_used):
+    roles=[
+        {"name":"Membro","color":"#5865F2","hoist":False,"permissions":[]},
+        {"name":"VIP","color":"#F1C40F","hoist":False,"permissions":[]},
+        {"name":"Suporte","color":"#3498DB","hoist":True,"permissions":["view_channel","send_messages","read_message_history"]},
+        {"name":"Moderador","color":"#2ECC71","hoist":True,"permissions":["manage_messages","view_audit_log","kick_members","moderate_members"]},
+        {"name":"Administracao","color":"#E74C3C","hoist":True,"permissions":["manage_channels","manage_roles","manage_messages","view_audit_log","kick_members","ban_members","moderate_members","manage_nicknames"]}
+    ]
+    base={
+        "info":("COMECE AQUI",[],[("boas-vindas","Orientacao para novos membros.",True),("regras","Regras oficiais.",True),("anuncios","Comunicados oficiais.",True),("novidades","Atualizacoes.",True),("perguntas-frequentes","Duvidas comuns.",True)]),
+        "community":("COMUNIDADE",[],[("chat-geral","Conversa principal.",False),("midia-e-clipes","Fotos e videos.",False),("memes","Memes.",False),("sugestoes","Ideias para o servidor.",False),("off-topic","Assuntos variados.",False)]),
+        "support":("ATENDIMENTO",[],[("duvidas","Perguntas e ajuda.",False),("abrir-ticket","Canal para futura integracao de tickets.",False),("denuncias","Orientacao para denuncias.",False)]),
+        "staff":("EQUIPE INTERNA",["Administracao","Moderador","Suporte"],[("chat-da-equipe","Comunicacao interna.",False),("avisos-internos","Avisos privados.",False),("fila-de-atendimento","Organizacao de atendimentos.",False),("planejamento","Tarefas da equipe.",False)]),
+        "moderation":("SEGURANCA E LOGS",["Administracao","Moderador"],[("logs-do-servidor","Canal para futura integracao de logs.",False),("registro-de-moderacao","Registro interno.",False),("analise-de-denuncias","Analise privada.",False)]),
+        "voice":("CANAIS DE VOZ",[],[("chat-de-voz","Organizacao das salas.",False),("Geral","Sala geral.",False),("Duo","Sala pequena.",False),("Squad","Sala de equipe.",False),("AFK","Sala de ausentes.",False)])
+    }
+    selected=AETH_CORE_MODULES+[m for m in AETH_MODULES if m in set(modules)][:6]
+    categories=[]
+    for module in selected:
+        if module in base: title,private_roles,channels=base[module]
+        else: title,channels=AETH_MODULES[module]; private_roles=[]
+        categories.append({"name":title,"private_roles":private_roles,"channels":[
+            {"name":name,"type":"voice" if name in ("Geral","Duo","Squad","AFK") else "text","topic":topic,"read_only":readonly}
+            for name,topic,readonly in channels]})
+    return {"action":"build_server","server_type":str(tipo)[:80],"roles":roles,"categories":categories,
+            "ai_modules":selected,"planning_note":"IA selecionou os modulos." if ai_used else "Modelo base usado porque a IA nao respondeu."}
+
 # ============================================================
 # Comandos slash da Aeth — ferramenta interna de montagem
 # ============================================================
