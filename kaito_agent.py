@@ -257,6 +257,8 @@ class KaitoActionView(discord.ui.View):
                 try:
                     result=await _execute(interaction.guild,action,interaction.user)
                     results.append(f"✅ **Etapa {index}:** {result}")
+                    if action.get("action")=="build_server" and action.get("integration_warning"):
+                        results.append("ℹ️ "+str(action["integration_warning"]))
                 except Exception as error:
                     results.append(f"❌ **Etapa {index}:** {str(error)[:450]}")
                     if index < len(self.actions):
@@ -792,7 +794,29 @@ def _preview(action):
     if kind=="create_private_text_channel": return f"criar o canal **{action.get('name')}** em **{action.get('category_name')}** e liberar somente os cargos administrativos"
     if kind=="create_channel": return f"criar o canal **#{_slug(action.get('name'))}**"
     if kind=="create_category": return f"criar a categoria **{action.get('name')}**"
-    if kind=="build_server": return f"montar a estrutura **{action.get('server_type') or 'personalizada'}** com {len(action.get('roles') or [])} cargos e {len(action.get('categories') or [])} categorias (incluindo seus canais)"
+    if kind=="build_server":
+        roles=action.get("roles") or []
+        categories=action.get("categories") or []
+        total=sum(len(c.get("channels") or []) for c in categories)
+        role_lines=[]
+        for role in roles:
+            perms=role.get("permissions") or []
+            role_lines.append(f"{role.get('name')} ({len(perms)} permissões)")
+        category_lines=[]
+        for cat in categories:
+            channels=cat.get("channels") or []
+            private="privada: "+", ".join(cat.get("private_roles") or []) if cat.get("private_roles") else "pública"
+            category_lines.append(f"• **{cat.get('name')}** — {len(channels)} canais, {private}")
+        modules=", ".join(action.get("ai_modules") or [])
+        note=action.get("integration_warning") or "Automações externas exigem integração separada."
+        return (
+            f"**Servidor:** {action.get('server_type') or 'personalizado'}\n"
+            f"**Estrutura:** {len(roles)} cargos, {len(categories)} categorias e {total} canais.\n"
+            f"**Cargos:** {', '.join(role_lines)}\n"
+            f"**Categorias e acessos:**\n"+"\n".join(category_lines)+
+            f"\n**Módulos escolhidos pela IA:** {modules or 'estrutura base'}\n"
+            f"**Atenção:** {note}"
+        )
     if kind=="edit_channel": return f"alterar as configurações do canal **{action.get('channel_name')}**"
     if kind=="set_channel_permission": return f"{'ativar' if action.get('enabled') else 'desativar'} **{action.get('permission')}** para **{action.get('role_name')}** em **#{action.get('channel_name')}**"
     if kind=="create_role": return f"criar o cargo **{action.get('name')}**"
