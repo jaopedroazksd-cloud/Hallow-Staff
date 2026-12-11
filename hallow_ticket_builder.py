@@ -105,6 +105,59 @@ def _emoji_source_guild(editor):
     source = bot.get_guild(int(source_id)) if bot and source_id.isdigit() else None
     return source or editor.guild
 
+def _best_emoji_source(editor):
+    bot = getattr(editor, "bot", None)
+    if not bot:
+        return editor.guild
+    selected = _emoji_source_guild(editor)
+    if selected.id != editor.guild.id and selected.emojis:
+        return selected
+    candidates = [g for g in bot.guilds if g.emojis]
+    return max(candidates, key=lambda g: len(g.emojis), default=editor.guild)
+
+
+def _find_named_emoji(guild, *terms):
+    terms = [term.casefold() for term in terms]
+    ranked = []
+    for emoji in guild.emojis:
+        name = emoji.name.casefold().replace("_", " ").replace("-", " ")
+        score = sum(3 if term == name else 2 if term in name else 0 for term in terms)
+        if score:
+            ranked.append((score, emoji))
+    return max(ranked, key=lambda pair: pair[0])[1] if ranked else None
+
+
+def auto_assign_emojis(editor):
+    source = _best_emoji_source(editor)
+    editor.config["emoji_source_guild_id"] = str(source.id)
+    mapping = {
+        "title_emoji": ("ticket", "support", "atendimento", "help"),
+        "description_emoji": ("info", "help", "question", "duvida"),
+        "footer_emoji": ("verified", "check", "ok", "staff"),
+        "ticket_emoji_greeting": ("hello", "wave", "welcome", "ola"),
+        "ticket_emoji_wait": ("wait", "hourglass", "warning", "aguarde"),
+        "ticket_emoji_claim_title": ("claim", "check", "staff"),
+        "ticket_emoji_staff": ("staff", "moderator", "support", "equipe"),
+        "ticket_emoji_category": ("category", "folder", "ticket"),
+        "ticket_emoji_user": ("user", "member", "person"),
+        "ticket_button_notify_emoji": ("bell", "notify", "notification"),
+        "ticket_button_claim_emoji": ("claim", "check", "verified"),
+        "ticket_button_close_emoji": ("lock", "close", "delete"),
+    }
+    applied = []
+    for field, terms in mapping.items():
+        emoji = _find_named_emoji(source, *terms)
+        if emoji:
+            editor.config[field] = str(emoji)
+            applied.append((field, emoji.name, emoji.id))
+    for item in editor.config["categories"]:
+        words = [word for word in item["label"].casefold().replace("-", " ").split() if len(word) > 2]
+        emoji = _find_named_emoji(source, *words)
+        if emoji:
+            item["emoji"] = str(emoji)
+            applied.append((f"categoria:{item['label']}", emoji.name, emoji.id))
+    return source, applied
+
 
 def validate_category_emojis(config, guild, bot=None):
     """Keep custom emojis available locally or in the configured source guild."""
@@ -1214,6 +1267,25 @@ class TicketEditor(discord.ui.View):
             return
         view = PanelEmojiManager(self)
         await interaction.response.edit_message(content="Escolha o campo e aplique um emoji personalizado. A lista tem paginação.", embed=preview(self.config), view=view)
+
+    @discord.ui.button(label="Auto configurar emojis", style=discord.ButtonStyle.success, row=2)
+    async def auto_emojis(self, interaction, button):
+        source, applied = auto_assign_emojis(self)
+        bot_member = interaction.guild.me
+        if source.id != interaction.guild.id and (not bot_member or not bot_member.guild_permissions.use_external_emojis):
+            await interaction.response.send_message(
+                f"Encontrei {len(source.emojis)} emojis em **{source.name}**, mas falta a permissão **Usar emojis externos** no servidor de destino.",
+                ephemeral=True)
+            return
+        if not applied:
+            await interaction.response.send_message(
+                f"Encontrei {len(source.emojis)} emojis em **{source.name}**, mas nenhum nome correspondeu às funções do painel. Use a seleção manual.",
+                ephemeral=True)
+            return
+        summary = "\\n".join(f"• `{field}` → :{name}: (`{emoji_id}`)" for field, name, emoji_id in applied[:20])
+        await interaction.response.edit_message(
+            content=f"**Emojis configurados automaticamente** usando **{source.name}**. Aplicados: {len(applied)}.\\n{summary}",
+            embed=preview(self.config), view=self)
 
     @discord.ui.button(label="Estilo dos botões", style=discord.ButtonStyle.secondary, row=2)
     async def button_style(self, interaction, button):
