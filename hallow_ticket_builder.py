@@ -126,6 +126,18 @@ def _find_named_emoji(guild, *terms):
             ranked.append((score, emoji))
     return max(ranked, key=lambda pair: pair[0])[1] if ranked else None
 
+def _find_distinct_named_emoji(guild, used_ids, *terms):
+    terms = [term.casefold() for term in terms]
+    ranked = []
+    for emoji in guild.emojis:
+        if emoji.id in used_ids:
+            continue
+        name = emoji.name.casefold().replace("_", " ").replace("-", " ")
+        score = sum(5 if term == name else 3 if term in name else 0 for term in terms)
+        if score:
+            ranked.append((score, emoji))
+    return max(ranked, key=lambda pair: pair[0])[1] if ranked else None
+
 
 def auto_assign_emojis(editor):
     source = _best_emoji_source(editor)
@@ -981,11 +993,16 @@ class LifecycleEmojiManager(discord.ui.View):
         if source.id != interaction.guild.id and (not bot_member or not bot_member.guild_permissions.use_external_emojis):
             await interaction.response.send_message("Falta a permissão **Usar emojis externos** neste servidor.", ephemeral=True)
             return
-        terms = {"ticket":"ticket","usuario":"user","atendente":"staff","fechado_por":"close","motivo":"info"}
+        terms = {"ticket":("ticket","support"),"usuario":("user","member","person"),
+                 "atendente":("staff","moderator","agent"),"fechado_por":("closed","close","lock"),
+                 "motivo":("reason","info","note")}
         values = {}
-        for field, term in terms.items():
-            emoji = _find_named_emoji(source, term, "support")
-            if emoji: values["log_emoji_"+field] = str(emoji)
+        used_ids = set()
+        for field, words in terms.items():
+            emoji = _find_distinct_named_emoji(source, used_ids, *words)
+            if emoji:
+                values["log_emoji_"+field] = str(emoji)
+                used_ids.add(emoji.id)
         if values: _save_lifecycle_settings(self.editor.guild_id, **values)
         await interaction.response.send_message(f"Emojis automáticos aplicados a {len(values)}/5 campos dos logs usando **{source.name}**.", ephemeral=True)
 
@@ -1131,21 +1148,23 @@ class TicketFlowEmojiManager(discord.ui.View):
             await interaction.response.send_message("Falta a permissão **Usar emojis externos** neste servidor.", ephemeral=True)
             return
         mapping = {
-            "ticket_emoji_greeting": ("welcome","hello","wave"),
-            "ticket_emoji_wait": ("wait","hourglass","warning"),
-            "ticket_emoji_claim_title": ("claim","check","verified"),
-            "ticket_emoji_staff": ("staff","moderator","support"),
-            "ticket_emoji_category": ("category","folder","ticket"),
-            "ticket_emoji_user": ("user","member","person"),
-            "ticket_button_notify_emoji": ("bell","notify"),
-            "ticket_button_claim_emoji": ("claim","check"),
-            "ticket_button_close_emoji": ("lock","close","delete"),
+            "ticket_emoji_greeting": ("welcome","hello","wave","hi"),
+            "ticket_emoji_wait": ("wait","hourglass","clock","warning"),
+            "ticket_emoji_claim_title": ("claimed","claim","verified"),
+            "ticket_emoji_staff": ("staff","moderator","agent","team"),
+            "ticket_emoji_category": ("category","folder","tag"),
+            "ticket_emoji_user": ("user","member","person","customer"),
+            "ticket_button_notify_emoji": ("bell","notify","alert"),
+            "ticket_button_claim_emoji": ("take","assume","claim"),
+            "ticket_button_close_emoji": ("closed","close","lock","delete"),
         }
         applied = 0
+        used_ids = set()
         for field, terms in mapping.items():
-            emoji = _find_named_emoji(source, *terms)
+            emoji = _find_distinct_named_emoji(source, used_ids, *terms)
             if emoji:
                 self.editor.config[field] = str(emoji)
+                used_ids.add(emoji.id)
                 applied += 1
         self.editor.config["emoji_source_guild_id"] = str(source.id)
         await interaction.response.edit_message(content=f"Emojis automáticos aplicados a {applied}/{len(mapping)} opções usando **{source.name}**.", embed=preview(self.editor.config), view=self)
