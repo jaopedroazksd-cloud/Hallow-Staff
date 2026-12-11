@@ -950,7 +950,7 @@ class LifecycleEmojiTargetSelect(discord.ui.Select):
 class LifecycleEmojiSelect(discord.ui.Select):
     def __init__(self, manager):
         self.manager = manager
-        emojis = list(manager.editor.guild.emojis)
+        emojis = list(_emoji_source_guild(manager.editor).emojis)
         start = manager.page * 25
         options = [discord.SelectOption(label=e.name[:100], value=str(e.id), emoji=e)
                    for e in emojis[start:start + 25]]
@@ -958,7 +958,7 @@ class LifecycleEmojiSelect(discord.ui.Select):
                          options=options, row=1)
 
     async def callback(self, interaction):
-        emoji = interaction.guild.get_emoji(int(self.values[0]))
+        emoji = _emoji_source_guild(self.manager.editor).get_emoji(int(self.values[0]))
         if emoji is None:
             await interaction.response.send_message("Esse emoji não está mais disponível no servidor.", ephemeral=True)
             return
@@ -976,9 +976,10 @@ class LifecycleEmojiManager(discord.ui.View):
     def __init__(self, editor, page=0, target="ticket"):
         super().__init__(timeout=300)
         self.editor, self.page, self.target = editor, page, target
-        self.pages = max(1, (len(editor.guild.emojis) + 24) // 25)
+        source_guild = _emoji_source_guild(editor)
+        self.pages = max(1, (len(source_guild.emojis) + 24) // 25)
         self.add_item(LifecycleEmojiTargetSelect(self))
-        if editor.guild.emojis:
+        if source_guild.emojis:
             self.add_item(LifecycleEmojiSelect(self))
         self.previous.disabled = page <= 0
         self.next.disabled = page >= self.pages - 1
