@@ -442,6 +442,23 @@ class CategoryManager(discord.ui.View):
         self.selected = None
         await interaction.response.edit_message(content="Categoria removida.", embed=preview(self.editor.config), view=CategoryManager(self.editor))
 
+    @discord.ui.button(label="Automático • todas categorias", style=discord.ButtonStyle.success, row=3)
+    async def auto_all_categories(self, interaction, button):
+        source = _best_emoji_source(self.editor)
+        bot_member = interaction.guild.me
+        if source.id != interaction.guild.id and (not bot_member or not bot_member.guild_permissions.use_external_emojis):
+            await interaction.response.send_message("Falta a permissão **Usar emojis externos** neste servidor.", ephemeral=True)
+            return
+        applied = 0
+        for item in self.editor.config["categories"]:
+            words = [w for w in item["label"].casefold().replace("-", " ").split() if len(w) > 2]
+            emoji = _find_named_emoji(source, *words, "ticket", "support")
+            if emoji:
+                item["emoji"] = str(emoji)
+                applied += 1
+        self.editor.config["emoji_source_guild_id"] = str(source.id)
+        await interaction.response.edit_message(content=f"Emojis aplicados em {applied}/{len(self.editor.config['categories'])} categorias usando **{source.name}**.", embed=preview(self.editor.config), view=self)
+
     @discord.ui.button(label="Anterior", style=discord.ButtonStyle.secondary, row=3)
     async def previous(self, interaction, button):
         manager = CategoryManager(self.editor, max(0, self.page - 1), self.selected)
@@ -957,6 +974,21 @@ class LifecycleEmojiManager(discord.ui.View):
     async def interaction_check(self, interaction):
         return await self.editor.interaction_check(interaction)
 
+    @discord.ui.button(label="Automático • todos os logs", style=discord.ButtonStyle.success, row=1)
+    async def auto_logs(self, interaction, button):
+        source = _best_emoji_source(self.editor)
+        bot_member = interaction.guild.me
+        if source.id != interaction.guild.id and (not bot_member or not bot_member.guild_permissions.use_external_emojis):
+            await interaction.response.send_message("Falta a permissão **Usar emojis externos** neste servidor.", ephemeral=True)
+            return
+        terms = {"ticket":"ticket","usuario":"user","atendente":"staff","fechado_por":"close","motivo":"info"}
+        values = {}
+        for field, term in terms.items():
+            emoji = _find_named_emoji(source, term, "support")
+            if emoji: values["log_emoji_"+field] = str(emoji)
+        if values: _save_lifecycle_settings(self.editor.guild_id, **values)
+        await interaction.response.send_message(f"Emojis automáticos aplicados a {len(values)}/5 campos dos logs usando **{source.name}**.", ephemeral=True)
+
     @discord.ui.button(label="Anterior", style=discord.ButtonStyle.secondary, row=2)
     async def previous(self, interaction, button):
         view = LifecycleEmojiManager(self.editor, max(0, self.page - 1), self.target)
@@ -1091,6 +1123,33 @@ class TicketFlowEmojiManager(discord.ui.View):
         self.next.disabled = page >= self.pages - 1
     async def interaction_check(self, interaction):
         return await self.editor.interaction_check(interaction)
+    @discord.ui.button(label="Automático • todas as opções", style=discord.ButtonStyle.success, row=1)
+    async def auto_all_flow(self, interaction, button):
+        source = _best_emoji_source(self.editor)
+        bot_member = interaction.guild.me
+        if source.id != interaction.guild.id and (not bot_member or not bot_member.guild_permissions.use_external_emojis):
+            await interaction.response.send_message("Falta a permissão **Usar emojis externos** neste servidor.", ephemeral=True)
+            return
+        mapping = {
+            "ticket_emoji_greeting": ("welcome","hello","wave"),
+            "ticket_emoji_wait": ("wait","hourglass","warning"),
+            "ticket_emoji_claim_title": ("claim","check","verified"),
+            "ticket_emoji_staff": ("staff","moderator","support"),
+            "ticket_emoji_category": ("category","folder","ticket"),
+            "ticket_emoji_user": ("user","member","person"),
+            "ticket_button_notify_emoji": ("bell","notify"),
+            "ticket_button_claim_emoji": ("claim","check"),
+            "ticket_button_close_emoji": ("lock","close","delete"),
+        }
+        applied = 0
+        for field, terms in mapping.items():
+            emoji = _find_named_emoji(source, *terms)
+            if emoji:
+                self.editor.config[field] = str(emoji)
+                applied += 1
+        self.editor.config["emoji_source_guild_id"] = str(source.id)
+        await interaction.response.edit_message(content=f"Emojis automáticos aplicados a {applied}/{len(mapping)} opções usando **{source.name}**.", embed=preview(self.editor.config), view=self)
+
     @discord.ui.button(label="Anterior", style=discord.ButtonStyle.secondary, row=2)
     async def previous(self, interaction, button):
         view = TicketFlowEmojiManager(self.editor, max(0, self.page - 1), self.target)
