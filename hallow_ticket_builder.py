@@ -347,7 +347,7 @@ class CategoryAccessManager(discord.ui.View):
 class CategoryManager(discord.ui.View):
     def __init__(self, editor, page=0, selected=None):
         super().__init__(timeout=300)
-        editor.config, _ = validate_category_emojis(editor.config, editor.guild)
+        editor.config, _ = validate_category_emojis(editor.config, editor.guild, getattr(editor, "bot", None))
         self.editor, self.selected, self.page = editor, selected, page
         source_guild = _emoji_source_guild(editor)
         self.emoji_pages = max(1, (len(source_guild.emojis) + 24) // 25)
@@ -460,7 +460,7 @@ class PanelEmojiTargetSelect(discord.ui.Select):
 class PanelEmojiSelect(discord.ui.Select):
     def __init__(self, manager):
         self.manager = manager
-        emojis = list(manager.editor.guild.emojis)
+        emojis = list(_emoji_source_guild(manager.editor).emojis)
         start = manager.page * 25
         options = [
             discord.SelectOption(label=e.name[:100], value=str(e.id), emoji=e)
@@ -470,9 +470,9 @@ class PanelEmojiSelect(discord.ui.Select):
                          options=options, row=1)
 
     async def callback(self, interaction):
-        emoji = interaction.guild.get_emoji(int(self.values[0]))
+        emoji = _emoji_source_guild(self.manager.editor).get_emoji(int(self.values[0]))
         if emoji is None:
-            await interaction.response.send_message("Esse emoji não está mais disponível no servidor.", ephemeral=True)
+            await interaction.response.send_message("Esse emoji não está mais disponível no servidor de origem.", ephemeral=True)
             return
         self.manager.editor.config[self.manager.target] = str(emoji)
         await interaction.response.edit_message(
