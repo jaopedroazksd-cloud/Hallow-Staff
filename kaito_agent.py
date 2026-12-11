@@ -36,6 +36,7 @@ Ferramentas disponíveis:
 - create_channel(name, category_name): cria canal de texto.
 - create_voice_channel(name, category_name): cria canal de voz.
 - create_category(name): cria categoria.
+- build_server(server_type, roles, categories): cria a estrutura completa. roles é lista de {name,color,hoist}; categories é lista de {name,private_roles,channels}; channels é lista de {name,type,topic}, type text ou voice. private_roles restringe a categoria aos cargos indicados. Gere uma estrutura completa e detalhada adequada ao tipo de comunidade. Limites: 20 cargos, 12 categorias e 15 canais por categoria.
 - edit_channel(channel_name, new_name, topic, slowmode): edita nome, tópico ou modo lento.
 - move_channel(channel_name, category_name): move canal.
 - delete_channel(channel_name): exclui canal.
