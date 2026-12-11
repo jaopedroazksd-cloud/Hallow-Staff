@@ -985,11 +985,11 @@ async def _aeth_ai_modules(tipo,requisitos):
 
 def _aeth_make_server_action(tipo,modules,ai_used):
     roles=[
-        {"name":"Membro","color":"#5865F2","hoist":False,"permissions":[]},
-        {"name":"VIP","color":"#F1C40F","hoist":False,"permissions":[]},
-        {"name":"Suporte","color":"#3498DB","hoist":True,"permissions":["view_channel","send_messages","read_message_history"]},
+        {"name":"Administracao","color":"#E74C3C","hoist":True,"permissions":["manage_channels","manage_roles","manage_messages","view_audit_log","kick_members","ban_members","moderate_members","manage_nicknames"]},
         {"name":"Moderador","color":"#2ECC71","hoist":True,"permissions":["manage_messages","view_audit_log","kick_members","moderate_members"]},
-        {"name":"Administracao","color":"#E74C3C","hoist":True,"permissions":["manage_channels","manage_roles","manage_messages","view_audit_log","kick_members","ban_members","moderate_members","manage_nicknames"]}
+        {"name":"Suporte","color":"#3498DB","hoist":True,"permissions":["view_channel","send_messages","read_message_history"]},
+        {"name":"VIP","color":"#F1C40F","hoist":False,"permissions":[]},
+        {"name":"Membro","color":"#5865F2","hoist":False,"permissions":[]}
     ]
     base={
         "info":("COMECE AQUI",[],[("boas-vindas","Orientacao para novos membros.",True),("regras","Regras oficiais.",True),("anuncios","Comunicados oficiais.",True),("novidades","Atualizacoes.",True),("perguntas-frequentes","Duvidas comuns.",True)]),
