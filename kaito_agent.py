@@ -569,14 +569,14 @@ async def _aeth_configure_onboarding(guild, actor):
         "Squad": await ensure_onboarding_role("Modo • Squad", ("squad ff",))
     }
 
-    def make_prompt(title, options, single_select=True, required=False):
+    def make_prompt(title, options, single_select=True, required=False, in_onboarding=True):
         return discord.OnboardingPrompt(
             type=discord.OnboardingPromptType.multiple_choice,
             title=title,
             options=options,
             single_select=single_select,
             required=required,
-            in_onboarding=True
+            in_onboarding=in_onboarding
         )
 
     interest_options = []
@@ -616,7 +616,9 @@ async def _aeth_configure_onboarding(guild, actor):
         make_prompt(
             "O que você quer acompanhar?",
             interest_options,
-            single_select=False
+            single_select=False,
+            required=False,
+            in_onboarding=False
         ),
         make_prompt(
             "Qual é seu gênero?",
@@ -659,24 +661,10 @@ async def _aeth_configure_onboarding(guild, actor):
         )
     ]
 
-    # Atualiza as perguntas gerenciadas pelo Aeth sem apagar perguntas personalizadas.
-    managed_titles = {_aeth_canonical_name(prompt.title): prompt for prompt in prompts_to_add}
-    existing_prompts = []
-    for old_prompt in onboarding.prompts:
-        key = _aeth_canonical_name(old_prompt.title)
-        if key in managed_titles:
-            existing_prompts.append(managed_titles.pop(key))
-        else:
-            existing_prompts.append(old_prompt)
-
-    for prompt in prompts_to_add:
-        key = _aeth_canonical_name(prompt.title)
-        if key in managed_titles:
-            if len(existing_prompts) < 5:
-                existing_prompts.append(managed_titles[key])
-            managed_titles.pop(key, None)
-
-    existing_prompts = existing_prompts[:5]
+    # O Discord limita o Onboarding a cinco perguntas no total.
+    # Priorizamos as cinco perguntas gerenciadas pelo Aeth para não deixar
+    # perguntas antigas ocuparem as vagas das perguntas de Free Fire.
+    existing_prompts = prompts_to_add[:5]
     if len(existing_prompts) < 2:
         raise RuntimeError("O Discord exige pelo menos duas perguntas/opções válidas para o Onboarding.")
 
