@@ -13,7 +13,7 @@ ROTEIA_MODEL = "deepseek/deepseek-v4-flash"
 
 TASK_WORDS = re.compile(
     r"\b(cria|crie|criar|faz|faça|fazer|apaga|apague|exclui|exclua|remove|remova|"
-    r"retira|retire|configura|configure|configurar|configurando|organiza|organize|"
+    r"retira|retire|configura|configure|configurar|configurando|organiza|organize|monta|monte|montar|estrutura|servidor|"
     r"organizar|arruma|arrume|ajusta|ajuste|altera|altere|muda|mude|modifica|"
     r"modifique|edita|edite|editar|bane|banir|expulsa|expulse|avisa|avise|"
     r"adiciona|adicione|ativa|ative|desativa|desative|bloqueia|bloqueie|"
@@ -72,7 +72,7 @@ Regras:
 """
 
 ACTION_PERMISSION = {
-    "create_channel":"manage_channels","create_private_text_channel":"manage_channels","create_category":"manage_channels","edit_channel":"manage_channels",
+    "create_channel":"manage_channels","create_private_text_channel":"manage_channels","create_category":"manage_channels","build_server":"manage_channels","edit_channel":"manage_channels",
     "set_channel_permission":"manage_roles","configure_channel_access":"manage_roles","delete_channel":"manage_channels",
     "move_channel":"manage_channels","create_voice_channel":"manage_channels","lock_channel":"manage_roles",
     "send_message":"send_messages","clear_messages":"manage_messages","pin_message":"manage_messages",
@@ -155,7 +155,7 @@ async def _interpret(text, guild=None):
             admin_ids = set()
         configured_admins = [{"name": guild.get_role(rid).name, "id": rid} for rid in admin_ids if guild.get_role(rid)]
         context = "\n\nCONTEXTO REAL DO SERVIDOR:\n" + json.dumps({"categories":categories,"channels":channels,"members":members,"roles":roles,"configured_admin_roles":configured_admins},ensure_ascii=False)
-    payload = {"model": ROTEIA_MODEL, "messages": [{"role":"system","content":SYSTEM},{"role":"user","content":str(text)[:2200]+context}], "max_tokens":700, "temperature":0}
+    payload = {"model": ROTEIA_MODEL, "messages": [{"role":"system","content":SYSTEM},{"role":"user","content":str(text)[:2200]+context}], "max_tokens":2600, "temperature":0}
     headers = {"Authorization": f"Bearer {ROTEIA_API_KEY}", "Content-Type":"application/json"}
     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=60)) as session:
         async with session.post(ROTEIA_URL, headers=headers, json=payload) as response:
@@ -449,6 +449,78 @@ async def _execute(guild, action, actor):
         ch=await guild.create_text_channel(name=name,category=category,reason=f"Kaito solicitado por {actor} ({actor.id})")
         return f"✅ Canal {ch.mention} criado."
 
+    if kind=="build_server":
+        err=_bot_permission_error(guild,["manage_channels","manage_roles"])
+        if err: raise RuntimeError(err)
+        roles_data=action.get("roles") or []
+        categories_data=action.get("categories") or []
+        server_type=str(action.get("server_type") or "personalizado").strip()[:80]
+        if not isinstance(roles_data,list) or not isinstance(categories_data,list) or not categories_data:
+            raise RuntimeError("O projeto precisa conter cargos e pelo menos uma categoria.")
+        if len(roles_data)>20 or len(categories_data)>12 or any(not isinstance(c,dict) or not isinstance(c.get("channels"),list) or len(c["channels"])>15 for c in categories_data):
+            raise RuntimeError("Limites: 20 cargos, 12 categorias e 15 canais por categoria.")
+        role_names=[str(x.get("name") or "").strip() for x in roles_data if isinstance(x,dict)]
+        category_names=[str(x.get("name") or "").strip() for x in categories_data]
+        if len(role_names)!=len(roles_data) or any(not n for n in role_names+category_names):
+            raise RuntimeError("Há um cargo ou categoria sem nome válido.")
+        if len({n.casefold() for n in role_names})!=len(role_names) or len({n.casefold() for n in category_names})!=len(category_names):
+            raise RuntimeError("O projeto contém nomes repetidos.")
+        if any(_find_role(guild,n) for n in role_names) or any(_find_channel(guild,n) for n in category_names):
+            raise RuntimeError("Um ou mais cargos/categorias já existem. Peça para adaptar a estrutura atual.")
+        normalized=[]
+        for cat in categories_data:
+            channels=cat.get("channels") or []
+            if any(not isinstance(ch,dict) or not str(ch.get("name") or "").strip() or ch.get("type","text") not in ("text","voice") for ch in channels):
+                raise RuntimeError("Cada canal precisa de nome e tipo text ou voice.")
+            private_roles=cat.get("private_roles") or []
+            if not isinstance(private_roles,list):
+                raise RuntimeError("private_roles precisa ser uma lista.")
+            missing=[n for n in private_roles if str(n).casefold() not in {r.casefold() for r in role_names} and _find_role(guild,n) is None]
+            if missing: raise RuntimeError("Cargos de acesso privado não encontrados: "+", ".join(map(str,missing)))
+            normalized.append((cat,channels,private_roles))
+        reason=f"Aeth/Hallow solicitado por {actor} ({actor.id})"
+        created_roles=[]
+        created_categories=[]
+        created_channels=[]
+        try:
+            for item in roles_data:
+                name=str(item["name"]).strip()[:100]
+                color=discord.Colour.default()
+                if item.get("color"):
+                    try: color=discord.Colour.from_str(str(item["color"]))
+                    except ValueError: raise RuntimeError(f"Cor inválida no cargo {name}.")
+                role=await guild.create_role(name=name,colour=color,hoist=bool(item.get("hoist")),permissions=discord.Permissions.none(),reason=reason)
+                created_roles.append(role)
+            role_lookup={r.name.casefold():r for r in guild.roles}
+            for cat,channels,private_roles in normalized:
+                overwrites={}
+                if private_roles:
+                    overwrites[guild.default_role]=discord.PermissionOverwrite(view_channel=False)
+                    for role_name in private_roles:
+                        role=role_lookup.get(str(role_name).casefold()) or _find_role(guild,role_name)
+                        if role is None: raise RuntimeError(f"Cargo de acesso privado não encontrado: {role_name}.")
+                        if role >= guild.me.top_role: raise RuntimeError(f"O cargo do Hallow precisa ficar acima de {role.name}.")
+                        overwrites[role]=discord.PermissionOverwrite(view_channel=True)
+                category=await guild.create_category(str(cat["name"]).strip()[:100],overwrites=overwrites or None,reason=reason)
+                created_categories.append(category)
+                for item in channels:
+                    name=_slug(item["name"])
+                    if not name: raise RuntimeError("Nome de canal inválido.")
+                    if item.get("type","text")=="voice":
+                        channel=await guild.create_voice_channel(name,category=category,reason=reason)
+                    else:
+                        channel=await guild.create_text_channel(name,category=category,topic=str(item.get("topic") or "")[:1024] or None,reason=reason)
+                    created_channels.append(channel)
+        except Exception as error:
+            raise RuntimeError(f"Montagem interrompida após {len(created_roles)} cargos, {len(created_categories)} categorias e {len(created_channels)} canais. Não apaguei o que já foi criado; revise a estrutura. Motivo: {str(error)[:300]}")
+        verified_roles=sum(1 for role in created_roles if guild.get_role(role.id))
+        verified_categories=sum(1 for cat in created_categories if guild.get_channel(cat.id))
+        verified_channels=sum(1 for channel in created_channels if guild.get_channel(channel.id))
+        expected_channels=sum(len(channels) for _,channels,_ in normalized)
+        if (verified_roles,verified_categories,verified_channels)!=(len(created_roles),len(created_categories),expected_channels):
+            raise RuntimeError(f"Verificação divergente: cargos {verified_roles}/{len(created_roles)}, categorias {verified_categories}/{len(created_categories)}, canais {verified_channels}/{expected_channels}.")
+        return f"Servidor estruturado para **{server_type}**. Verificação concluída: {verified_roles} cargos, {verified_categories} categorias e {verified_channels} canais. Cargos criados sem permissões administrativas."
+
     if kind=="create_category":
         err=_bot_permission_error(guild,["manage_channels"])
         if err: raise RuntimeError(err)
@@ -618,6 +690,7 @@ def _preview(action):
     if kind=="create_private_text_channel": return f"criar o canal **{action.get('name')}** em **{action.get('category_name')}** e liberar somente os cargos administrativos"
     if kind=="create_channel": return f"criar o canal **#{_slug(action.get('name'))}**"
     if kind=="create_category": return f"criar a categoria **{action.get('name')}**"
+    if kind=="build_server": return f"montar a estrutura **{action.get('server_type') or 'personalizada'}** com {len(action.get('roles') or [])} cargos e {len(action.get('categories') or [])} categorias (incluindo seus canais)"
     if kind=="edit_channel": return f"alterar as configurações do canal **{action.get('channel_name')}**"
     if kind=="set_channel_permission": return f"{'ativar' if action.get('enabled') else 'desativar'} **{action.get('permission')}** para **{action.get('role_name')}** em **#{action.get('channel_name')}**"
     if kind=="create_role": return f"criar o cargo **{action.get('name')}**"
