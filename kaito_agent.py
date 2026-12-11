@@ -942,18 +942,22 @@ async def aeth_montar(interaction: discord.Interaction, tipo: str, requisitos: s
     if not _aeth_admin(interaction):
         await interaction.response.send_message("Você precisa ser proprietário, administrador ou ter Gerenciar Canais e Gerenciar Cargos.", ephemeral=True); return
     await interaction.response.defer(ephemeral=True, thinking=True)
-    instruction = SYSTEM + """
-MODO MONTAGEM AETH: o usuário quer criar um servidor completo. Retorne EXATAMENTE uma ação build_server dentro de {"actions":[...]}.
-Não retorne apenas 5 canais. Gere de 6 a 12 categorias bem pensadas e de 3 a 10 canais por categoria conforme o tipo, sem ultrapassar limites. Inclua cargos coerentes com a comunidade, equipe e moderação. Use private_roles nas categorias internas para restringir a equipe. Crie categorias públicas para regras, informações, comunidade, suporte e voz conforme necessário. Não inclua sistemas que dependam de bots externos como se já estivessem instalados; crie canais e estrutura para eles e explique isso na resposta final. Não use permissões administrativas nos cargos.
-"""
     try:
-        result = await _interpret(f"Monte um servidor do tipo: {tipo}. Requisitos: {requisitos}", interaction.guild, instruction)
-        actions = result.get("actions") if isinstance(result.get("actions"),list) else [result]
-        if len(actions) != 1 or actions[0].get("action") != "build_server":
-            raise RuntimeError("A IA não retornou a operação única de montagem completa. Tente detalhar o tipo de servidor.")
-        await _aeth_send_plan(interaction, actions, "🏗️ **PLANO DE MONTAGEM AETH**")
+        ai_used=True
+        try:
+            ai_modules=await _aeth_ai_modules(tipo,requisitos)
+        except Exception:
+            ai_used=False
+            ai_modules=[]
+        modules=set(ai_modules)|_aeth_fallback_modules(tipo,requisitos)
+        action=_aeth_make_server_action(tipo,modules,ai_used)
+        action["integration_warning"]=(
+            "A montagem cria canais e permissões, mas não instala automações externas. "
+            "Tickets, verificação, boas-vindas automáticas e captura de logs exigem integração do bot correspondente."
+        )
+        await _aeth_send_plan(interaction,[action],"🏗️ **PLANO COMPLETO DE MONTAGEM AETH**")
     except Exception as error:
-        await interaction.followup.send(f"⚠️ Não consegui gerar a estrutura: {str(error)[:500]}", ephemeral=True)
+        await interaction.followup.send(f"⚠️ Não consegui preparar a montagem: {str(error)[:500]}",ephemeral=True)
 
 @aeth.command(name="configurar", description="Use IA para configurar permissões e recursos existentes")
 @app_commands.describe(pedido="Descreva o que deseja configurar no servidor, cargos, canais ou permissões")
