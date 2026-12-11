@@ -115,6 +115,48 @@ def _find_role(guild, name):
     name = str(name or "").strip().lstrip("@").casefold()
     return discord.utils.find(lambda r: r.name.casefold() == name, guild.roles)
 
+
+def _aeth_canonical_name(value):
+    text = unicodedata.normalize("NFKD", str(value or "").casefold())
+    text = "".join(char for char in text if not unicodedata.combining(char))
+    return re.sub(r"[^a-z0-9]+", "", text)
+
+def _aeth_find_existing(items, name, resource_label):
+    target = str(name or "").strip()
+    exact = [item for item in items if getattr(item, "name", "").casefold() == target.casefold()]
+    if len(exact) == 1:
+        return exact[0]
+    if len(exact) > 1:
+        raise RuntimeError(f"Encontrei mais de um {resource_label} chamado {target}.")
+    key = _aeth_canonical_name(target)
+    matches = [item for item in items if _aeth_canonical_name(getattr(item, "name", "")) == key]
+    if len(matches) > 1:
+        raise RuntimeError(f"Há vários {resource_label}s equivalentes a {target}; resolva os nomes duplicados antes de montar.")
+    return matches[0] if matches else None
+
+def _aeth_reconcile_counts(guild, action):
+    roles = action.get("roles") or []
+    categories = action.get("categories") or []
+    existing_roles = sum(1 for item in roles if _aeth_find_existing(guild.roles, item["name"], "cargo") is not None)
+    existing_categories = sum(1 for item in categories if _aeth_find_existing(guild.categories, item["name"], "categoria") is not None)
+    existing_channels = 0
+    channel_pool = [channel for channel in guild.channels if not isinstance(channel, discord.CategoryChannel)]
+    for category in categories:
+        for item in category.get("channels") or []:
+            if _aeth_find_existing(channel_pool, item["name"], "canal") is not None:
+                existing_channels += 1
+    total_channels = sum(len(category.get("channels") or []) for category in categories)
+    return {
+        "roles_update": existing_roles,
+        "roles_create": len(roles) - existing_roles,
+        "categories_update": existing_categories,
+        "categories_create": len(categories) - existing_categories,
+        "channels_update": existing_channels,
+        "channels_create": total_channels - existing_channels,
+        "channels_total": total_channels,
+    }
+
+
 async def _find_member(guild, value):
     raw = str(value or "").strip()
     match = re.fullmatch(r"<@!?(\d+)>", raw)
@@ -282,6 +324,74 @@ class KaitoActionView(discord.ui.View):
     async def cancel(self,interaction,button):
         self.finished=True
         await interaction.response.edit_message(content="Solicitação cancelada. Nenhuma alteração foi feita.",view=None)
+
+
+class AethBuildStatusView(discord.ui.LayoutView):
+    def __init__(self, message, accent_color=0x5865F2):
+        super().__init__(timeout=90)
+        self.add_item(discord.ui.Container(
+            discord.ui.TextDisplay(message),
+            accent_color=accent_color
+        ))
+
+class AethBuildLayoutView(discord.ui.LayoutView):
+    def __init__(self, requester_id, guild_id, action, preview):
+        super().__init__(timeout=150)
+        self.requester_id = requester_id
+        self.guild_id = guild_id
+        self.actions = [action]
+        self.finished = False
+
+        confirm_button = discord.ui.Button(
+            label="Aplicar atualização",
+            style=discord.ButtonStyle.success,
+            emoji="✅"
+        )
+        cancel_button = discord.ui.Button(
+            label="Cancelar",
+            style=discord.ButtonStyle.secondary,
+            emoji="✖️"
+        )
+        confirm_button.callback = self.confirm
+        cancel_button.callback = self.cancel
+        row = discord.ui.ActionRow(confirm_button, cancel_button)
+
+        self.add_item(discord.ui.Container(
+            discord.ui.TextDisplay(preview),
+            discord.ui.Separator(),
+            row,
+            accent_color=0x5865F2
+        ))
+
+    async def interaction_check(self, interaction):
+        if interaction.user.id != self.requester_id:
+            await interaction.response.send_message("Somente quem solicitou pode confirmar.", ephemeral=True)
+            return False
+        if not interaction.guild or interaction.guild.id != self.guild_id or not _is_operator(interaction.user, interaction.guild, self.actions[0]):
+            await interaction.response.send_message("Sua autorização administrativa não está mais válida.", ephemeral=True)
+            return False
+        return True
+
+    async def confirm(self, interaction):
+        if self.finished:
+            await interaction.response.send_message("Esta montagem já foi encerrada.", ephemeral=True)
+            return
+        self.finished = True
+        await interaction.response.defer()
+        try:
+            result = await _execute(interaction.guild, self.actions[0], interaction.user)
+            message = "✅ **Atualização concluída**\n\n" + result
+            await interaction.edit_original_response(view=AethBuildStatusView(message, 0x2ECC71))
+        except Exception as error:
+            message = "⚠️ **A montagem não foi concluída**\n\n" + str(error)[:2200]
+            await interaction.edit_original_response(view=AethBuildStatusView(message, 0xE67E22))
+
+    async def cancel(self, interaction):
+        self.finished = True
+        await interaction.response.edit_message(
+            view=AethBuildStatusView("✖️ **Atualização cancelada**\nNenhuma alteração foi feita.", 0x95A5A6)
+        )
+
 
 async def _execute(guild, action, actor):
     kind=action.get("action")
@@ -487,6 +597,7 @@ async def _execute(guild, action, actor):
     if kind=="build_server":
         err=_bot_permission_error(guild,["manage_channels","manage_roles"])
         if err: raise RuntimeError(err)
+
         roles_data=action.get("roles") or []
         categories_data=action.get("categories") or []
         server_type=str(action.get("server_type") or "personalizado").strip()[:80]
@@ -494,148 +605,320 @@ async def _execute(guild, action, actor):
             raise RuntimeError("O projeto precisa conter cargos e categorias.")
         if len(roles_data)>20 or len(categories_data)>12:
             raise RuntimeError("Limites: até 20 cargos e 12 categorias.")
-        total_requested=sum(len(c.get("channels",[])) for c in categories_data if isinstance(c,dict))
-        if len(guild.roles)+len(roles_data)>250 or len(guild.channels)+len(categories_data)+total_requested>500:
-            raise RuntimeError("O servidor está próximo do limite de cargos ou canais do Discord.")
 
         safe_permissions={"manage_channels","manage_roles","manage_messages","view_audit_log","kick_members","ban_members","moderate_members","manage_nicknames","read_message_history","view_channel","send_messages","connect","speak"}
         role_names=[]
+        role_keys=set()
+        role_matches={}
         for item in roles_data:
             if not isinstance(item,dict): raise RuntimeError("Definição de cargo inválida.")
             name=str(item.get("name") or "").strip()
             perms=item.get("permissions") or []
-            if not name or len(name)>100 or not isinstance(perms,list) or any(p not in safe_permissions for p in perms):
+            key=_aeth_canonical_name(name)
+            if not name or len(name)>100 or not key or not isinstance(perms,list) or any(p not in safe_permissions for p in perms):
                 raise RuntimeError("Cargo com nome ou permissões inválidas.")
             if "administrator" in perms: raise RuntimeError("A permissão Administrador nunca é concedida automaticamente.")
+            if key in role_keys: raise RuntimeError("Há cargos repetidos no modelo.")
+            role_keys.add(key)
             role_names.append(name)
-        if len({n.casefold() for n in role_names})!=len(role_names) or any(_find_role(guild,n) for n in role_names):
-            raise RuntimeError("Há cargos repetidos ou que já existem no servidor.")
+            role_matches[key]=_aeth_find_existing(guild.roles,name,"cargo")
 
         normalized=[]
-        category_names=[]
-        used_channels=set()
-        total_channels=0
+        category_keys=set()
+        channel_keys=set()
+        channel_pool=[channel for channel in guild.channels if not isinstance(channel,discord.CategoryChannel)]
+        requested_channel_count=0
         for cat in categories_data:
             if not isinstance(cat,dict): raise RuntimeError("Definição de categoria inválida.")
             cat_name=str(cat.get("name") or "").strip()
             channels=cat.get("channels") or []
             private_roles=cat.get("private_roles") or []
-            if not cat_name or len(cat_name)>100 or not isinstance(channels,list) or not 1<=len(channels)<=15:
+            cat_key=_aeth_canonical_name(cat_name)
+            if not cat_name or len(cat_name)>100 or not cat_key or not isinstance(channels,list) or not 1<=len(channels)<=15:
                 raise RuntimeError("Cada categoria precisa ter nome e de 1 a 15 canais.")
+            if cat_key in category_keys: raise RuntimeError("Há categorias repetidas no modelo.")
+            category_keys.add(cat_key)
             if not isinstance(private_roles,list): raise RuntimeError("Lista de cargos privados inválida.")
-            missing=[str(n) for n in private_roles if str(n).casefold() not in {x.casefold() for x in role_names} and _find_role(guild,n) is None]
-            if missing: raise RuntimeError("Cargos privados não encontrados: "+", ".join(missing))
+            private_role_objects=[]
+            for role_name in private_roles:
+                target_key=_aeth_canonical_name(role_name)
+                role=role_matches.get(target_key)
+                if role is None:
+                    role=_aeth_find_existing(guild.roles,role_name,"cargo")
+                if role is None:
+                    raise RuntimeError("Cargo privado não encontrado: "+str(role_name)+".")
+                private_role_objects.append(role)
+
             clean_channels=[]
             for item in channels:
                 if not isinstance(item,dict): raise RuntimeError("Definição de canal inválida.")
                 name=_slug(item.get("name"))
                 channel_type=item.get("type","text")
-                if not name or channel_type not in ("text","voice"): raise RuntimeError("Canal com nome ou tipo inválido.")
-                if name in used_channels: raise RuntimeError(f"Nome de canal repetido no projeto: #{name}.")
-                if _find_channel(guild,name): raise RuntimeError(f"O canal #{name} já existe; nenhum recurso foi criado.")
-                used_channels.add(name)
-                clean_channels.append({"name":name,"type":channel_type,"topic":str(item.get("topic") or "")[:1024],"read_only":bool(item.get("read_only",False))})
-            total_channels+=len(clean_channels)
-            category_names.append(cat_name)
-            normalized.append((cat,clean_channels,private_roles))
-        if len({n.casefold() for n in category_names})!=len(category_names) or any(_find_channel(guild,n) for n in category_names):
-            raise RuntimeError("Há categorias repetidas ou com nomes que já existem.")
+                key=_aeth_canonical_name(name)
+                if not name or channel_type not in ("text","voice") or not key:
+                    raise RuntimeError("Canal com nome ou tipo inválido.")
+                if key in channel_keys:
+                    raise RuntimeError("Há canais repetidos no modelo: "+name+".")
+                channel_keys.add(key)
+                existing=_aeth_find_existing(channel_pool,name,"canal")
+                if existing is not None:
+                    expected_type=discord.TextChannel if channel_type=="text" else discord.VoiceChannel
+                    if not isinstance(existing,expected_type):
+                        raise RuntimeError(f"O canal equivalente a {name} existe, mas é de outro tipo. Renomeie-o ou ajuste-o manualmente.")
+                clean_channels.append({
+                    "name":name,
+                    "key":key,
+                    "type":channel_type,
+                    "topic":str(item.get("topic") or "")[:1024],
+                    "read_only":bool(item.get("read_only",False))
+                })
+                requested_channel_count+=1
+            normalized.append({
+                "source":cat,
+                "name":cat_name,
+                "key":cat_key,
+                "channels":clean_channels,
+                "private_roles":private_roles,
+                "private_role_objects":private_role_objects
+            })
+
+        # Só considera limites para recursos que realmente serão criados.
+        missing_roles=sum(1 for role in role_matches.values() if role is None)
+        missing_categories=sum(1 for item in normalized if _aeth_find_existing(guild.categories,item["name"],"categoria") is None)
+        missing_channels=sum(
+            1 for cat in normalized for channel in cat["channels"]
+            if _aeth_find_existing(channel_pool,channel["name"],"canal") is None
+        )
+        if len(guild.roles)+missing_roles>250 or len(guild.channels)+missing_categories+missing_channels>500:
+            raise RuntimeError("O servidor está próximo do limite de cargos ou canais do Discord.")
 
         reason=f"Aeth/Hallow solicitado por {actor} ({actor.id})"
         created_roles=[]
         created_categories=[]
         created_channels=[]
+        role_snapshots=[]
+        category_snapshots=[]
+        channel_snapshots=[]
+        updated_roles=0
+        updated_categories=0
+        updated_channels=0
+        role_by_key={}
+
         try:
+            # Reaproveita os cargos equivalentes e atualiza somente os cargos do modelo.
             for item in roles_data:
+                name=str(item["name"]).strip()
+                key=_aeth_canonical_name(name)
                 role_perms=discord.Permissions.none()
                 for permission in item.get("permissions") or []:
                     setattr(role_perms,permission,True)
                 color=discord.Colour.default()
                 if item.get("color"):
                     try: color=discord.Colour.from_str(str(item["color"]))
-                    except ValueError: raise RuntimeError(f"Cor inválida no cargo {item['name']}.")
-                role=await guild.create_role(name=str(item["name"])[:100],colour=color,hoist=bool(item.get("hoist",False)),mentionable=False,permissions=role_perms,reason=reason)
-                if role>=guild.me.top_role: raise RuntimeError(f"Coloque o cargo do bot acima de {role.name} na hierarquia.")
-                created_roles.append(role)
+                    except ValueError: raise RuntimeError(f"Cor inválida no cargo {name}.")
+                role=role_matches[key]
+                if role is None:
+                    role=await guild.create_role(
+                        name=name,colour=color,hoist=bool(item.get("hoist",False)),
+                        mentionable=False,permissions=role_perms,reason=reason
+                    )
+                    created_roles.append(role)
+                else:
+                    if role.managed or role.is_default():
+                        raise RuntimeError(f"Não posso editar o cargo protegido {role.name}.")
+                    if role>=guild.me.top_role:
+                        raise RuntimeError(f"Coloque o cargo do bot acima de {role.name} na hierarquia.")
+                    role_snapshots.append({
+                        "role":role,"name":role.name,"colour":role.colour,"hoist":role.hoist,
+                        "mentionable":role.mentionable,"permissions":role.permissions
+                    })
+                    role=await role.edit(
+                        name=name,colour=color,hoist=bool(item.get("hoist",False)),
+                        mentionable=False,permissions=role_perms,reason=reason
+                    )
+                    updated_roles+=1
+                if role>=guild.me.top_role:
+                    raise RuntimeError(f"Coloque o cargo do bot acima de {role.name} na hierarquia.")
+                role_by_key[key]=role
 
-            role_lookup={r.name.casefold():r for r in guild.roles}
-            for cat,channels,private_roles in normalized:
-                overwrites={}
-                if private_roles:
-                    overwrites[guild.default_role]=discord.PermissionOverwrite(view_channel=False)
-                    overwrites[guild.me]=discord.PermissionOverwrite(view_channel=True)
-                    for role_name in private_roles:
-                        role=role_lookup.get(str(role_name).casefold()) or _find_role(guild,role_name)
-                        if role is None: raise RuntimeError(f"Cargo privado não encontrado: {role_name}.")
-                        if role>=guild.me.top_role: raise RuntimeError(f"O cargo do bot precisa ficar acima de {role.name}.")
-                        overwrites[role]=discord.PermissionOverwrite(view_channel=True)
-                category=await guild.create_category(str(cat["name"])[:100],overwrites=overwrites,reason=reason)
-                created_categories.append(category)
-                for item in channels:
-                    # Esta versão da biblioteca exige dict em overwrites; {} mantém a herança da categoria sem sobrescritas próprias.
-                    channel_overwrites={}
-                    if item["read_only"]:
-                        channel_overwrites=dict(category.overwrites)
-                        everyone=channel_overwrites.get(guild.default_role,discord.PermissionOverwrite())
-                        everyone.send_messages=False
-                        channel_overwrites[guild.default_role]=everyone
-                        channel_overwrites[guild.me]=discord.PermissionOverwrite(view_channel=True,send_messages=True,read_message_history=True)
-                        for role in created_roles:
-                            if role.name.casefold() in ("administracao","moderador","suporte"):
-                                staff_overwrite=channel_overwrites.get(role,discord.PermissionOverwrite())
-                                staff_overwrite.send_messages=True
-                                channel_overwrites[role]=staff_overwrite
-                    if item["type"]=="voice":
-                        channel=await guild.create_voice_channel(item["name"],category=category,overwrites=channel_overwrites,reason=reason)
+            # Atualiza ou cria categorias sem tocar nas categorias que não pertencem ao modelo.
+            category_by_key={}
+            for cat in normalized:
+                category=_aeth_find_existing(guild.categories,cat["name"],"categoria")
+                if category is None:
+                    initial_overwrites={
+                        guild.default_role:discord.PermissionOverwrite(view_channel=not bool(cat["private_roles"])),
+                        guild.me:discord.PermissionOverwrite(view_channel=True,send_messages=True,read_message_history=True,connect=True,speak=True)
+                    }
+                    for role in cat["private_role_objects"]:
+                        managed_role=role_by_key.get(_aeth_canonical_name(role.name),role)
+                        initial_overwrites[managed_role]=discord.PermissionOverwrite(view_channel=True)
+                    category=await guild.create_category(cat["name"],overwrites=initial_overwrites,reason=reason)
+                    created_categories.append(category)
+                else:
+                    category_snapshots.append({
+                        "category":category,"name":category.name,"overwrites":dict(category.overwrites)
+                    })
+                    if category.name!=cat["name"]:
+                        await category.edit(name=cat["name"],reason=reason)
+                    updated_categories+=1
+
+                # Acesso explícito: privado fica oculto para @everyone; público fica visível.
+                await category.set_permissions(
+                    guild.default_role,
+                    overwrite=discord.PermissionOverwrite(view_channel=not bool(cat["private_roles"])),
+                    reason=reason
+                )
+                await category.set_permissions(
+                    guild.me,
+                    overwrite=discord.PermissionOverwrite(view_channel=True,send_messages=True,read_message_history=True,connect=True,speak=True),
+                    reason=reason
+                )
+                allowed_keys={_aeth_canonical_name(role.name) for role in cat["private_role_objects"]}
+                for managed_role in role_by_key.values():
+                    if cat["private_roles"]:
+                        await category.set_permissions(
+                            managed_role,
+                            overwrite=discord.PermissionOverwrite(view_channel=_aeth_canonical_name(managed_role.name) in allowed_keys),
+                            reason=reason
+                        )
+                    elif _aeth_canonical_name(managed_role.name) in allowed_keys:
+                        await category.set_permissions(
+                            managed_role,overwrite=discord.PermissionOverwrite(view_channel=True),reason=reason
+                        )
+                category_by_key[cat["key"]]=category
+
+                # Atualiza ou cria canais pelo nome-base, ignorando emojis, espaços e acentos.
+                for channel_data in cat["channels"]:
+                    target_name=channel_data["name"]
+                    channel=_aeth_find_existing(channel_pool,target_name,"canal")
+                    expected_type=discord.TextChannel if channel_data["type"]=="text" else discord.VoiceChannel
+                    if channel is not None and not isinstance(channel,expected_type):
+                        raise RuntimeError(f"O canal equivalente a {target_name} existe, mas é de outro tipo.")
+                    if channel is None:
+                        if channel_data["type"]=="voice":
+                            channel=await guild.create_voice_channel(target_name,category=category,reason=reason)
+                        else:
+                            channel=await guild.create_text_channel(
+                                target_name,category=category,topic=channel_data["topic"] or None,reason=reason
+                            )
+                        created_channels.append(channel)
+                        channel_pool.append(channel)
                     else:
-                        channel=await guild.create_text_channel(item["name"],category=category,topic=item["topic"] or None,overwrites=channel_overwrites,reason=reason)
-                    created_channels.append(channel)
+                        snapshot={"channel":channel,"name":channel.name,"category":channel.category,"overwrites":dict(channel.overwrites)}
+                        if isinstance(channel,discord.TextChannel):
+                            snapshot["topic"]=channel.topic
+                        channel_snapshots.append(snapshot)
+                        changes={"name":target_name,"category":category,"reason":reason}
+                        if isinstance(channel,discord.TextChannel):
+                            changes["topic"]=channel_data["topic"] or None
+                        await channel.edit(**changes)
+                        updated_channels+=1
 
-            # Confere permissões e organização depois que o Discord confirma a criação.
-            for item,role in zip(roles_data,created_roles):
+                    # Permissões específicas não substituem as demais permissões manuais do canal.
+                    await channel.set_permissions(
+                        guild.me,
+                        overwrite=discord.PermissionOverwrite(view_channel=True,send_messages=True,read_message_history=True,connect=True,speak=True),
+                        reason=reason
+                    )
+                    if channel_data["read_only"] and isinstance(channel,discord.TextChannel):
+                        everyone_overwrite=channel.overwrites_for(guild.default_role)
+                        everyone_overwrite.send_messages=False
+                        await channel.set_permissions(guild.default_role,overwrite=everyone_overwrite,reason=reason)
+                        for role_key in ("administracao","moderador","suporte"):
+                            staff_role=role_by_key.get(role_key)
+                            if staff_role:
+                                staff_overwrite=channel.overwrites_for(staff_role)
+                                staff_overwrite.send_messages=True
+                                await channel.set_permissions(staff_role,overwrite=staff_overwrite,reason=reason)
+
+            # Verificação final dos recursos do modelo; recursos manuais continuam intactos.
+            for item in roles_data:
+                role=role_by_key[_aeth_canonical_name(item["name"])]
                 for permission in item.get("permissions") or []:
                     if not getattr(role.permissions,permission,False):
                         raise RuntimeError(f"Permissão {permission} não foi salva no cargo {role.name}.")
-            for cat,channels,private_roles in normalized:
-                category=discord.utils.get(created_categories,name=str(cat["name"]).strip())
-                if category is None or guild.get_channel(category.id) is None:
-                    raise RuntimeError(f"Categoria {cat['name']} não passou na verificação.")
-                if private_roles:
-                    if category.overwrites_for(guild.default_role).view_channel is not False:
-                        raise RuntimeError(f"A categoria privada {cat['name']} não ficou oculta.")
-                    for role_name in private_roles:
-                        role=next((r for r in created_roles if r.name.casefold()==str(role_name).casefold()),None) or _find_role(guild,role_name)
-                        if role is None or category.overwrites_for(role).view_channel is not True:
-                            raise RuntimeError(f"Acesso de {role_name} em {cat['name']} não foi confirmado.")
-                for item in channels:
-                    channel=_find_channel(guild,item["name"])
+            for cat in normalized:
+                category=category_by_key[cat["key"]]
+                if guild.get_channel(category.id) is None:
+                    raise RuntimeError(f"A categoria {cat['name']} não passou na verificação.")
+                if cat["private_roles"] and category.overwrites_for(guild.default_role).view_channel is not False:
+                    raise RuntimeError(f"A categoria privada {cat['name']} não ficou oculta.")
+                for role in cat["private_role_objects"]:
+                    resolved=role_by_key.get(_aeth_canonical_name(role.name),role)
+                    if category.overwrites_for(resolved).view_channel is not True:
+                        raise RuntimeError(f"O acesso de {resolved.name} em {cat['name']} não foi confirmado.")
+                for channel_data in cat["channels"]:
+                    channel=_aeth_find_existing(
+                        [item for item in guild.channels if not isinstance(item,discord.CategoryChannel)],
+                        channel_data["name"],"canal"
+                    )
                     if channel is None or channel.category_id!=category.id:
-                        raise RuntimeError(f"Canal #{item['name']} não passou na verificação.")
-                    if item["read_only"] and channel.overwrites_for(guild.default_role).send_messages is not False:
-                        raise RuntimeError(f"Canal #{item['name']} não ficou somente para leitura.")
+                        raise RuntimeError(f"O canal {channel_data['name']} não passou na verificação.")
+                    if channel_data["read_only"] and isinstance(channel,discord.TextChannel):
+                        if channel.overwrites_for(guild.default_role).send_messages is not False:
+                            raise RuntimeError(f"O canal {channel.name} não ficou somente para leitura.")
         except Exception as error:
-            cleanup_errors=[]
+            rollback_errors=[]
+            # Restaura canais, categorias e cargos existentes que tenham sido editados.
+            for snapshot in reversed(channel_snapshots):
+                channel=snapshot["channel"]
+                try:
+                    changes={
+                        "name":snapshot["name"],"category":snapshot["category"],
+                        "overwrites":snapshot["overwrites"],"reason":"Reversão de atualização Aeth incompleta"
+                    }
+                    if "topic" in snapshot:
+                        changes["topic"]=snapshot["topic"]
+                    await channel.edit(**changes)
+                except Exception as rollback_error:
+                    rollback_errors.append(f"canal {snapshot['name']}: {str(rollback_error)[:70]}")
             for channel in reversed(created_channels):
-                try: await channel.delete(reason="Reversão automática da montagem Aeth incompleta")
-                except Exception as cleanup_error: cleanup_errors.append(f"canal {channel.name}: {str(cleanup_error)[:80]}")
+                try: await channel.delete(reason="Reversão da montagem Aeth incompleta")
+                except Exception as rollback_error: rollback_errors.append(f"canal novo {channel.name}: {str(rollback_error)[:70]}")
+            for snapshot in reversed(category_snapshots):
+                try:
+                    await snapshot["category"].edit(
+                        name=snapshot["name"],overwrites=snapshot["overwrites"],
+                        reason="Reversão de atualização Aeth incompleta"
+                    )
+                except Exception as rollback_error:
+                    rollback_errors.append(f"categoria {snapshot['name']}: {str(rollback_error)[:70]}")
             for category in reversed(created_categories):
-                try: await category.delete(reason="Reversão automática da montagem Aeth incompleta")
-                except Exception as cleanup_error: cleanup_errors.append(f"categoria {category.name}: {str(cleanup_error)[:80]}")
+                try: await category.delete(reason="Reversão da montagem Aeth incompleta")
+                except Exception as rollback_error: rollback_errors.append(f"categoria nova {category.name}: {str(rollback_error)[:70]}")
+            for snapshot in reversed(role_snapshots):
+                try:
+                    await snapshot["role"].edit(
+                        name=snapshot["name"],colour=snapshot["colour"],hoist=snapshot["hoist"],
+                        mentionable=snapshot["mentionable"],permissions=snapshot["permissions"],
+                        reason="Reversão de atualização Aeth incompleta"
+                    )
+                except Exception as rollback_error:
+                    rollback_errors.append(f"cargo {snapshot['name']}: {str(rollback_error)[:70]}")
             for role in reversed(created_roles):
-                try: await role.delete(reason="Reversão automática da montagem Aeth incompleta")
-                except Exception as cleanup_error: cleanup_errors.append(f"cargo {role.name}: {str(cleanup_error)[:80]}")
-            rollback="recursos criados nesta tentativa removidos."
-            if cleanup_errors: rollback="reversão parcial: "+", ".join(cleanup_errors[:4])
-            raise RuntimeError(f"Montagem interrompida; {rollback} Motivo: {str(error)[:300]}")
+                try: await role.delete(reason="Reversão da montagem Aeth incompleta")
+                except Exception as rollback_error: rollback_errors.append(f"cargo novo {role.name}: {str(rollback_error)[:70]}")
+            rollback=" alterações existentes restauradas e recursos novos removidos."
+            if rollback_errors:
+                rollback=" reversão incompleta: "+", ".join(rollback_errors[:5])
+            raise RuntimeError(f"Atualização interrompida;{rollback} Motivo: {str(error)[:260]}")
 
-        verified_roles=sum(1 for role in created_roles if guild.get_role(role.id))
-        verified_categories=sum(1 for cat in created_categories if guild.get_channel(cat.id))
-        verified_channels=sum(1 for channel in created_channels if guild.get_channel(channel.id))
-        if (verified_roles,verified_categories,verified_channels)!=(len(created_roles),len(created_categories),total_channels):
-            raise RuntimeError(f"Verificação final divergente: cargos {verified_roles}/{len(created_roles)}, categorias {verified_categories}/{len(created_categories)}, canais {verified_channels}/{total_channels}.")
-        return (f"Servidor **{server_type}** montado e conferido: {verified_roles} cargos com permissões, "
-                f"{verified_categories} categorias e {verified_channels} canais. Áreas privadas e canais somente leitura conferidos. "
-                "Nenhum cargo recebeu Administrador.")
+        created_role_count=len(created_roles)
+        created_category_count=len(created_categories)
+        created_channel_count=len(created_channels)
+        total_role_count=created_role_count+updated_roles
+        total_category_count=created_category_count+updated_categories
+        total_channel_count=created_channel_count+updated_channels
+        return (
+            f"Servidor **{server_type}** atualizado e conferido. "
+            f"**Cargos:** {updated_roles} atualizados, {created_role_count} criados. "
+            f"**Categorias:** {updated_categories} atualizadas, {created_category_count} criadas. "
+            f"**Canais:** {updated_channels} atualizados, {created_channel_count} criados. "
+            f"Total sincronizado: {total_role_count} cargos, {total_category_count} categorias e {total_channel_count} canais. "
+            "Canais, categorias e cargos fora do modelo foram preservados; nenhum recurso antigo foi excluído. "
+            "Nenhum cargo recebeu Administrador."
+        )
     if kind=="create_category":
         err=_bot_permission_error(guild,["manage_channels"])
         if err: raise RuntimeError(err)
@@ -829,7 +1112,10 @@ def _preview(action):
         note=action.get("integration_warning") or "Automações externas exigem integração separada."
         return (
             f"**Servidor:** {action.get('server_type') or 'personalizado'}\n"
-            f"**Estrutura:** {len(roles)} cargos, {len(categories)} categorias e {total} canais.\n"
+            f"**Modo:** atualização inteligente do servidor existente.\n"
+            f"**Estrutura-alvo:** {len(roles)} cargos, {len(categories)} categorias e {total} canais.\n"
+            f"**Comportamento:** reaproveita e atualiza recursos equivalentes; cria apenas os ausentes.\n"
+            f"**Preservação:** canais, categorias e cargos fora do modelo não serão excluídos.\n"
             f"**Cargos:** {', '.join(role_lines)}\n"
             f"**Categorias e acessos:**\n"+"\n".join(category_lines)+
             f"**Módulos extras:** {modules or 'nenhum necessário'}\n"
@@ -1003,7 +1289,7 @@ def _aeth_make_server_action(tipo,modules,ai_used):
     base={
         "info":("📌・COMECE AQUI",[],[("👋・boas-vindas","Orientacao para novos membros.",True),("📜・regras","Regras oficiais.",True),("📢・anuncios","Comunicados oficiais.",True),("✨・novidades","Atualizacoes.",True),("❓・perguntas-frequentes","Duvidas comuns.",True)]),
         "community":("💬・COMUNIDADE",[],[("💭・chat-geral","Conversa principal.",False),("🎬・midia-e-clipes","Fotos e videos.",False),("😂・memes","Memes.",False),("💡・sugestoes","Ideias para o servidor.",False),("🌎・off-topic","Assuntos variados.",False)]),
-        "support":("🛟・ATENDIMENTO",[],[("🙋・duvidas","Perguntas e ajuda.",False),("🎫・abrir-ticket","Canal para futura integracao de tickets.",False),("🚨・denuncias","Orientacao para denuncias.",False)]),
+        "support":("🛟・ATENDIMENTO",[],[("🙋・duvidas","Perguntas e ajuda da comunidade.",False),("📌・orientacoes-de-atendimento","Para atendimento privado, use o comando existente /ticket.",True),("🚨・denuncias","Orientacoes para registrar uma denuncia de forma privada usando /ticket.",True)]),
         "staff":("🛡️・EQUIPE INTERNA",["Administracao","Moderador","Suporte"],[("💬・chat-da-equipe","Comunicacao interna.",False),("📣・avisos-internos","Avisos privados.",False),("📥・fila-de-atendimento","Organizacao de atendimentos.",False),("🗂️・planejamento","Tarefas da equipe.",False)]),
         "moderation":("🔐・SEGURANÇA E LOGS",["Administracao","Moderador"],[("📑・logs-do-servidor","Canal para futura integracao de logs.",False),("⚖️・registro-de-moderacao","Registro interno.",False),("🔎・analise-de-denuncias","Analise privada.",False)]),
         "voice":("🔊・CANAIS DE VOZ",[],[("💬・chat-de-voz","Organizacao das salas.",False),("🎙️・geral","Sala geral.",False),("👥・duo","Sala pequena.",False),("🎮・squad","Sala de equipe.",False),("🌙・afk","Sala de ausentes.",False)])
@@ -1050,6 +1336,18 @@ async def _aeth_send_plan(interaction: discord.Interaction, actions: list[dict],
             await interaction.followup.send("⚠️ "+err+" Nenhuma alteração foi feita.", ephemeral=True)
             return
         previews.append(preview)
+    if len(actions)==1 and actions[0].get("action")=="build_server":
+        counts=_aeth_reconcile_counts(interaction.guild,actions[0])
+        counts_text=(
+            f"**Prévia do servidor atual**\\n"
+            f"🧩 Cargos: {counts['roles_update']} serão atualizados · {counts['roles_create']} novos\\n"
+            f"📁 Categorias: {counts['categories_update']} serão atualizadas · {counts['categories_create']} novas\\n"
+            f"💬 Canais: {counts['channels_update']} serão atualizados · {counts['channels_create']} novos\\n"
+        )
+        preview=counts_text+"\\n"+previews[0]
+        view=AethBuildLayoutView(interaction.user.id,interaction.guild.id,actions[0],preview)
+        await interaction.followup.send(view=view,ephemeral=True)
+        return
     view = KaitoActionView(interaction.user.id, interaction.guild.id, actions)
     plan = "\\n".join(f"**{i}.** {item}" for i,item in enumerate(previews,1))
     await interaction.followup.send(f"{title}\\n{plan}\\n\\nRevise e confirme para executar. Nenhuma alteração foi feita ainda.", view=view, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
@@ -1072,8 +1370,8 @@ async def aeth_montar(interaction: discord.Interaction, tipo: str, requisitos: s
         modules=set(ai_modules)|_aeth_fallback_modules(tipo,requisitos)
         action=_aeth_make_server_action(tipo,modules,ai_used)
         action["integration_warning"]=(
-            "A montagem cria canais e permissões, mas não instala automações externas. "
-            "Tickets, verificação, boas-vindas automáticas e captura de logs exigem integração do bot correspondente."
+            "O atendimento privado usa o comando existente /ticket. Nenhum canal ou sistema de ticket duplicado será criado. "
+            "Recursos com comandos próprios, como /regras e /boas_vindas, continuam usando suas configurações existentes."
         )
         await _aeth_send_plan(interaction,[action],"🏗️ **PLANO COMPLETO DE MONTAGEM AETH**")
     except Exception as error:
