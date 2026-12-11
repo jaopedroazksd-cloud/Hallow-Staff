@@ -7,9 +7,9 @@ import aiohttp
 import discord
 from util import cargos_superiores_ids
 
-DEEPSEEK_URL = "https://api.deepseek.com/chat/completions"
-DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY")
-DEEPSEEK_MODEL = "deepseek-flash"
+ROTEIA_URL = "https://api.roteia.ai/v1/chat/completions"
+ROTEIA_API_KEY = os.getenv("ROTEIA_API_KEY")
+ROTEIA_MODEL = "deepseek/deepseek-v4-flash"
 
 TASK_WORDS = re.compile(
     r"\b(cria|crie|criar|faz|faça|fazer|apaga|apague|exclui|exclua|remove|remova|"
@@ -141,8 +141,8 @@ def _missing(perms, names):
     return [name for name in names if not getattr(perms, name, False)]
 
 async def _interpret(text, guild=None):
-    if not DEEPSEEK_API_KEY:
-        raise RuntimeError("A variável DEEPSEEK_API_KEY não está configurada no Railway.")
+    if not ROTEIA_API_KEY:
+        raise RuntimeError("A variável ROTEIA_API_KEY não está configurada no Railway.")
     context = ""
     if guild is not None:
         categories = [c.name for c in guild.categories]
@@ -155,15 +155,15 @@ async def _interpret(text, guild=None):
             admin_ids = set()
         configured_admins = [{"name": guild.get_role(rid).name, "id": rid} for rid in admin_ids if guild.get_role(rid)]
         context = "\n\nCONTEXTO REAL DO SERVIDOR:\n" + json.dumps({"categories":categories,"channels":channels,"members":members,"roles":roles,"configured_admin_roles":configured_admins},ensure_ascii=False)
-    payload = {"model": DEEPSEEK_MODEL, "messages": [{"role":"system","content":SYSTEM},{"role":"user","content":str(text)[:2200]+context}], "max_tokens":700, "temperature":0, "thinking":{"type":"disabled"}, "response_format":{"type":"json_object"}}
-    headers = {"Authorization": f"Bearer {DEEPSEEK_API_KEY}", "Content-Type":"application/json"}
+    payload = {"model": ROTEIA_MODEL, "messages": [{"role":"system","content":SYSTEM},{"role":"user","content":str(text)[:2200]+context}], "max_tokens":700, "temperature":0}
+    headers = {"Authorization": f"Bearer {ROTEIA_API_KEY}", "Content-Type":"application/json"}
     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=60)) as session:
-        async with session.post(DEEPSEEK_URL, headers=headers, json=payload) as response:
+        async with session.post(ROTEIA_URL, headers=headers, json=payload) as response:
             data = await response.json(content_type=None)
             if response.status == 402:
-                raise RuntimeError("A DeepSeek recusou a solicitação por saldo ou limite da conta (HTTP 402). Verifique os créditos e limites da API.")
+                raise RuntimeError("A Roteia recusou a solicitação por saldo ou limite da campanha (HTTP 402). Verifique a cota promocional.")
             if response.status >= 400:
-                raise RuntimeError(f"API da DeepSeek recusou a solicitação (HTTP {response.status}): {str(data)[:250]}")
+                raise RuntimeError(f"API da Roteia recusou a solicitação (HTTP {response.status}): {str(data)[:250]}")
     raw = data.get("choices", [{}])[0].get("message", {}).get("content")
     if isinstance(raw, list):
         raw = "".join(p.get("text","") for p in raw if isinstance(p,dict))
