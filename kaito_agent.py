@@ -664,7 +664,7 @@ async def _aeth_configure_onboarding(guild, actor):
     if len(existing_prompts) < 2:
         raise RuntimeError("O Discord exige pelo menos duas perguntas/opções válidas para o Onboarding.")
 
-        updated = await guild.edit_onboarding(
+    updated = await guild.edit_onboarding(
         prompts=existing_prompts,
         default_channels=default_channels,
         enabled=True,
