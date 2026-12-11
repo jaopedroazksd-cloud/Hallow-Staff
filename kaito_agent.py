@@ -965,7 +965,7 @@ async def _aeth_ai_modules(tipo,requisitos):
             if isinstance(raw,list): raw="".join(p.get("text","") for p in raw if isinstance(p,dict))
             if not isinstance(raw,str): continue
             raw=raw.strip()
-            if raw.lstrip().startswith(chr(96)*3): raw=raw.split("\n",1)[-1].rsplit(chr(96)*3,1)[0].strip()
+            if raw.lstrip().startswith(chr(96)*3): raw="\n".join(raw.splitlines()[1:]).rsplit(chr(96)*3,1)[0].strip()
             try:
                 obj=json.loads(raw)
                 values=obj.get("modules",[]) if isinstance(obj,dict) else []
