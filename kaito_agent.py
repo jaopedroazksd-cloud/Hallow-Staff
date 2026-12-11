@@ -157,32 +157,55 @@ async def _interpret(text, guild=None, system_prompt=None):
             admin_ids = set()
         configured_admins = [{"name": guild.get_role(rid).name, "id": rid} for rid in admin_ids if guild.get_role(rid)]
         context = "\n\nCONTEXTO REAL DO SERVIDOR:\n" + json.dumps({"categories":categories,"channels":channels,"members":members,"roles":roles,"configured_admin_roles":configured_admins},ensure_ascii=False)
-    payload = {"model": ROTEIA_MODEL, "messages": [{"role":"system","content":system_prompt or SYSTEM},{"role":"user","content":str(text)[:2200]+context}], "max_tokens":6500, "temperature":0}
+
     headers = {"Authorization": f"Bearer {ROTEIA_API_KEY}", "Content-Type":"application/json"}
-    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=60)) as session:
-        async with session.post(ROTEIA_URL, headers=headers, json=payload) as response:
-            data = await response.json(content_type=None)
-            if response.status == 402:
-                raise RuntimeError("A Roteia recusou a solicitação por saldo ou limite da campanha (HTTP 402). Verifique a cota promocional.")
-            if response.status >= 400:
-                raise RuntimeError(f"API da Roteia recusou a solicitação (HTTP {response.status}): {str(data)[:250]}")
-    raw = data.get("choices", [{}])[0].get("message", {}).get("content")
-    if isinstance(raw, list):
-        raw = "".join(p.get("text","") for p in raw if isinstance(p,dict))
-    if not isinstance(raw,str) or not raw.strip():
-        raise RuntimeError("A IA retornou uma interpretação vazia.")
-    raw = raw.strip()
-    if raw.startswith("```"):
-        raw = raw.split("\n",1)[-1].rsplit("```",1)[0].strip()
-    result=json.loads(raw)
-    if not isinstance(result,dict):
-        raise ValueError("A IA retornou um plano em formato inválido.")
-    if isinstance(result.get("actions"),list):
-        if not result["actions"] or len(result["actions"])>5 or any(not isinstance(a,dict) or not isinstance(a.get("action"),str) for a in result["actions"]):
-            raise ValueError("A IA retornou uma lista de operações inválida.")
-    elif not isinstance(result.get("action"),str):
-        raise ValueError("A IA retornou uma ação em formato inválido.")
-    return result
+    last_json_error = None
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=90)) as session:
+        for attempt in range(2):
+            retry_note = ""
+            if attempt:
+                retry_note = "\n\nCORREÇÃO OBRIGATÓRIA: sua resposta anterior veio como JSON inválido/incompleto. Gere novamente do zero. Responda SOMENTE JSON válido, sem Markdown. Não corte strings, não use quebras de linha dentro de strings e escape aspas internas. Seja econômico nos textos de descrição, mas preserve todas as categorias, cargos e canais solicitados. Confira mentalmente que todos os colchetes e chaves foram fechados."
+            payload = {
+                "model": ROTEIA_MODEL,
+                "messages": [
+                    {"role":"system","content":(system_prompt or SYSTEM) + retry_note},
+                    {"role":"user","content":str(text)[:2200]+context}
+                ],
+                "max_tokens":9000,
+                "temperature":0
+            }
+            async with session.post(ROTEIA_URL, headers=headers, json=payload) as response:
+                data = await response.json(content_type=None)
+                if response.status == 402:
+                    raise RuntimeError("A Roteia recusou a solicitação por saldo ou limite da campanha (HTTP 402). Verifique a cota promocional.")
+                if response.status >= 400:
+                    raise RuntimeError(f"API da Roteia recusou a solicitação (HTTP {response.status}): {str(data)[:250]}")
+            raw = data.get("choices", [{}])[0].get("message", {}).get("content")
+            if isinstance(raw, list):
+                raw = "".join(p.get("text","") for p in raw if isinstance(p,dict))
+            if not isinstance(raw,str) or not raw.strip():
+                if attempt == 0:
+                    continue
+                raise RuntimeError("A IA retornou uma interpretação vazia após duas tentativas.")
+            raw = raw.strip()
+            if raw.startswith("```"):
+                raw = raw.split("\n",1)[-1].rsplit("```",1)[0].strip()
+            try:
+                result = json.loads(raw)
+            except json.JSONDecodeError as error:
+                last_json_error = error
+                continue
+            if not isinstance(result,dict):
+                raise ValueError("A IA retornou um plano em formato inválido.")
+            if isinstance(result.get("actions"),list):
+                if not result["actions"] or len(result["actions"])>5 or any(not isinstance(a,dict) or not isinstance(a.get("action"),str) for a in result["actions"]):
+                    raise ValueError("A IA retornou uma lista de operações inválida.")
+            elif not isinstance(result.get("action"),str):
+                raise ValueError("A IA retornou uma ação em formato inválido.")
+            return result
+    if last_json_error:
+        raise RuntimeError(f"A IA devolveu JSON incompleto ou inválido mesmo após uma nova tentativa (posição {last_json_error.pos}). Tente novamente ou reduza um pouco os requisitos.")
+    raise RuntimeError("Não foi possível obter um plano válido da IA após duas tentativas.")
 
 def _bot_permission_error(guild, required):
     me = guild.me
