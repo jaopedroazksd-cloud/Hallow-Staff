@@ -867,5 +867,28 @@ async def aeth_configurar(interaction: discord.Interaction, pedido: str):
     except Exception as error:
         await interaction.followup.send(f"⚠️ Não consegui interpretar a configuração: {str(error)[:500]}", ephemeral=True)
 
+@aeth.command(name="permissao", description="Ativa ou desativa uma permissão de cargo em um canal")
+@app_commands.describe(canal="Canal que será configurado", cargo="Cargo que receberá a permissão", permissao="Permissão específica", habilitar="Ativar ou desativar")
+@app_commands.choices(permissao=[
+    app_commands.Choice(name="Ver canal", value="view_channel"),
+    app_commands.Choice(name="Enviar mensagens", value="send_messages"),
+    app_commands.Choice(name="Ler histórico", value="read_message_history"),
+    app_commands.Choice(name="Anexar arquivos", value="attach_files"),
+    app_commands.Choice(name="Inserir links", value="embed_links"),
+    app_commands.Choice(name="Gerenciar mensagens", value="manage_messages"),
+    app_commands.Choice(name="Gerenciar canais", value="manage_channels"),
+    app_commands.Choice(name="Mencionar @everyone", value="mention_everyone"),
+    app_commands.Choice(name="Conectar em voz", value="connect"),
+    app_commands.Choice(name="Falar em voz", value="speak"),
+])
+async def aeth_permissao(interaction: discord.Interaction, canal: discord.TextChannel, cargo: discord.Role, permissao: app_commands.Choice[str], habilitar: bool):
+    if interaction.guild is None:
+        await interaction.response.send_message("Use este comando dentro de um servidor.", ephemeral=True); return
+    action = {"action":"set_channel_permission","channel_name":canal.name,"role_name":cargo.name,"permission":permissao.value,"enabled":habilitar}
+    if not _is_operator(interaction.user, interaction.guild, action):
+        await interaction.response.send_message("❌ Você precisa de Gerenciar Cargos ou ser administrador/proprietário.", ephemeral=True); return
+    await interaction.response.defer(ephemeral=True, thinking=True)
+    await _aeth_send_plan(interaction,[action],"🔐 **REVISÃO DE PERMISSÃO AETH**")
+
 def aeth_commands():
     return [aeth]
