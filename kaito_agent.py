@@ -95,9 +95,17 @@ def _is_operator(member, guild, action=None):
     return any((p.manage_channels,p.manage_roles,p.manage_messages,p.kick_members,p.ban_members,p.moderate_members,p.manage_nicknames))
 
 def _slug(value):
-    value = unicodedata.normalize("NFKD", str(value or "").strip().lower()).encode("ascii", "ignore").decode()
-    value = re.sub(r"[^a-z0-9_-]+", "-", value)
-    return re.sub(r"-{2,}", "-", value).strip("-_")[:90]
+    # Preserva emojis e letras Unicode nos nomes visuais dos canais.
+    value = str(value or "").strip().lower()
+    value = re.sub(r"\\s+", "-", value)
+    kept = []
+    for char in value:
+        category = unicodedata.category(char)
+        if char in "-_・" or category[0] in ("L", "N", "M", "S"):
+            kept.append(char)
+        elif kept and kept[-1] != "-":
+            kept.append("-")
+    return "".join(kept).strip("-_")[:90]
 
 def _find_channel(guild, name):
     name = str(name or "").strip().lstrip("#").casefold()
@@ -934,14 +942,14 @@ async def process_kaito_agent(message):
 
 AETH_CORE_MODULES = ["info","community","support","staff","moderation","voice"]
 AETH_MODULES = {
-    "events":("EVENTOS",[("agenda","Agenda e avisos.",True),("inscricoes","Inscricoes.",False),("resultados","Resultados.",True)]),
-    "gaming":("JOGOS",[("jogos-em-destaque","Jogos da comunidade.",False),("procurar-equipe","Encontre jogadores.",False),("dicas-e-guias","Dicas e estrategias.",False),("clips-e-highlights","Clipes da comunidade.",False)]),
-    "clan":("CLA E COMPETITIVO",[("recrutamento","Recrutamento.",False),("estrategias","Estrategias.",False),("treinos-e-guerras","Treinos e partidas.",False)]),
-    "store":("LOJA E PEDIDOS",[("catalogo","Produtos disponiveis.",True),("pedidos","Acompanhamento de pedidos.",False),("suporte-da-loja","Atendimento da loja.",False)]),
-    "study":("ESTUDOS",[("disciplinas","Conversas por materia.",False),("duvidas-escolares","Ajuda nos estudos.",False),("materiais","Materiais.",False)]),
-    "creator":("CRIADORES",[("divulgacao-de-conteudo","Divulgue conteudos.",False),("portfolio","Mostre seus trabalhos.",False),("colaboracoes","Colaboracoes.",False)]),
-    "roleplay":("ROLEPLAY",[("lore-e-universo","Historia do universo.",True),("personagens","Personagens.",False),("fichas","Fichas.",False),("cenas-e-interacoes","Cenas.",False)]),
-    "partnerships":("PARCERIAS",[("regras-de-parceria","Regras de parceria.",True),("solicitar-parceria","Solicitacoes.",False),("divulgacao-de-parceiros","Divulgacao.",False)])
+    "events":("🎉・EVENTOS",[("📅・agenda","Agenda e avisos.",True),("📝・inscricoes","Inscricoes.",False),("🏆・resultados","Resultados.",True)]),
+    "gaming":("🎮・JOGOS",[("🕹️・jogos-em-destaque","Jogos da comunidade.",False),("🔎・procurar-equipe","Encontre jogadores.",False),("📚・dicas-e-guias","Dicas e estrategias.",False),("🎞️・clips-e-highlights","Clipes da comunidade.",False)]),
+    "clan":("🏅・CLÃ E COMPETITIVO",[("🤝・recrutamento","Recrutamento.",False),("🧠・estrategias","Estrategias.",False),("⚔️・treinos-e-guerras","Treinos e partidas.",False)]),
+    "store":("🛒・LOJA E PEDIDOS",[("🛍️・catalogo","Produtos disponiveis.",True),("📦・pedidos","Acompanhamento de pedidos.",False),("🛟・suporte-da-loja","Atendimento da loja.",False)]),
+    "study":("📚・ESTUDOS",[("🧪・disciplinas","Conversas por materia.",False),("❔・duvidas-escolares","Ajuda nos estudos.",False),("📖・materiais","Materiais.",False)]),
+    "creator":("🎨・CRIADORES",[("📣・divulgacao-de-conteudo","Divulgue conteudos.",False),("🖼️・portfolio","Mostre seus trabalhos.",False),("🤝・colaboracoes","Colaboracoes.",False)]),
+    "roleplay":("🎭・ROLEPLAY",[("🌌・lore-e-universo","Historia do universo.",True),("🧑・personagens","Personagens.",False),("🗃️・fichas","Fichas.",False),("🎬・cenas-e-interacoes","Cenas.",False)]),
+    "partnerships":("🤝・PARCERIAS",[("📜・regras-de-parceria","Regras de parceria.",True),("📨・solicitar-parceria","Solicitacoes.",False),("📢・divulgacao-de-parceiros","Divulgacao.",False)])
 }
 
 def _aeth_fallback_modules(tipo,requisitos):
@@ -993,12 +1001,12 @@ def _aeth_make_server_action(tipo,modules,ai_used):
         {"name":"Membro","color":"#5865F2","hoist":False,"permissions":[]}
     ]
     base={
-        "info":("COMECE AQUI",[],[("boas-vindas","Orientacao para novos membros.",True),("regras","Regras oficiais.",True),("anuncios","Comunicados oficiais.",True),("novidades","Atualizacoes.",True),("perguntas-frequentes","Duvidas comuns.",True)]),
-        "community":("COMUNIDADE",[],[("chat-geral","Conversa principal.",False),("midia-e-clipes","Fotos e videos.",False),("memes","Memes.",False),("sugestoes","Ideias para o servidor.",False),("off-topic","Assuntos variados.",False)]),
-        "support":("ATENDIMENTO",[],[("duvidas","Perguntas e ajuda.",False),("abrir-ticket","Canal para futura integracao de tickets.",False),("denuncias","Orientacao para denuncias.",False)]),
-        "staff":("EQUIPE INTERNA",["Administracao","Moderador","Suporte"],[("chat-da-equipe","Comunicacao interna.",False),("avisos-internos","Avisos privados.",False),("fila-de-atendimento","Organizacao de atendimentos.",False),("planejamento","Tarefas da equipe.",False)]),
-        "moderation":("SEGURANCA E LOGS",["Administracao","Moderador"],[("logs-do-servidor","Canal para futura integracao de logs.",False),("registro-de-moderacao","Registro interno.",False),("analise-de-denuncias","Analise privada.",False)]),
-        "voice":("CANAIS DE VOZ",[],[("chat-de-voz","Organizacao das salas.",False),("Geral","Sala geral.",False),("Duo","Sala pequena.",False),("Squad","Sala de equipe.",False),("AFK","Sala de ausentes.",False)])
+        "info":("📌・COMECE AQUI",[],[("👋・boas-vindas","Orientacao para novos membros.",True),("📜・regras","Regras oficiais.",True),("📢・anuncios","Comunicados oficiais.",True),("✨・novidades","Atualizacoes.",True),("❓・perguntas-frequentes","Duvidas comuns.",True)]),
+        "community":("💬・COMUNIDADE",[],[("💭・chat-geral","Conversa principal.",False),("🎬・midia-e-clipes","Fotos e videos.",False),("😂・memes","Memes.",False),("💡・sugestoes","Ideias para o servidor.",False),("🌎・off-topic","Assuntos variados.",False)]),
+        "support":("🛟・ATENDIMENTO",[],[("🙋・duvidas","Perguntas e ajuda.",False),("🎫・abrir-ticket","Canal para futura integracao de tickets.",False),("🚨・denuncias","Orientacao para denuncias.",False)]),
+        "staff":("🛡️・EQUIPE INTERNA",["Administracao","Moderador","Suporte"],[("💬・chat-da-equipe","Comunicacao interna.",False),("📣・avisos-internos","Avisos privados.",False),("📥・fila-de-atendimento","Organizacao de atendimentos.",False),("🗂️・planejamento","Tarefas da equipe.",False)]),
+        "moderation":("🔐・SEGURANÇA E LOGS",["Administracao","Moderador"],[("📑・logs-do-servidor","Canal para futura integracao de logs.",False),("⚖️・registro-de-moderacao","Registro interno.",False),("🔎・analise-de-denuncias","Analise privada.",False)]),
+        "voice":("🔊・CANAIS DE VOZ",[],[("💬・chat-de-voz","Organizacao das salas.",False),("🎙️・geral","Sala geral.",False),("👥・duo","Sala pequena.",False),("🎮・squad","Sala de equipe.",False),("🌙・afk","Sala de ausentes.",False)])
     }
     selected=AETH_CORE_MODULES+[m for m in AETH_MODULES if m in set(modules)][:6]
     categories=[]
@@ -1006,7 +1014,7 @@ def _aeth_make_server_action(tipo,modules,ai_used):
         if module in base: title,private_roles,channels=base[module]
         else: title,channels=AETH_MODULES[module]; private_roles=[]
         categories.append({"name":title,"private_roles":private_roles,"channels":[
-            {"name":name,"type":"voice" if name in ("Geral","Duo","Squad","AFK") else "text","topic":topic,"read_only":readonly}
+            {"name":name,"type":"voice" if name.split("・")[-1].casefold() in ("geral","duo","squad","afk") else "text","topic":topic,"read_only":readonly}
             for name,topic,readonly in channels]})
     return {"action":"build_server","server_type":str(tipo)[:80],"roles":roles,"categories":categories,
             "modules":selected,"extra_modules":[m for m in selected if m not in AETH_CORE_MODULES],
