@@ -85,7 +85,7 @@ def _is_operator(member, guild, action=None):
     if member.id == guild.owner_id or member.guild_permissions.administrator:
         return True
     if action:
-        if action.get("action") == "create_private_text_channel":
+        if action.get("action") in ("create_private_text_channel","build_server"):
             return bool(member.guild_permissions.manage_channels and member.guild_permissions.manage_roles)
         needed=ACTION_PERMISSION.get(action.get("action"))
         return bool(needed and getattr(member.guild_permissions,needed,False))
@@ -782,7 +782,7 @@ async def process_kaito_agent(message):
             await message.reply("Para uma das etapas, sua conta precisa da permissão **"+labels.get(needed,needed)+"**. Nenhuma alteração foi feita.",mention_author=False)
             return True
         read_only_actions={"list_channels","list_roles","find_member","get_channel_info","recent_messages"}
-        required=[] if action.get("action") in read_only_actions else (["manage_channels","manage_roles"] if action.get("action")=="create_private_text_channel" else ([needed] if needed and needed!="manage_guild" else []))
+        required=[] if action.get("action") in read_only_actions else (["manage_channels","manage_roles"] if action.get("action") in ("create_private_text_channel","build_server") else ([needed] if needed and needed!="manage_guild" else []))
         err=_bot_permission_error(message.guild,required)
         if err:
             await message.reply("⚠️ Não consigo executar o plano. "+err+" Nenhuma etapa foi executada.",mention_author=False)
