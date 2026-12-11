@@ -141,7 +141,7 @@ async def _find_member(guild, value):
 def _missing(perms, names):
     return [name for name in names if not getattr(perms, name, False)]
 
-async def _interpret(text, guild=None):
+async def _interpret(text, guild=None, system_prompt=None):
     if not ROTEIA_API_KEY:
         raise RuntimeError("A variável ROTEIA_API_KEY não está configurada no Railway.")
     context = ""
@@ -156,7 +156,7 @@ async def _interpret(text, guild=None):
             admin_ids = set()
         configured_admins = [{"name": guild.get_role(rid).name, "id": rid} for rid in admin_ids if guild.get_role(rid)]
         context = "\n\nCONTEXTO REAL DO SERVIDOR:\n" + json.dumps({"categories":categories,"channels":channels,"members":members,"roles":roles,"configured_admin_roles":configured_admins},ensure_ascii=False)
-    payload = {"model": ROTEIA_MODEL, "messages": [{"role":"system","content":SYSTEM},{"role":"user","content":str(text)[:2200]+context}], "max_tokens":6500, "temperature":0}
+    payload = {"model": ROTEIA_MODEL, "messages": [{"role":"system","content":system_prompt or SYSTEM},{"role":"user","content":str(text)[:2200]+context}], "max_tokens":6500, "temperature":0}
     headers = {"Authorization": f"Bearer {ROTEIA_API_KEY}", "Content-Type":"application/json"}
     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=60)) as session:
         async with session.post(ROTEIA_URL, headers=headers, json=payload) as response:
@@ -843,7 +843,7 @@ MODO MONTAGEM AETH: o usuário quer criar um servidor completo. Retorne EXATAMEN
 Não retorne apenas 5 canais. Gere de 6 a 12 categorias bem pensadas e de 3 a 10 canais por categoria conforme o tipo, sem ultrapassar limites. Inclua cargos coerentes com a comunidade, equipe e moderação. Use private_roles nas categorias internas para restringir a equipe. Crie categorias públicas para regras, informações, comunidade, suporte e voz conforme necessário. Não inclua sistemas que dependam de bots externos como se já estivessem instalados; crie canais e estrutura para eles e explique isso na resposta final. Não use permissões administrativas nos cargos.
 """
     try:
-        result = await _interpret(f"Monte um servidor do tipo: {tipo}. Requisitos: {requisitos}", interaction.guild)
+        result = await _interpret(f"Monte um servidor do tipo: {tipo}. Requisitos: {requisitos}", interaction.guild, instruction)
         actions = result.get("actions") if isinstance(result.get("actions"),list) else [result]
         if len(actions) != 1 or actions[0].get("action") != "build_server":
             raise RuntimeError("A IA não retornou a operação única de montagem completa. Tente detalhar o tipo de servidor.")
