@@ -561,10 +561,11 @@ async def _execute(guild, action, actor):
                         if role is None: raise RuntimeError(f"Cargo privado não encontrado: {role_name}.")
                         if role>=guild.me.top_role: raise RuntimeError(f"O cargo do bot precisa ficar acima de {role.name}.")
                         overwrites[role]=discord.PermissionOverwrite(view_channel=True)
-                category=await guild.create_category(str(cat["name"])[:100],overwrites=overwrites or None,reason=reason)
+                category=await guild.create_category(str(cat["name"])[:100],overwrites=overwrites,reason=reason)
                 created_categories.append(category)
                 for item in channels:
-                    channel_overwrites=None
+                    # Esta versão da biblioteca exige dict em overwrites; {} mantém a herança da categoria sem sobrescritas próprias.
+                    channel_overwrites={}
                     if item["read_only"]:
                         channel_overwrites=dict(category.overwrites)
                         everyone=channel_overwrites.get(guild.default_role,discord.PermissionOverwrite())
