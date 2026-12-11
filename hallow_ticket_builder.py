@@ -8,6 +8,7 @@ from discord import app_commands
 from util import DB_PATH
 
 DEFAULT = {
+    "emoji_source_guild_id": "",
     "title": "Central de atendimento",
     "title_emoji": "",
     "description": "Precisa de ajuda? Escolha uma categoria para abrir seu atendimento.",
@@ -58,7 +59,7 @@ def init_ticket_builder():
 
 def clean(config):
     result = json.loads(json.dumps(DEFAULT))
-    for key in ("title", "title_emoji", "description", "description_emoji", "footer", "footer_emoji", "color", "image", "thumbnail", "ticket_message_title", "ticket_message_description", "ticket_message_color", "ticket_message_footer", "ticket_message_image", "ticket_message_thumbnail", "ticket_parent_channel_id", "ticket_emoji_greeting", "ticket_emoji_wait", "ticket_emoji_claim_title", "ticket_emoji_staff", "ticket_emoji_category", "ticket_emoji_user", "ticket_button_notify_emoji", "ticket_button_claim_emoji", "ticket_button_close_emoji", "layout", "button_style"):
+    for key in ("title", "title_emoji", "description", "description_emoji", "footer", "footer_emoji", "color", "image", "thumbnail", "ticket_message_title", "ticket_message_description", "ticket_message_color", "ticket_message_footer", "ticket_message_image", "ticket_message_thumbnail", "ticket_parent_channel_id", "ticket_emoji_greeting", "ticket_emoji_wait", "ticket_emoji_claim_title", "ticket_emoji_staff", "ticket_emoji_category", "ticket_emoji_user", "ticket_button_notify_emoji", "ticket_button_claim_emoji", "ticket_button_close_emoji", "layout", "button_style", "emoji_source_guild_id"):
         if key in config:
             result[key] = str(config[key])[:4000]
     result["title"] = result["title"][:256] or "Central de atendimento"
@@ -98,10 +99,21 @@ def clean(config):
     return result
 
 
-def validate_category_emojis(config, guild):
-    """Remove custom emojis that no longer belong to this server."""
+def _emoji_source_guild(editor):
+    source_id = str(editor.config.get("emoji_source_guild_id") or "")
+    bot = getattr(editor, "bot", None)
+    source = bot.get_guild(int(source_id)) if bot and source_id.isdigit() else None
+    return source or editor.guild
+
+
+def validate_category_emojis(config, guild, bot=None):
+    """Keep custom emojis available locally or in the configured source guild."""
     cfg = clean(config)
     removed = []
+    source_id = str(cfg.get("emoji_source_guild_id") or "")
+    source = bot.get_guild(int(source_id)) if bot and source_id.isdigit() else None
+    bot_member = guild.me
+    can_external = bool(bot_member and bot_member.guild_permissions.use_external_emojis)
     for item in cfg["categories"]:
         raw = item["emoji"]
         if not raw:
@@ -112,6 +124,8 @@ def validate_category_emojis(config, guild):
             parsed = None
         if raw.startswith("<"):
             actual = guild.get_emoji(parsed.id) if parsed and parsed.id else None
+            if actual is None and parsed and parsed.id and source and can_external:
+                actual = source.get_emoji(parsed.id)
             if actual is None:
                 item["emoji"] = ""
                 removed.append(item["label"])
