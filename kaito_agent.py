@@ -537,21 +537,37 @@ async def _aeth_configure_onboarding(guild, actor):
                 return role
         return None
 
-    # Os cargos de gênero são criados apenas se ainda não existirem.
-    gender_roles = {}
-    for label, aliases in (
-        ("Homem", ("homem", "masculino", "menino")),
-        ("Mulher", ("mulher", "feminino", "menina"))
-    ):
-        role = find_role_by_names(aliases)
+    # Cada opção do Onboarding precisa conceder ao menos um cargo ou canal.
+    # Criamos/reutilizamos cargos sem permissões para gênero, perfil FF, patente e modo.
+    async def ensure_onboarding_role(name, aliases=()):
+        role = find_role_by_names((name, *aliases))
         if role is None:
             role = await guild.create_role(
-                name=label,
+                name=name,
                 permissions=discord.Permissions.none(),
                 mentionable=False,
                 reason=reason
             )
-        gender_roles[label] = role
+        return role
+
+    gender_roles = {
+        "Homem": await ensure_onboarding_role("Homem", ("masculino", "menino")),
+        "Mulher": await ensure_onboarding_role("Mulher", ("feminino", "menina"))
+    }
+    skill_roles = {
+        "Sou brabo, só capa 🎯": await ensure_onboarding_role("FF • Só capa", ("so capa", "ff so capa")),
+        "Às vezes eu acerto 😅": await ensure_onboarding_role("FF • Intermediário", ("intermediario ff",)),
+        "Tô treinando ainda 💀": await ensure_onboarding_role("FF • Treinando", ("treinando ff",))
+    }
+    rank_roles = {
+        rank: await ensure_onboarding_role(f"Patente • {rank}", (f"ff {rank}",))
+        for rank in ("Bronze", "Prata", "Ouro", "Platina", "Diamante", "Mestre", "Elite", "Desafiante")
+    }
+    mode_roles = {
+        "Solo": await ensure_onboarding_role("Modo • Solo", ("solo ff",)),
+        "Duo": await ensure_onboarding_role("Modo • Duo", ("duo ff",)),
+        "Squad": await ensure_onboarding_role("Modo • Squad", ("squad ff",))
+    }
 
     def make_prompt(title, options, single_select=True, required=False):
         return discord.OnboardingPrompt(
@@ -614,16 +630,16 @@ async def _aeth_configure_onboarding(guild, actor):
         make_prompt(
             "Capudo? 💀",
             [
-                discord.OnboardingPromptOption(title="Sou brabo, só capa 🎯", emoji="🔥", description="A mira tá em dia."),
-                discord.OnboardingPromptOption(title="Às vezes eu acerto 😅", emoji="😂", description="Um capa aqui e outro ali."),
-                discord.OnboardingPromptOption(title="Tô treinando ainda 💀", emoji="💀", description="Um dia eu viro lenda.")
+                discord.OnboardingPromptOption(title="Sou brabo, só capa 🎯", emoji="🔥", description="A mira tá em dia.", roles=[skill_roles["Sou brabo, só capa 🎯"]]),
+                discord.OnboardingPromptOption(title="Às vezes eu acerto 😅", emoji="😂", description="Um capa aqui e outro ali.", roles=[skill_roles["Às vezes eu acerto 😅"]]),
+                discord.OnboardingPromptOption(title="Tô treinando ainda 💀", emoji="💀", description="Um dia eu viro lenda.", roles=[skill_roles["Tô treinando ainda 💀"]])
             ],
             single_select=True
         ),
         make_prompt(
             "Qual sua patente atual no Free Fire?",
             [
-                discord.OnboardingPromptOption(title=rank, emoji=emoji, description="Sua patente atual no Free Fire.")
+                discord.OnboardingPromptOption(title=rank, emoji=emoji, description="Sua patente atual no Free Fire.", roles=[rank_roles[rank]])
                 for rank, emoji in (
                     ("Bronze", "🥉"), ("Prata", "🥈"), ("Ouro", "🥇"),
                     ("Platina", "💠"), ("Diamante", "💎"), ("Mestre", "👑"),
@@ -635,9 +651,9 @@ async def _aeth_configure_onboarding(guild, actor):
         make_prompt(
             "Como você costuma jogar?",
             [
-                discord.OnboardingPromptOption(title="Solo", emoji="👤", description="Prefiro jogar sozinho."),
-                discord.OnboardingPromptOption(title="Duo", emoji="👥", description="Jogo em dupla."),
-                discord.OnboardingPromptOption(title="Squad", emoji="🛡️", description="Jogo com meu squad.")
+                discord.OnboardingPromptOption(title="Solo", emoji="👤", description="Prefiro jogar sozinho.", roles=[mode_roles["Solo"]]),
+                discord.OnboardingPromptOption(title="Duo", emoji="👥", description="Jogo em dupla.", roles=[mode_roles["Duo"]]),
+                discord.OnboardingPromptOption(title="Squad", emoji="🛡️", description="Jogo com meu squad.", roles=[mode_roles["Squad"]])
             ],
             single_select=True
         )
