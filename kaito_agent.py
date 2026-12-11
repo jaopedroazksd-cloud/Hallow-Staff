@@ -223,7 +223,7 @@ async def _interpret(text, guild=None, system_prompt=None):
                     {"role":"system","content":(system_prompt or SYSTEM) + retry_note},
                     {"role":"user","content":str(text)[:2200]+context}
                 ],
-                "max_tokens":9000,
+                "max_tokens":2200,
                 "temperature":0
             }
             async with session.post(ROTEIA_URL, headers=headers, json=payload) as response:
