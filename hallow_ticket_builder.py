@@ -225,10 +225,17 @@ class CategoryModal(discord.ui.Modal, title="Categoria de ticket"):
                 parsed_emoji = discord.PartialEmoji.from_str(emoji_value)
             except (TypeError, ValueError):
                 parsed_emoji = None
+            source_guild = _emoji_source_guild(self.editor)
             allowed_emoji_ids = {str(e.id) for e in interaction.guild.emojis}
+            allowed_emoji_ids.update(str(e.id) for e in source_guild.emojis)
             if not parsed_emoji or not parsed_emoji.id or str(parsed_emoji.id) not in allowed_emoji_ids:
-                await interaction.response.send_message("Use um emoji personalizado deste servidor. Você também pode deixar o campo vazio.", ephemeral=True)
+                await interaction.response.send_message("Emoji não encontrado no servidor de origem selecionado.", ephemeral=True)
                 return
+            if str(parsed_emoji.id) not in {str(e.id) for e in interaction.guild.emojis}:
+                bot_member = interaction.guild.me
+                if not bot_member or not bot_member.guild_permissions.use_external_emojis:
+                    await interaction.response.send_message("Ative **Usar emojis externos** para o cargo do Hallow neste servidor.", ephemeral=True)
+                    return
             emoji_value = str(parsed_emoji)
         item = {"key": self.key or uuid.uuid4().hex[:8], "label": self.label_field.value.strip(),
                 "description": self.description_field.value.strip(), "emoji": emoji_value,
@@ -264,7 +271,7 @@ class CategorySelect(discord.ui.Select):
 class ServerEmojiSelect(discord.ui.Select):
     def __init__(self, manager, page=0):
         self.manager = manager
-        emojis = list(manager.editor.guild.emojis)
+        emojis = list(_emoji_source_guild(manager.editor).emojis)
         start = page * 25
         options = [
             discord.SelectOption(label=e.name[:100], value=str(e.id), emoji=e)
@@ -277,7 +284,7 @@ class ServerEmojiSelect(discord.ui.Select):
         if not self.manager.selected:
             await interaction.response.send_message("Selecione uma categoria antes de escolher o emoji.", ephemeral=True)
             return
-        emoji = interaction.guild.get_emoji(int(self.values[0]))
+        emoji = _emoji_source_guild(self.manager.editor).get_emoji(int(self.values[0]))
         if emoji is None:
             await interaction.response.send_message("Esse emoji não está mais disponível no servidor.", ephemeral=True)
             return
@@ -323,7 +330,7 @@ class TicketStaffRolesSelect(discord.ui.RoleSelect):
 class CategoryAccessManager(discord.ui.View):
     def __init__(self, editor, selected):
         super().__init__(timeout=300)
-        editor.config, _ = validate_category_emojis(editor.config, editor.guild)
+        editor.config, _ = validate_category_emojis(editor.config, editor.guild, getattr(editor, "bot", None))
         self.editor, self.selected = editor, selected
         self.add_item(CategorySelect(self))
         self.add_item(TicketDestinationSelect(self))
@@ -342,10 +349,11 @@ class CategoryManager(discord.ui.View):
         super().__init__(timeout=300)
         editor.config, _ = validate_category_emojis(editor.config, editor.guild)
         self.editor, self.selected, self.page = editor, selected, page
-        self.emoji_pages = max(1, (len(editor.guild.emojis) + 24) // 25)
+        source_guild = _emoji_source_guild(editor)
+        self.emoji_pages = max(1, (len(source_guild.emojis) + 24) // 25)
         if editor.config["categories"]:
             self.add_item(CategorySelect(self))
-        if editor.guild.emojis:
+        if source_guild.emojis:
             self.add_item(ServerEmojiSelect(self, page))
         self.previous.disabled = page <= 0
         self.next.disabled = page >= self.emoji_pages - 1
@@ -404,6 +412,36 @@ class CategoryManager(discord.ui.View):
         await interaction.response.edit_message(content="Editor • Prévia atualizada", embed=preview(self.editor.config), view=self.editor)
 
 
+class EmojiSourceSelect(discord.ui.Select):
+    def __init__(self, editor):
+        self.editor = editor
+        guilds = [g for g in getattr(editor.bot, "guilds", []) if g.id == editor.guild.id or g.emojis]
+        options = [discord.SelectOption(
+            label=g.name[:100], value=str(g.id),
+            description=f"{len(g.emojis)} emojis disponíveis"[:100],
+            default=str(g.id) == str(editor.config.get("emoji_source_guild_id") or editor.guild.id)
+        ) for g in guilds[:25]]
+        super().__init__(placeholder="Servidor de origem dos emojis", options=options, row=0)
+
+    async def callback(self, interaction):
+        self.editor.config["emoji_source_guild_id"] = self.values[0]
+        source = self.editor.bot.get_guild(int(self.values[0]))
+        await interaction.response.edit_message(
+            content=f"Servidor de emojis selecionado: **{source.name if source else 'indisponível'}**.",
+            embed=preview(self.editor.config), view=PanelEmojiManager(self.editor))
+
+
+class EmojiSourceManager(discord.ui.View):
+    def __init__(self, editor):
+        super().__init__(timeout=300)
+        self.editor = editor
+        self.add_item(EmojiSourceSelect(editor))
+
+    @discord.ui.button(label="Voltar", style=discord.ButtonStyle.secondary, row=1)
+    async def back(self, interaction, button):
+        await interaction.response.edit_message(content="Editor avançado de tickets.", embed=preview(self.editor.config), view=self.editor)
+
+
 class PanelEmojiTargetSelect(discord.ui.Select):
     def __init__(self, manager):
         self.manager = manager
@@ -448,9 +486,10 @@ class PanelEmojiManager(discord.ui.View):
     def __init__(self, editor, page=0, target="title_emoji"):
         super().__init__(timeout=300)
         self.editor, self.page, self.target = editor, page, target
-        self.pages = max(1, (len(editor.guild.emojis) + 24) // 25)
+        source_guild = _emoji_source_guild(editor)
+        self.pages = max(1, (len(source_guild.emojis) + 24) // 25)
         self.add_item(PanelEmojiTargetSelect(self))
-        if editor.guild.emojis:
+        if source_guild.emojis:
             self.add_item(PanelEmojiSelect(self))
         self.previous.disabled = page <= 0
         self.next.disabled = page >= self.pages - 1
@@ -504,7 +543,7 @@ class PublishView(discord.ui.View):
         if not self.channel_id:
             await interaction.response.send_message("Escolha um canal primeiro.", ephemeral=True)
             return
-        cfg, removed_emojis = validate_category_emojis(self.editor.config, interaction.guild)
+        cfg, removed_emojis = validate_category_emojis(self.editor.config, interaction.guild, interaction.client)
         if not cfg["categories"]:
             await interaction.response.send_message("Adicione ao menos uma categoria.", ephemeral=True)
             return
@@ -1090,9 +1129,9 @@ class TicketLifecycleSettings(discord.ui.View):
 
 
 class TicketEditor(discord.ui.View):
-    def __init__(self, owner_id, guild, config):
+    def __init__(self, owner_id, guild, config, bot=None):
         super().__init__(timeout=900)
-        self.owner_id, self.guild, self.guild_id, self.config = owner_id, guild, str(guild.id), clean(config)
+        self.owner_id, self.guild, self.guild_id, self.config, self.bot = owner_id, guild, str(guild.id), clean(config), bot
 
     async def interaction_check(self, interaction):
         if interaction.user.id != self.owner_id or not is_admin(interaction):
@@ -1162,10 +1201,16 @@ class TicketEditor(discord.ui.View):
         await interaction.response.edit_message(content="**Confirmação de publicação**\nEscolha o canal e confirme. O painel não será enviado antes disso.",
                                                 embed=preview(self.config), view=PublishView(self))
 
+    @discord.ui.button(label="Servidor de emojis", style=discord.ButtonStyle.secondary, row=2)
+    async def emoji_source(self, interaction, button):
+        await interaction.response.edit_message(
+            content="Escolha qual servidor fornecerá os emojis externos.",
+            embed=preview(self.config), view=EmojiSourceManager(self))
+
     @discord.ui.button(label="Emojis dos campos", style=discord.ButtonStyle.secondary, row=2)
     async def panel_emojis(self, interaction, button):
-        if not self.guild.emojis:
-            await interaction.response.send_message("Este servidor ainda não tem emojis personalizados disponíveis.", ephemeral=True)
+        if not _emoji_source_guild(self).emojis:
+            await interaction.response.send_message("O servidor de origem selecionado não possui emojis personalizados.", ephemeral=True)
             return
         view = PanelEmojiManager(self)
         await interaction.response.edit_message(content="Escolha o campo e aplique um emoji personalizado. A lista tem paginação.", embed=preview(self.config), view=view)
@@ -1211,7 +1256,7 @@ async def ticket_builder(interaction):
             pass
     await interaction.response.send_message(
         "## HALLOW TICKETS • EDITOR AVANÇADO\nPersonalize o embed, configure categorias e veja a prévia antes de publicar. Use **Criar com IA** para gerar uma primeira versão e depois ajuste pastas e cargos nas listas.",
-        embed=preview(config), view=TicketEditor(interaction.user.id, interaction.guild, config), ephemeral=True)
+        embed=preview(config), view=TicketEditor(interaction.user.id, interaction.guild, config, interaction.client), ephemeral=True)
 
 
 def ticket_builder_commands():
