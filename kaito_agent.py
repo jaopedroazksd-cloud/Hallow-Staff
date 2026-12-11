@@ -529,14 +529,41 @@ async def _aeth_configure_onboarding(guild, actor):
         raise RuntimeError("O Discord não confirmou a ativação do modo Comunidade. Verifique os requisitos de segurança e tente novamente.")
 
     onboarding = await guild.onboarding()
-    if onboarding.enabled:
-        return (
-            "O modo Comunidade está ativo e o Onboarding nativo já estava habilitado. "
-            f"Canais padrão atuais: {len(onboarding.default_channel_ids)}. Não substituí as perguntas existentes."
+
+    def find_role_by_names(names):
+        wanted = {_aeth_canonical_name(name) for name in names}
+        for role in guild.roles:
+            if not role.is_default() and not role.managed and _aeth_canonical_name(role.name) in wanted:
+                return role
+        return None
+
+    # Os cargos de gênero são criados apenas se ainda não existirem.
+    gender_roles = {}
+    for label, aliases in (
+        ("Homem", ("homem", "masculino", "menino")),
+        ("Mulher", ("mulher", "feminino", "menina"))
+    ):
+        role = find_role_by_names(aliases)
+        if role is None:
+            role = await guild.create_role(
+                name=label,
+                permissions=discord.Permissions.none(),
+                mentionable=False,
+                reason=reason
+            )
+        gender_roles[label] = role
+
+    def make_prompt(title, options, single_select=True, required=False):
+        return discord.OnboardingPrompt(
+            type=discord.OnboardingPromptType.multiple_choice,
+            title=title,
+            options=options,
+            single_select=single_select,
+            required=required,
+            in_onboarding=True
         )
 
-    prompt_title = "O que você quer acompanhar?"
-    prompt_options = []
+    interest_options = []
     groups = [
         ("Conversas", "💬", ("chat", "geral", "offtopic", "memes"), "Participe das conversas da comunidade."),
         ("Conteúdo", "🎬", ("midia", "clipe", "portfolio", "memes"), "Acompanhe fotos, vídeos e publicações."),
@@ -549,58 +576,95 @@ async def _aeth_configure_onboarding(guild, actor):
             if any(needle in _aeth_canonical_name(channel.name) for needle in needles)
         ]
         if matches:
-            prompt_options.append(discord.OnboardingPromptOption(
-                title=title,
-                emoji=emoji,
-                description=description,
-                channels=matches[:10],
-                roles=[]
+            interest_options.append(discord.OnboardingPromptOption(
+                title=title, emoji=emoji, description=description,
+                channels=matches[:10], roles=[]
             ))
 
-    if len(prompt_options) < 2:
+    if len(interest_options) < 2:
         midpoint = max(1, len(default_channels) // 2)
-        prompt_options = [
+        interest_options = [
             discord.OnboardingPromptOption(
-                title="Comunidade",
-                emoji="💬",
+                title="Comunidade", emoji="💬",
                 description="Acesse os principais espaços de conversa.",
-                channels=default_channels[:midpoint],
-                roles=[]
+                channels=default_channels[:midpoint], roles=[]
             ),
             discord.OnboardingPromptOption(
-                title="Mais canais",
-                emoji="📌",
+                title="Mais canais", emoji="📌",
                 description="Explore outros espaços do servidor.",
-                channels=default_channels[midpoint:],
-                roles=[]
+                channels=default_channels[midpoint:], roles=[]
             )
         ]
 
-    existing_prompts = list(onboarding.prompts)
-    replaced = False
-    for index, prompt in enumerate(existing_prompts):
-        if _aeth_canonical_name(prompt.title) == _aeth_canonical_name(prompt_title):
-            existing_prompts[index] = discord.OnboardingPrompt(
-                type=discord.OnboardingPromptType.multiple_choice,
-                title=prompt_title,
-                options=prompt_options,
-                single_select=False,
-                required=False,
-                in_onboarding=True
-            )
-            replaced = True
-            break
-    if not replaced and len(existing_prompts) < 5:
-        existing_prompts.append(discord.OnboardingPrompt(
-            type=discord.OnboardingPromptType.multiple_choice,
-            title=prompt_title,
-            options=prompt_options,
-            single_select=False,
-            required=False,
-            in_onboarding=True
-        ))
+    prompts_to_add = [
+        make_prompt(
+            "O que você quer acompanhar?",
+            interest_options,
+            single_select=False
+        ),
+        make_prompt(
+            "Qual é seu gênero?",
+            [
+                discord.OnboardingPromptOption(title="Homem", emoji="👨", description="Receber o cargo Homem.", roles=[gender_roles["Homem"]]),
+                discord.OnboardingPromptOption(title="Mulher", emoji="👩", description="Receber o cargo Mulher.", roles=[gender_roles["Mulher"]])
+            ],
+            single_select=True,
+            required=False
+        ),
+        make_prompt(
+            "Capudo? 💀",
+            [
+                discord.OnboardingPromptOption(title="Sou brabo, só capa 🎯", emoji="🔥", description="A mira tá em dia."),
+                discord.OnboardingPromptOption(title="Às vezes eu acerto 😅", emoji="😂", description="Um capa aqui e outro ali."),
+                discord.OnboardingPromptOption(title="Tô treinando ainda 💀", emoji="💀", description="Um dia eu viro lenda.")
+            ],
+            single_select=True
+        ),
+        make_prompt(
+            "Qual sua patente atual no Free Fire?",
+            [
+                discord.OnboardingPromptOption(title=rank, emoji=emoji, description="Sua patente atual no Free Fire.")
+                for rank, emoji in (
+                    ("Bronze", "🥉"), ("Prata", "🥈"), ("Ouro", "🥇"),
+                    ("Platina", "💠"), ("Diamante", "💎"), ("Mestre", "👑"),
+                    ("Elite", "🏆"), ("Desafiante", "🔥")
+                )
+            ],
+            single_select=True
+        ),
+        make_prompt(
+            "Como você costuma jogar?",
+            [
+                discord.OnboardingPromptOption(title="Solo", emoji="👤", description="Prefiro jogar sozinho."),
+                discord.OnboardingPromptOption(title="Duo", emoji="👥", description="Jogo em dupla."),
+                discord.OnboardingPromptOption(title="Squad", emoji="🛡️", description="Jogo com meu squad.")
+            ],
+            single_select=True
+        )
+    ]
 
-    updated = await guild.edit_onboarding(
+    # Atualiza as perguntas gerenciadas pelo Aeth sem apagar perguntas personalizadas.
+    managed_titles = {_aeth_canonical_name(prompt.title): prompt for prompt in prompts_to_add}
+    existing_prompts = []
+    for old_prompt in onboarding.prompts:
+        key = _aeth_canonical_name(old_prompt.title)
+        if key in managed_titles:
+            existing_prompts.append(managed_titles.pop(key))
+        else:
+            existing_prompts.append(old_prompt)
+
+    for prompt in prompts_to_add:
+        key = _aeth_canonical_name(prompt.title)
+        if key in managed_titles:
+            if len(existing_prompts) < 5:
+                existing_prompts.append(managed_titles[key])
+            managed_titles.pop(key, None)
+
+    existing_prompts = existing_prompts[:5]
+    if len(existing_prompts) < 2:
+        raise RuntimeError("O Discord exige pelo menos duas perguntas/opções válidas para o Onboarding.")
+
+        updated = await guild.edit_onboarding(
         prompts=existing_prompts,
         default_channels=default_channels,
         enabled=True,
@@ -615,7 +679,8 @@ async def _aeth_configure_onboarding(guild, actor):
         f"• Canal de regras: {rules_channel.mention}\n"
         f"• Atualizações da equipe: {updates_channel.mention}\n"
         f"• Canais padrão: {len(default_channels)} (5 permitem mensagens para @everyone)\n"
-        f"• Pergunta de interesses: {'atualizada' if replaced else ('adicionada' if len(existing_prompts) <= 5 and len(existing_prompts) > len(onboarding.prompts) else 'limite de perguntas já preenchido; perguntas existentes preservadas')}\n"
+        f"• Perguntas: {len(existing_prompts)} configuradas (interesses, gênero, Free Fire, patente e modo de jogo quando houver espaço).\n"
+        f"• Cargos de gênero: {gender_roles['Homem'].name} e {gender_roles['Mulher'].name}.\n"
         "• Segurança: verificação por e-mail e filtro de mídia explícita para todos os membros."
     )
 
