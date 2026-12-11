@@ -97,7 +97,7 @@ def _is_operator(member, guild, action=None):
 def _slug(value):
     # Preserva emojis e letras Unicode nos nomes visuais dos canais.
     value = str(value or "").strip().lower()
-    value = re.sub(r"\\s+", "-", value)
+    value = re.sub(r"\s+", "-", value)
     kept = []
     for char in value:
         category = unicodedata.category(char)
@@ -682,6 +682,11 @@ async def _execute(guild, action, actor):
                 "private_role_objects":private_role_objects
             })
 
+        # Valida a hierarquia antes de mostrar o botão de confirmação.
+        for target_role in role_matches.values():
+            if target_role is not None and (target_role.managed or target_role.is_default() or target_role>=guild.me.top_role):
+                raise RuntimeError(f"O cargo existente {target_role.name} não pode ser atualizado. Coloque o cargo do bot acima dele e tente novamente.")
+
         # Só considera limites para recursos que realmente serão criados.
         missing_roles=sum(1 for role in role_matches.values() if role is None)
         missing_categories=sum(1 for item in normalized if _aeth_find_existing(guild.categories,item["name"],"categoria") is None)
@@ -782,7 +787,7 @@ async def _execute(guild, action, actor):
                             overwrite=discord.PermissionOverwrite(view_channel=_aeth_canonical_name(managed_role.name) in allowed_keys),
                             reason=reason
                         )
-                    elif _aeth_canonical_name(managed_role.name) in allowed_keys:
+                    else:
                         await category.set_permissions(
                             managed_role,overwrite=discord.PermissionOverwrite(view_channel=True),reason=reason
                         )
@@ -797,10 +802,10 @@ async def _execute(guild, action, actor):
                         raise RuntimeError(f"O canal equivalente a {target_name} existe, mas é de outro tipo.")
                     if channel is None:
                         if channel_data["type"]=="voice":
-                            channel=await guild.create_voice_channel(target_name,category=category,reason=reason)
+                            channel=await guild.create_voice_channel(target_name,category=category,overwrites=dict(category.overwrites),reason=reason)
                         else:
                             channel=await guild.create_text_channel(
-                                target_name,category=category,topic=channel_data["topic"] or None,reason=reason
+                                target_name,category=category,topic=channel_data["topic"] or None,overwrites=dict(category.overwrites),reason=reason
                             )
                         created_channels.append(channel)
                         channel_pool.append(channel)
@@ -809,7 +814,7 @@ async def _execute(guild, action, actor):
                         if isinstance(channel,discord.TextChannel):
                             snapshot["topic"]=channel.topic
                         channel_snapshots.append(snapshot)
-                        changes={"name":target_name,"category":category,"reason":reason}
+                        changes={"name":target_name,"category":category,"overwrites":dict(category.overwrites),"reason":reason}
                         if isinstance(channel,discord.TextChannel):
                             changes["topic"]=channel_data["topic"] or None
                         await channel.edit(**changes)
@@ -1339,12 +1344,12 @@ async def _aeth_send_plan(interaction: discord.Interaction, actions: list[dict],
     if len(actions)==1 and actions[0].get("action")=="build_server":
         counts=_aeth_reconcile_counts(interaction.guild,actions[0])
         counts_text=(
-            f"**Prévia do servidor atual**\\n"
-            f"🧩 Cargos: {counts['roles_update']} serão atualizados · {counts['roles_create']} novos\\n"
-            f"📁 Categorias: {counts['categories_update']} serão atualizadas · {counts['categories_create']} novas\\n"
-            f"💬 Canais: {counts['channels_update']} serão atualizados · {counts['channels_create']} novos\\n"
+            f"**Prévia do servidor atual**\n"
+            f"🧩 Cargos: {counts['roles_update']} serão atualizados · {counts['roles_create']} novos\n"
+            f"📁 Categorias: {counts['categories_update']} serão atualizadas · {counts['categories_create']} novas\n"
+            f"💬 Canais: {counts['channels_update']} serão atualizados · {counts['channels_create']} novos\n"
         )
-        preview=counts_text+"\\n"+previews[0]
+        preview=counts_text+"\n"+previews[0]
         view=AethBuildLayoutView(interaction.user.id,interaction.guild.id,actions[0],preview)
         await interaction.followup.send(view=view,ephemeral=True)
         return
