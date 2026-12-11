@@ -105,7 +105,7 @@ async def gerar_config_ticket(pedido, guild_name="servidor", current_config=None
         "Você é o arquiteto de atendimento do Hallow, especialista em UX para Discord. "
         "Responda SOMENTE com JSON válido, sem markdown ou comentários. "
         "Formato: {title, description, footer, color, layout, categories}. "
-        "categories: lista de 1 a 8 objetos {label, description}. "
+        "categories: lista de 1 a 6 objetos {label, description}. "
         "color: hexadecimal #RRGGBB. layout: select ou buttons. "
         "Escreva em português brasileiro natural, profissional e acolhedor. "
         "Crie título objetivo, instruções claras, rodapé curto e categorias distintas. "
@@ -119,7 +119,7 @@ async def gerar_config_ticket(pedido, guild_name="servidor", current_config=None
     if isinstance(current_config, dict):
         safe = {"title": str(current_config.get("title", ""))[:100], "description": str(current_config.get("description", ""))[:900], "footer": str(current_config.get("footer", ""))[:150], "color": str(current_config.get("color", ""))[:7], "layout": str(current_config.get("layout", "select")), "categories": [{"label": str(x.get("label", ""))[:80], "description": str(x.get("description", ""))[:90]} for x in current_config.get("categories", [])[:8] if isinstance(x, dict)]}
         context = "\nConfiguração atual para refinar:\n" + json.dumps(safe, ensure_ascii=False)
-    payload = {"model": ROTEIA_MODEL, "messages": [{"role": "system", "content": system}, {"role": "user", "content": f"Servidor: {str(guild_name)[:100]}\nPedido: {str(pedido)[:1800]}{context}"}], "max_tokens": 3000, "temperature": 0.45}
+    payload = {"model": ROTEIA_MODEL, "messages": [{"role": "system", "content": system}, {"role": "user", "content": f"Servidor: {str(guild_name)[:100]}\nPedido: {str(pedido)[:1800]}{context}"}], "max_tokens": 1000, "temperature": 0.45}
     headers = {"Authorization": f"Bearer {ROTEIA_API_KEY}", "Content-Type": "application/json"}
     timeout = aiohttp.ClientTimeout(total=55)
     async with aiohttp.ClientSession(timeout=timeout) as session:
