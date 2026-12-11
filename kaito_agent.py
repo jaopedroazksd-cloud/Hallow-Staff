@@ -800,23 +800,31 @@ def _preview(action):
         roles=action.get("roles") or []
         categories=action.get("categories") or []
         total=sum(len(c.get("channels") or []) for c in categories)
+        permission_labels={
+            "manage_channels":"gerenciar canais","manage_roles":"gerenciar cargos","manage_messages":"gerenciar mensagens",
+            "view_audit_log":"ver auditoria","kick_members":"expulsar","ban_members":"banir","moderate_members":"aplicar timeout",
+            "manage_nicknames":"gerenciar apelidos","view_channel":"ver canais","send_messages":"enviar mensagens",
+            "read_message_history":"ler histórico"
+        }
         role_lines=[]
         for role in roles:
             perms=role.get("permissions") or []
-            role_lines.append(f"{role.get('name')} ({len(perms)} permissões)")
+            perm_text=", ".join(permission_labels.get(p,p) for p in perms) or "permissões básicas"
+            role_lines.append(f"• **{role.get('name')}**: {perm_text}")
         category_lines=[]
         for cat in categories:
             channels=cat.get("channels") or []
             private="privada: "+", ".join(cat.get("private_roles") or []) if cat.get("private_roles") else "pública"
             category_lines.append(f"• **{cat.get('name')}** — {len(channels)} canais, {private}")
-        modules=", ".join(action.get("ai_modules") or [])
+        modules=", ".join(action.get("extra_modules") or [])
         note=action.get("integration_warning") or "Automações externas exigem integração separada."
         return (
             f"**Servidor:** {action.get('server_type') or 'personalizado'}\n"
             f"**Estrutura:** {len(roles)} cargos, {len(categories)} categorias e {total} canais.\n"
             f"**Cargos:** {', '.join(role_lines)}\n"
             f"**Categorias e acessos:**\n"+"\n".join(category_lines)+
-            f"\n**Módulos escolhidos pela IA:** {modules or 'estrutura base'}\n"
+            f"**Módulos extras:** {modules or 'nenhum necessário'}\\n"
+            f"**Planejamento:** {action.get('planning_note','estrutura validada')}\\n"
             f"**Atenção:** {note}"
         )
     if kind=="edit_channel": return f"alterar as configurações do canal **{action.get('channel_name')}**"
@@ -1000,8 +1008,8 @@ def _aeth_make_server_action(tipo,modules,ai_used):
             {"name":name,"type":"voice" if name in ("Geral","Duo","Squad","AFK") else "text","topic":topic,"read_only":readonly}
             for name,topic,readonly in channels]})
     return {"action":"build_server","server_type":str(tipo)[:80],"roles":roles,"categories":categories,
-            "ai_modules":selected,"planning_note":"IA selecionou os modulos." if ai_used else "Modelo base usado porque a IA nao respondeu."}
-
+            "modules":selected,"extra_modules":[m for m in selected if m not in AETH_CORE_MODULES],
+            "planning_note":"IA selecionou modulos adicionais; estrutura principal validada." if ai_used else "IA indisponivel; estrutura-base selecionada pelas palavras-chave."}
 # ============================================================
 # Comandos slash da Aeth — ferramenta interna de montagem
 # ============================================================
