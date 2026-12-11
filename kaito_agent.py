@@ -480,42 +480,74 @@ async def _execute(guild, action, actor):
         roles_data=action.get("roles") or []
         categories_data=action.get("categories") or []
         server_type=str(action.get("server_type") or "personalizado").strip()[:80]
-        if not isinstance(roles_data,list) or not isinstance(categories_data,list) or not categories_data:
-            raise RuntimeError("O projeto precisa conter cargos e pelo menos uma categoria.")
-        if len(roles_data)>20 or len(categories_data)>12 or any(not isinstance(c,dict) or not isinstance(c.get("channels"),list) or len(c["channels"])>15 for c in categories_data):
-            raise RuntimeError("Limites: 20 cargos, 12 categorias e 15 canais por categoria.")
-        role_names=[str(x.get("name") or "").strip() for x in roles_data if isinstance(x,dict)]
-        category_names=[str(x.get("name") or "").strip() for x in categories_data]
-        if len(role_names)!=len(roles_data) or any(not n for n in role_names+category_names):
-            raise RuntimeError("Há um cargo ou categoria sem nome válido.")
-        if len({n.casefold() for n in role_names})!=len(role_names) or len({n.casefold() for n in category_names})!=len(category_names):
-            raise RuntimeError("O projeto contém nomes repetidos.")
-        if any(_find_role(guild,n) for n in role_names) or any(_find_channel(guild,n) for n in category_names):
-            raise RuntimeError("Um ou mais cargos/categorias já existem. Peça para adaptar a estrutura atual.")
+        if not isinstance(roles_data,list) or not isinstance(categories_data,list) or not roles_data or not categories_data:
+            raise RuntimeError("O projeto precisa conter cargos e categorias.")
+        if len(roles_data)>20 or len(categories_data)>12:
+            raise RuntimeError("Limites: até 20 cargos e 12 categorias.")
+        total_requested=sum(len(c.get("channels",[])) for c in categories_data if isinstance(c,dict))
+        if len(guild.roles)+len(roles_data)>250 or len(guild.channels)+len(categories_data)+total_requested>500:
+            raise RuntimeError("O servidor está próximo do limite de cargos ou canais do Discord.")
+
+        safe_permissions={"manage_channels","manage_roles","manage_messages","view_audit_log","kick_members","ban_members","moderate_members","manage_nicknames","read_message_history","view_channel","send_messages","connect","speak"}
+        role_names=[]
+        for item in roles_data:
+            if not isinstance(item,dict): raise RuntimeError("Definição de cargo inválida.")
+            name=str(item.get("name") or "").strip()
+            perms=item.get("permissions") or []
+            if not name or len(name)>100 or not isinstance(perms,list) or any(p not in safe_permissions for p in perms):
+                raise RuntimeError("Cargo com nome ou permissões inválidas.")
+            if "administrator" in perms: raise RuntimeError("A permissão Administrador nunca é concedida automaticamente.")
+            role_names.append(name)
+        if len({n.casefold() for n in role_names})!=len(role_names) or any(_find_role(guild,n) for n in role_names):
+            raise RuntimeError("Há cargos repetidos ou que já existem no servidor.")
+
         normalized=[]
+        category_names=[]
+        used_channels=set()
+        total_channels=0
         for cat in categories_data:
+            if not isinstance(cat,dict): raise RuntimeError("Definição de categoria inválida.")
+            cat_name=str(cat.get("name") or "").strip()
             channels=cat.get("channels") or []
-            if any(not isinstance(ch,dict) or not str(ch.get("name") or "").strip() or ch.get("type","text") not in ("text","voice") for ch in channels):
-                raise RuntimeError("Cada canal precisa de nome e tipo text ou voice.")
             private_roles=cat.get("private_roles") or []
-            if not isinstance(private_roles,list):
-                raise RuntimeError("private_roles precisa ser uma lista.")
-            missing=[n for n in private_roles if str(n).casefold() not in {r.casefold() for r in role_names} and _find_role(guild,n) is None]
-            if missing: raise RuntimeError("Cargos de acesso privado não encontrados: "+", ".join(map(str,missing)))
-            normalized.append((cat,channels,private_roles))
+            if not cat_name or len(cat_name)>100 or not isinstance(channels,list) or not 1<=len(channels)<=15:
+                raise RuntimeError("Cada categoria precisa ter nome e de 1 a 15 canais.")
+            if not isinstance(private_roles,list): raise RuntimeError("Lista de cargos privados inválida.")
+            missing=[str(n) for n in private_roles if str(n).casefold() not in {x.casefold() for x in role_names} and _find_role(guild,n) is None]
+            if missing: raise RuntimeError("Cargos privados não encontrados: "+", ".join(missing))
+            clean_channels=[]
+            for item in channels:
+                if not isinstance(item,dict): raise RuntimeError("Definição de canal inválida.")
+                name=_slug(item.get("name"))
+                channel_type=item.get("type","text")
+                if not name or channel_type not in ("text","voice"): raise RuntimeError("Canal com nome ou tipo inválido.")
+                if name in used_channels: raise RuntimeError(f"Nome de canal repetido no projeto: #{name}.")
+                if _find_channel(guild,name): raise RuntimeError(f"O canal #{name} já existe; nenhum recurso foi criado.")
+                used_channels.add(name)
+                clean_channels.append({"name":name,"type":channel_type,"topic":str(item.get("topic") or "")[:1024],"read_only":bool(item.get("read_only",False))})
+            total_channels+=len(clean_channels)
+            category_names.append(cat_name)
+            normalized.append((cat,clean_channels,private_roles))
+        if len({n.casefold() for n in category_names})!=len(category_names) or any(_find_channel(guild,n) for n in category_names):
+            raise RuntimeError("Há categorias repetidas ou com nomes que já existem.")
+
         reason=f"Aeth/Hallow solicitado por {actor} ({actor.id})"
         created_roles=[]
         created_categories=[]
         created_channels=[]
         try:
             for item in roles_data:
-                name=str(item["name"]).strip()[:100]
+                role_perms=discord.Permissions.none()
+                for permission in item.get("permissions") or []:
+                    setattr(role_perms,permission,True)
                 color=discord.Colour.default()
                 if item.get("color"):
                     try: color=discord.Colour.from_str(str(item["color"]))
-                    except ValueError: raise RuntimeError(f"Cor inválida no cargo {name}.")
-                role=await guild.create_role(name=name,colour=color,hoist=bool(item.get("hoist")),permissions=discord.Permissions.none(),reason=reason)
+                    except ValueError: raise RuntimeError(f"Cor inválida no cargo {item['name']}.")
+                role=await guild.create_role(name=str(item["name"])[:100],colour=color,hoist=bool(item.get("hoist",False)),mentionable=False,permissions=role_perms,reason=reason)
+                if role>=guild.me.top_role: raise RuntimeError(f"Coloque o cargo do bot acima de {role.name} na hierarquia.")
                 created_roles.append(role)
+
             role_lookup={r.name.casefold():r for r in guild.roles}
             for cat,channels,private_roles in normalized:
                 overwrites={}
@@ -523,29 +555,74 @@ async def _execute(guild, action, actor):
                     overwrites[guild.default_role]=discord.PermissionOverwrite(view_channel=False)
                     for role_name in private_roles:
                         role=role_lookup.get(str(role_name).casefold()) or _find_role(guild,role_name)
-                        if role is None: raise RuntimeError(f"Cargo de acesso privado não encontrado: {role_name}.")
-                        if role >= guild.me.top_role: raise RuntimeError(f"O cargo do Hallow precisa ficar acima de {role.name}.")
+                        if role is None: raise RuntimeError(f"Cargo privado não encontrado: {role_name}.")
+                        if role>=guild.me.top_role: raise RuntimeError(f"O cargo do bot precisa ficar acima de {role.name}.")
                         overwrites[role]=discord.PermissionOverwrite(view_channel=True)
-                category=await guild.create_category(str(cat["name"]).strip()[:100],overwrites=overwrites or None,reason=reason)
+                category=await guild.create_category(str(cat["name"])[:100],overwrites=overwrites or None,reason=reason)
                 created_categories.append(category)
                 for item in channels:
-                    name=_slug(item["name"])
-                    if not name: raise RuntimeError("Nome de canal inválido.")
-                    if item.get("type","text")=="voice":
-                        channel=await guild.create_voice_channel(name,category=category,reason=reason)
+                    channel_overwrites=None
+                    if item["read_only"]:
+                        channel_overwrites=dict(category.overwrites)
+                        everyone=channel_overwrites.get(guild.default_role,discord.PermissionOverwrite())
+                        everyone.send_messages=False
+                        channel_overwrites[guild.default_role]=everyone
+                        for role in created_roles:
+                            if role.name.casefold() in ("administracao","moderador","suporte"):
+                                staff_overwrite=channel_overwrites.get(role,discord.PermissionOverwrite())
+                                staff_overwrite.send_messages=True
+                                channel_overwrites[role]=staff_overwrite
+                    if item["type"]=="voice":
+                        channel=await guild.create_voice_channel(item["name"],category=category,overwrites=channel_overwrites,reason=reason)
                     else:
-                        channel=await guild.create_text_channel(name,category=category,topic=str(item.get("topic") or "")[:1024] or None,reason=reason)
+                        channel=await guild.create_text_channel(item["name"],category=category,topic=item["topic"] or None,overwrites=channel_overwrites,reason=reason)
                     created_channels.append(channel)
+
+            # Confere permissões e organização depois que o Discord confirma a criação.
+            for item,role in zip(roles_data,created_roles):
+                for permission in item.get("permissions") or []:
+                    if not getattr(role.permissions,permission,False):
+                        raise RuntimeError(f"Permissão {permission} não foi salva no cargo {role.name}.")
+            for cat,channels,private_roles in normalized:
+                category=discord.utils.get(created_categories,name=str(cat["name"]).strip())
+                if category is None or guild.get_channel(category.id) is None:
+                    raise RuntimeError(f"Categoria {cat['name']} não passou na verificação.")
+                if private_roles:
+                    if category.overwrites_for(guild.default_role).view_channel is not False:
+                        raise RuntimeError(f"A categoria privada {cat['name']} não ficou oculta.")
+                    for role_name in private_roles:
+                        role=next((r for r in created_roles if r.name.casefold()==str(role_name).casefold()),None) or _find_role(guild,role_name)
+                        if role is None or category.overwrites_for(role).view_channel is not True:
+                            raise RuntimeError(f"Acesso de {role_name} em {cat['name']} não foi confirmado.")
+                for item in channels:
+                    channel=_find_channel(guild,item["name"])
+                    if channel is None or channel.category_id!=category.id:
+                        raise RuntimeError(f"Canal #{item['name']} não passou na verificação.")
+                    if item["read_only"] and channel.overwrites_for(guild.default_role).send_messages is not False:
+                        raise RuntimeError(f"Canal #{item['name']} não ficou somente para leitura.")
         except Exception as error:
-            raise RuntimeError(f"Montagem interrompida após {len(created_roles)} cargos, {len(created_categories)} categorias e {len(created_channels)} canais. Não apaguei o que já foi criado; revise a estrutura. Motivo: {str(error)[:300]}")
+            cleanup_errors=[]
+            for channel in reversed(created_channels):
+                try: await channel.delete(reason="Reversão automática da montagem Aeth incompleta")
+                except Exception as cleanup_error: cleanup_errors.append(f"canal {channel.name}: {str(cleanup_error)[:80]}")
+            for category in reversed(created_categories):
+                try: await category.delete(reason="Reversão automática da montagem Aeth incompleta")
+                except Exception as cleanup_error: cleanup_errors.append(f"categoria {category.name}: {str(cleanup_error)[:80]}")
+            for role in reversed(created_roles):
+                try: await role.delete(reason="Reversão automática da montagem Aeth incompleta")
+                except Exception as cleanup_error: cleanup_errors.append(f"cargo {role.name}: {str(cleanup_error)[:80]}")
+            rollback="recursos criados nesta tentativa removidos."
+            if cleanup_errors: rollback="reversão parcial: "+", ".join(cleanup_errors[:4])
+            raise RuntimeError(f"Montagem interrompida; {rollback} Motivo: {str(error)[:300]}")
+
         verified_roles=sum(1 for role in created_roles if guild.get_role(role.id))
         verified_categories=sum(1 for cat in created_categories if guild.get_channel(cat.id))
         verified_channels=sum(1 for channel in created_channels if guild.get_channel(channel.id))
-        expected_channels=sum(len(channels) for _,channels,_ in normalized)
-        if (verified_roles,verified_categories,verified_channels)!=(len(created_roles),len(created_categories),expected_channels):
-            raise RuntimeError(f"Verificação divergente: cargos {verified_roles}/{len(created_roles)}, categorias {verified_categories}/{len(created_categories)}, canais {verified_channels}/{expected_channels}.")
-        return f"Servidor estruturado para **{server_type}**. Verificação concluída: {verified_roles} cargos, {verified_categories} categorias e {verified_channels} canais. Cargos criados sem permissões administrativas."
-
+        if (verified_roles,verified_categories,verified_channels)!=(len(created_roles),len(created_categories),total_channels):
+            raise RuntimeError(f"Verificação final divergente: cargos {verified_roles}/{len(created_roles)}, categorias {verified_categories}/{len(created_categories)}, canais {verified_channels}/{total_channels}.")
+        return (f"Servidor **{server_type}** montado e conferido: {verified_roles} cargos com permissões, "
+                f"{verified_categories} categorias e {verified_channels} canais. Áreas privadas e canais somente leitura conferidos. "
+                "Nenhum cargo recebeu Administrador.")
     if kind=="create_category":
         err=_bot_permission_error(guild,["manage_channels"])
         if err: raise RuntimeError(err)
