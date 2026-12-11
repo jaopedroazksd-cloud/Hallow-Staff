@@ -155,11 +155,13 @@ async def _interpret(text, guild=None):
             admin_ids = set()
         configured_admins = [{"name": guild.get_role(rid).name, "id": rid} for rid in admin_ids if guild.get_role(rid)]
         context = "\n\nCONTEXTO REAL DO SERVIDOR:\n" + json.dumps({"categories":categories,"channels":channels,"members":members,"roles":roles,"configured_admin_roles":configured_admins},ensure_ascii=False)
-    payload = {"model": ROTEIA_MODEL, "messages": [{"role":"system","content":SYSTEM},{"role":"user","content":str(text)[:2200]+context}], "max_tokens":3000, "temperature":0}
+    payload = {"model": ROTEIA_MODEL, "messages": [{"role":"system","content":SYSTEM},{"role":"user","content":str(text)[:2200]+context}], "max_tokens":700, "temperature":0}
     headers = {"Authorization": f"Bearer {ROTEIA_API_KEY}", "Content-Type":"application/json"}
     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=40)) as session:
         async with session.post(ROTEIA_URL, headers=headers, json=payload) as response:
             data = await response.json(content_type=None)
+            if response.status == 402:
+                raise RuntimeError("A Roteia está sem saldo disponível para esta solicitação. O limite de resposta foi reduzido; se persistir, será necessário adicionar créditos à conta.")
             if response.status >= 400:
                 raise RuntimeError(f"API de interpretação recusou a solicitação (HTTP {response.status}).")
     raw = data.get("choices", [{}])[0].get("message", {}).get("content")
