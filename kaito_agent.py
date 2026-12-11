@@ -5,6 +5,7 @@ import time
 import unicodedata
 import aiohttp
 import discord
+from discord import app_commands
 from util import cargos_superiores_ids
 
 ROTEIA_URL = "https://api.roteia.ai/v1/chat/completions"
@@ -155,7 +156,7 @@ async def _interpret(text, guild=None):
             admin_ids = set()
         configured_admins = [{"name": guild.get_role(rid).name, "id": rid} for rid in admin_ids if guild.get_role(rid)]
         context = "\n\nCONTEXTO REAL DO SERVIDOR:\n" + json.dumps({"categories":categories,"channels":channels,"members":members,"roles":roles,"configured_admin_roles":configured_admins},ensure_ascii=False)
-    payload = {"model": ROTEIA_MODEL, "messages": [{"role":"system","content":SYSTEM},{"role":"user","content":str(text)[:2200]+context}], "max_tokens":2600, "temperature":0}
+    payload = {"model": ROTEIA_MODEL, "messages": [{"role":"system","content":SYSTEM},{"role":"user","content":str(text)[:2200]+context}], "max_tokens":6500, "temperature":0}
     headers = {"Authorization": f"Bearer {ROTEIA_API_KEY}", "Content-Type":"application/json"}
     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=60)) as session:
         async with session.post(ROTEIA_URL, headers=headers, json=payload) as response:
@@ -792,3 +793,78 @@ async def process_kaito_agent(message):
     plan="\\n".join(f"**{i}.** {item}" for i,item in enumerate(previews,1))
     await message.reply(f"⚙️ **Plano do Kaito**\\n{plan}\\n\\nRevise as etapas e confirme para executar. Nenhuma alteração foi feita ainda.",view=view,mention_author=False,allowed_mentions=discord.AllowedMentions.none())
     return True
+
+
+# ============================================================
+# Comandos slash da Aeth — ferramenta interna de montagem
+# ============================================================
+aeth = app_commands.Group(name="aeth", description="Criação e configuração avançada de servidores para a Aeth")
+
+def _aeth_admin(interaction: discord.Interaction) -> bool:
+    member = interaction.user
+    return interaction.guild is not None and isinstance(member, discord.Member) and (
+        member.id == interaction.guild.owner_id or member.guild_permissions.administrator
+        or (member.guild_permissions.manage_channels and member.guild_permissions.manage_roles)
+    )
+
+async def _aeth_send_plan(interaction: discord.Interaction, actions: list[dict], title: str):
+    if not actions or len(actions) > 5:
+        await interaction.followup.send("⚠️ A IA retornou um plano vazio ou maior que 5 etapas. Nenhuma alteração foi feita.", ephemeral=True)
+        return
+    previews = []
+    for action in actions:
+        preview = _preview(action)
+        if not preview:
+            await interaction.followup.send(f"⚠️ A operação **{action.get('action','desconhecida')}** ainda não está disponível. Nada foi executado.", ephemeral=True)
+            return
+        if not _is_operator(interaction.user, interaction.guild, action):
+            await interaction.followup.send("❌ Você não tem as permissões administrativas necessárias para todas as etapas.", ephemeral=True)
+            return
+        needed = ["manage_channels","manage_roles"] if action.get("action") == "build_server" else ([ACTION_PERMISSION[action["action"]]] if action.get("action") in ACTION_PERMISSION else [])
+        err = _bot_permission_error(interaction.guild, needed)
+        if err:
+            await interaction.followup.send("⚠️ "+err+" Nenhuma alteração foi feita.", ephemeral=True)
+            return
+        previews.append(preview)
+    view = KaitoActionView(interaction.user.id, interaction.guild.id, actions)
+    plan = "\\n".join(f"**{i}.** {item}" for i,item in enumerate(previews,1))
+    await interaction.followup.send(f"{title}\\n{plan}\\n\\nRevise e confirme para executar. Nenhuma alteração foi feita ainda.", view=view, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+
+@aeth.command(name="montar", description="Gera com IA a estrutura completa de um servidor")
+@app_commands.describe(tipo="Tipo de comunidade/servidor", requisitos="Detalhes, estilo de organização e sistemas desejados")
+async def aeth_montar(interaction: discord.Interaction, tipo: str, requisitos: str = "Crie uma estrutura profissional e completa, com cargos, categorias e canais adequados."):
+    if interaction.guild is None:
+        await interaction.response.send_message("Use este comando dentro de um servidor.", ephemeral=True); return
+    if not _aeth_admin(interaction):
+        await interaction.response.send_message("Você precisa ser proprietário, administrador ou ter Gerenciar Canais e Gerenciar Cargos.", ephemeral=True); return
+    await interaction.response.defer(ephemeral=True, thinking=True)
+    instruction = SYSTEM + """
+MODO MONTAGEM AETH: o usuário quer criar um servidor completo. Retorne EXATAMENTE uma ação build_server dentro de {"actions":[...]}.
+Não retorne apenas 5 canais. Gere de 6 a 12 categorias bem pensadas e de 3 a 10 canais por categoria conforme o tipo, sem ultrapassar limites. Inclua cargos coerentes com a comunidade, equipe e moderação. Use private_roles nas categorias internas para restringir a equipe. Crie categorias públicas para regras, informações, comunidade, suporte e voz conforme necessário. Não inclua sistemas que dependam de bots externos como se já estivessem instalados; crie canais e estrutura para eles e explique isso na resposta final. Não use permissões administrativas nos cargos.
+"""
+    try:
+        result = await _interpret(f"Monte um servidor do tipo: {tipo}. Requisitos: {requisitos}", interaction.guild)
+        actions = result.get("actions") if isinstance(result.get("actions"),list) else [result]
+        if len(actions) != 1 or actions[0].get("action") != "build_server":
+            raise RuntimeError("A IA não retornou a operação única de montagem completa. Tente detalhar o tipo de servidor.")
+        await _aeth_send_plan(interaction, actions, "🏗️ **PLANO DE MONTAGEM AETH**")
+    except Exception as error:
+        await interaction.followup.send(f"⚠️ Não consegui gerar a estrutura: {str(error)[:500]}", ephemeral=True)
+
+@aeth.command(name="configurar", description="Use IA para configurar permissões e recursos existentes")
+@app_commands.describe(pedido="Descreva o que deseja configurar no servidor, cargos, canais ou permissões")
+async def aeth_configurar(interaction: discord.Interaction, pedido: str):
+    if interaction.guild is None:
+        await interaction.response.send_message("Use este comando dentro de um servidor.", ephemeral=True); return
+    if not _aeth_admin(interaction):
+        await interaction.response.send_message("Você precisa ser proprietário, administrador ou ter as permissões administrativas correspondentes.", ephemeral=True); return
+    await interaction.response.defer(ephemeral=True, thinking=True)
+    try:
+        result = await _interpret(pedido, interaction.guild)
+        actions = result.get("actions") if isinstance(result.get("actions"),list) else [result]
+        await _aeth_send_plan(interaction, actions, "🧠 **PLANO DE CONFIGURAÇÃO AETH**")
+    except Exception as error:
+        await interaction.followup.send(f"⚠️ Não consegui interpretar a configuração: {str(error)[:500]}", ephemeral=True)
+
+def aeth_commands():
+    return [aeth]
