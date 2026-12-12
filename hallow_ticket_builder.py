@@ -746,7 +746,7 @@ async def open_ticket(interaction, option, panel_config=None):
             if staff_role:
                 overwrites[staff_role] = discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True, attach_files=True, embed_links=True)
         channel = await guild.create_text_channel(
-            name=f"{category_slug}-{name}"[:100],
+            name=f"{category_slug}・{name}・{interaction.user.id}"[:100],
             category=target_category,
             overwrites=overwrites,
             reason=f"Ticket {option['label']} aberto por {interaction.user}",
