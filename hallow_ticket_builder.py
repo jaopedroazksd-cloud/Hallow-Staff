@@ -934,7 +934,7 @@ class TicketLogMessageModal(discord.ui.Modal, title="Mensagem de logs e transcri
         await interaction.response.send_message(
             "✅ Mensagem de logs salva! Configure os emojis no botão **Emojis dos campos**.\\n"
             "Variáveis: {ticket}, {ticket_id}, {usuario}, {usuario_id}, {atendente}, {atendente_id}, "
-            "{fechado_por}, {fechado_por_id}, {categoria}, {categoria_id}, {canal}, {motivo}, {servidor}.", ephemeral=True)
+            "{fechado_por}, {fechado_por_id}, {categoria}, {categoria_id}, {canal}, {servidor}.", ephemeral=True)
 
 
 class LifecycleEmojiTargetSelect(discord.ui.Select):
@@ -974,7 +974,7 @@ class LifecycleEmojiSelect(discord.ui.Select):
 
 class LifecycleEmojiManager(discord.ui.View):
     labels = {"ticket": "Ticket", "usuario": "Usuário", "atendente": "Atendente",
-              "fechado_por": "Fechado por", "motivo": "Motivo"}
+              "fechado_por": "Fechado por"}
 
     def __init__(self, editor, page=0, target="ticket"):
         super().__init__(timeout=300)
@@ -998,8 +998,7 @@ class LifecycleEmojiManager(discord.ui.View):
             await interaction.response.send_message("Falta a permissão **Usar emojis externos** neste servidor.", ephemeral=True)
             return
         terms = {"ticket":("ticket","support"),"usuario":("user","member","person"),
-                 "atendente":("staff","moderator","agent"),"fechado_por":("closed","close","lock"),
-                 "motivo":("reason","info","note")}
+                 "atendente":("staff","moderator","agent"),"fechado_por":("closed","close","lock")}
         values = {}
         used_ids = set()
         for field, words in terms.items():
@@ -1008,7 +1007,7 @@ class LifecycleEmojiManager(discord.ui.View):
                 values["log_emoji_"+field] = str(emoji)
                 used_ids.add(emoji.id)
         if values: _save_lifecycle_settings(self.editor.guild_id, **values)
-        await interaction.response.send_message(f"Emojis automáticos aplicados a {len(values)}/5 campos dos logs usando **{source.name}**.", ephemeral=True)
+        await interaction.response.send_message(f"Emojis automáticos aplicados a {len(values)}/4 campos dos logs usando **{source.name}**.", ephemeral=True)
 
     @discord.ui.button(label="Anterior", style=discord.ButtonStyle.secondary, row=2)
     async def previous(self, interaction, button):
@@ -1022,7 +1021,7 @@ class LifecycleEmojiManager(discord.ui.View):
 
     @discord.ui.button(label="Remover emoji do campo", style=discord.ButtonStyle.danger, row=3)
     async def clear(self, interaction, button):
-        defaults = {"ticket": "🎫", "usuario": "👤", "atendente": "🛠️", "fechado_por": "🔒", "motivo": "📝"}
+        defaults = {"ticket": "🎫", "usuario": "👤", "atendente": "🛠️", "fechado_por": "🔒"}
         _save_lifecycle_settings(self.editor.guild_id, **{"log_emoji_" + self.target: defaults[self.target]})
         await interaction.response.edit_message(content=f"Emoji do campo **{self.labels[self.target]}** restaurado ao padrão.", view=self)
 
@@ -1229,26 +1228,17 @@ class TicketLifecycleSettings(discord.ui.View):
             content="Escolha o campo e aplique um emoji personalizado. A lista possui paginação.",
             view=view)
 
-    @discord.ui.button(label="Exigir motivo ao fechar: alternar", style=discord.ButtonStyle.secondary, row=2)
-    async def toggle_reason(self, interaction, button):
-        with db() as con:
-            row = con.execute("SELECT require_close_reason FROM hallow_ticket_settings WHERE guild_id=?", (self.editor.guild_id,)).fetchone()
-            enabled = not bool(row[0]) if row else True
-        _save_lifecycle_settings(self.editor.guild_id, require_close_reason=int(enabled))
-        await interaction.response.send_message("Motivo obrigatório: **" + ("ativado" if enabled else "desativado") + "**.", ephemeral=True)
     @discord.ui.button(label="Salvar configurações", style=discord.ButtonStyle.success, row=3)
     async def save_settings(self, interaction, button):
         fields = ("archive_category_id", "log_channel_id", "log_title", "log_description",
-                  "log_color", "transcript_button_label", "require_close_reason",
-                  "log_emoji_ticket", "log_emoji_usuario", "log_emoji_atendente",
-                  "log_emoji_fechado_por", "log_emoji_motivo")
+                  "log_color", "transcript_button_label", "log_emoji_ticket", "log_emoji_usuario",
+                  "log_emoji_atendente", "log_emoji_fechado_por")
         defaults = {"archive_category_id": None, "log_channel_id": None,
                     "log_title": "Ticket encerrado",
                     "log_description": "O atendimento foi encerrado e arquivado.",
                     "log_color": "#8B6CFF", "transcript_button_label": "Ver transcript",
-                    "require_close_reason": 0, "log_emoji_ticket": "🎫",
-                    "log_emoji_usuario": "👤", "log_emoji_atendente": "🛠️",
-                    "log_emoji_fechado_por": "🔒", "log_emoji_motivo": "📝"}
+                    "log_emoji_ticket": "🎫", "log_emoji_usuario": "👤",
+                    "log_emoji_atendente": "🛠️", "log_emoji_fechado_por": "🔒"}
         with db() as con:
             row = con.execute("SELECT * FROM hallow_ticket_settings WHERE guild_id=?",
                               (self.editor.guild_id,)).fetchone()
@@ -1297,7 +1287,7 @@ class TicketEditor(discord.ui.View):
     @discord.ui.button(label="Fechamento e logs", style=discord.ButtonStyle.primary, row=3)
     async def lifecycle_settings(self, interaction, button):
         view = TicketLifecycleSettings(self)
-        await interaction.response.edit_message(content="## CONFIGURAÇÃO INTERNA DO TICKET\nDefina a categoria de arquivamento, o canal de logs, a mensagem enviada com o transcript e a exigência de motivo.", embed=None, view=view)
+        await interaction.response.edit_message(content="## CONFIGURAÇÃO INTERNA DO TICKET\nDefina a categoria de arquivamento, o canal de logs, a mensagem enviada com o transcript O fechamento será direto, sem solicitar motivo.", embed=None, view=view)
 
     @discord.ui.button(label="Editar visual", style=discord.ButtonStyle.primary, row=0)
     async def edit_panel(self, interaction, button):
