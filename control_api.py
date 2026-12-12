@@ -1245,6 +1245,7 @@ async def close_ticket_process(interaction, reason):
                   "{fechado_por}": interaction.user.mention, "{fechado_por_id}": str(interaction.user.id),
                   "{categoria}": ticket_category_name, "{categoria_id}": ticket_category_id,
                   "{canal}": f"{ticket_category_name} • {channel.name} • {channel.id}",
+                  "{servidor}": guild.name}
         for key, val in values.items():
             desc = desc.replace(key, val)
         # Aplica os emojis aos rótulos com ou sem formatação Markdown.
