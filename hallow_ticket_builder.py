@@ -874,8 +874,8 @@ class TicketAIRefineModal(discord.ui.Modal, title="Hallow AI • Refinar rascunh
 
 def _save_lifecycle_settings(guild_id, **values):
     allowed = {"archive_category_id", "log_channel_id", "log_title", "log_description", "log_color",
-               "transcript_button_label", "require_close_reason", "log_emoji_ticket", "log_emoji_usuario",
-               "log_emoji_atendente", "log_emoji_fechado_por", "log_emoji_motivo"}
+               "transcript_button_label", "log_emoji_ticket", "log_emoji_usuario",
+               "log_emoji_atendente", "log_emoji_fechado_por"}
     values = {k: v for k, v in values.items() if k in allowed}
     if not values:
         return
@@ -1287,7 +1287,7 @@ class TicketEditor(discord.ui.View):
     @discord.ui.button(label="Fechamento e logs", style=discord.ButtonStyle.primary, row=3)
     async def lifecycle_settings(self, interaction, button):
         view = TicketLifecycleSettings(self)
-        await interaction.response.edit_message(content="## CONFIGURAÇÃO INTERNA DO TICKET\nDefina a categoria de arquivamento, o canal de logs, a mensagem enviada com o transcript O fechamento será direto, sem solicitar motivo.", embed=None, view=view)
+        await interaction.response.edit_message(content="## CONFIGURAÇÃO INTERNA DO TICKET\nDefina a categoria de arquivamento, o canal de logs, a mensagem enviada com o transcript. O fechamento será direto, sem solicitar motivo.", embed=None, view=view)
 
     @discord.ui.button(label="Editar visual", style=discord.ButtonStyle.primary, row=0)
     async def edit_panel(self, interaction, button):
