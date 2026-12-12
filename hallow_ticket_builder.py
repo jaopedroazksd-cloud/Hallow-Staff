@@ -760,29 +760,25 @@ async def open_ticket(interaction, option, panel_config=None):
             for key, val in variables.items(): text = text.replace(key, val)
             return text
         greeting = f"{cfg['ticket_emoji_greeting']} Olá, {ticket_text('{usuario}')}. Em que podemos ajudar?"
-        embed = discord.Embed(title=ticket_text(cfg["ticket_message_title"]), description=f"**Categoria:** {ticket_text(option['label'])}", color=int(cfg["ticket_message_color"].lstrip("#"), 16))
+        staff_roles = [guild.get_role(int(role_id)) for role_id in role_ids if guild.get_role(int(role_id))]
+        staff_roles = [role for role in staff_roles if role is not None]
+        staff_ping = " ".join(f"<@&{role.id}>" for role in staff_roles)
+        opening_notice = (
+            f"||{staff_ping or 'equipe staff'}||\\n"
+            "Após solicitar um atendimento, aguarde um integrante da equipe responde-lo(a). "
+            "O atendimento é realizado de forma privada, contudo, somente integrantes da equipe "
+            "terá acesso ao atendimento. Tenha ciência que a nossa equipe não se encontra presente 24 horas."
+        )
+        embed = discord.Embed(title=ticket_text(cfg["ticket_message_title"]), description=f"{opening_notice}\\n\\n**Categoria:** {ticket_text(option['label'])}", color=int(cfg["ticket_message_color"].lstrip("#"), 16))
         if cfg["ticket_message_footer"]: embed.set_footer(text=ticket_text(cfg["ticket_message_footer"]))
         if cfg["ticket_message_image"].startswith(("http://", "https://")): embed.set_image(url=cfg["ticket_message_image"])
         if cfg["ticket_message_thumbnail"].startswith(("http://", "https://")): embed.set_thumbnail(url=cfg["ticket_message_thumbnail"])
-        await channel.send(embed=embed, view=HallowTicketThreadView(cfg))
+        await channel.send(embed=embed, view=HallowTicketThreadView(cfg), allowed_mentions=discord.AllowedMentions(roles=staff_roles, users=False, everyone=False))
         greeting_embed = discord.Embed(
             description=f"{greeting}\n-# {cfg['ticket_emoji_wait']} Por favor, aguarde enquanto um membro da nossa equipe venha lhe atender.",
             color=discord.Color.from_rgb(255, 255, 255),
         )
         await channel.send(embed=greeting_embed, allowed_mentions=discord.AllowedMentions(users=True))
-        staff_mentions = " ".join(f"<@&{role_id}>" for role_id in role_ids if guild.get_role(int(role_id)))
-        staff_roles = [guild.get_role(int(role_id)) for role_id in role_ids if guild.get_role(int(role_id))]
-        staff_roles = [role for role in staff_roles if role is not None]
-        opening_notice = (
-            f"||{staff_mentions or 'equipe staff'}||\n"
-            "Após solicitar um atendimento, aguarde um integrante da equipe responde-lo(a). "
-            "O atendimento é realizado de forma privada, contudo, somente integrantes da equipe "
-            "terá acesso ao atendimento. Tenha ciência que a nossa equipe não se encontra presente 24 horas."
-        )
-        await channel.send(
-            opening_notice,
-            allowed_mentions=discord.AllowedMentions(roles=staff_roles, users=False, everyone=False),
-        )
         await interaction.followup.send(f"Seu ticket foi criado: {channel.mention}", ephemeral=True)
         _event("ticket_open", guild, f"Ticket {option['label']} criado por {interaction.user}")
     except (discord.HTTPException, sqlite3.Error) as error:
