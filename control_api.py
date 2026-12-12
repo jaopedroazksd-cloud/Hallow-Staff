@@ -1423,7 +1423,13 @@ class HallowTicketPanelView(discord.ui.View):
             with sqlite3.connect(DB_PATH,timeout=5) as con:
                 con.execute("INSERT INTO hallow_tickets (guild_id,channel_id,user_id,status,created_at) VALUES (?,?,?,'open',?)",(str(guild.id),str(channel.id),str(interaction.user.id),datetime.now(timezone.utc).isoformat()))
             embed=discord.Embed(title="🎫 Atendimento",description=f"{interaction.user.mention}, explique como podemos ajudar. A equipe responderá assim que possível.",color=0x8B6CFF)
-            await channel.send(content=interaction.user.mention,embed=embed,view=HallowTicketCloseView(),allowed_mentions=discord.AllowedMentions(users=True))
+            support_roles = [guild.get_role(int(rid)) for rid in config.get("support_role_ids", []) if str(rid).isdigit()]
+            support_roles = [role for role in support_roles if role is not None]
+            staff_role = next((role for role in support_roles if "equipe staff" in role.name.casefold()), None)
+            if staff_role is None and len(support_roles) == 1:
+                staff_role = support_roles[0]
+            opening_content = f"||{staff_role.mention}||\n{interaction.user.mention}" if staff_role else interaction.user.mention
+            await channel.send(content=opening_content,embed=embed,view=HallowTicketCloseView(),allowed_mentions=discord.AllowedMentions(users=True, roles=bool(staff_role)))
             await interaction.followup.send(f"Seu ticket foi criado: {channel.mention}",ephemeral=True)
             _event("ticket_open",guild,f"Ticket criado por {interaction.user}")
         except discord.HTTPException as error:
