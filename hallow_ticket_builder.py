@@ -202,7 +202,7 @@ def validate_category_emojis(config, guild, bot=None):
     return cfg, removed
 
 
-def preview(config):
+def preview(config, include_setup=True):
     cfg = clean(config)
     title = f'{cfg["title_emoji"]} {cfg["title"]}'.strip() if cfg["title_emoji"] else cfg["title"]
     description = f'{cfg["description_emoji"]} {cfg["description"]}'.strip() if cfg["description_emoji"] else cfg["description"]
@@ -218,8 +218,11 @@ def preview(config):
         embed.add_field(name="Categorias disponíveis", value="\n".join(
             f"{x['emoji'] + ' ' if x['emoji'] else ''}**{x['label']}** — {x['description'] or 'Abra um atendimento'}"
             for x in cfg["categories"])[:1024], inline=False)
-    embed.add_field(name="Formato", value="Menu de seleção" if cfg["layout"] == "select" else "Botões", inline=True)
-    embed.add_field(name="Opções", value=str(len(cfg["categories"])), inline=True)
+    # Formato e quantidade de opções são dados internos do editor,
+    # não devem aparecer no painel público dos membros.
+    if include_setup:
+        embed.add_field(name="Formato", value="Menu de seleção" if cfg["layout"] == "select" else "Botões", inline=True)
+        embed.add_field(name="Opções", value=str(len(cfg["categories"])), inline=True)
     return embed
 
 
@@ -652,7 +655,7 @@ class PublishView(discord.ui.View):
             return
         panel_id = uuid.uuid4().hex[:12]
         try:
-            message = await channel.send(embed=preview(cfg), view=TicketPanelView(panel_id, interaction.guild.id, cfg))
+            message = await channel.send(embed=preview(cfg, include_setup=False), view=TicketPanelView(panel_id, interaction.guild.id, cfg))
         except discord.HTTPException as error:
             await interaction.response.send_message(f"Falha ao publicar: {str(error)[:160]}", ephemeral=True)
             return
