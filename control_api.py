@@ -1169,13 +1169,9 @@ class TicketTranscriptLink(discord.ui.View):
 
 
 class TicketCloseModal(discord.ui.Modal, title="Encerrar atendimento"):
-    reason = discord.ui.TextInput(label="Motivo do encerramento", style=discord.TextStyle.paragraph,
-                                  placeholder="Motivo (opcional)", max_length=700, required=False)
-    def __init__(self):
-        super().__init__()
+    """Compatibilidade com referências antigas; o fechamento atual é direto."""
     async def on_submit(self, interaction):
-        await close_ticket_process(interaction, str(self.reason.value).strip())
-
+        await close_ticket_process(interaction, "")
 
 def _ticket_color(value):
     raw = str(value or "#8B6CFF").strip().lstrip("#")
@@ -1197,7 +1193,7 @@ async def _ticket_transcript(channel, opener_id, closed_by, reason):
             "main{max-width:900px;margin:auto}article{background:#25252d;padding:12px;border-radius:9px;margin:10px 0;overflow-wrap:anywhere}"
             "small{color:#aaa}a{color:#b5a4ff}</style><main><h1>Transcript do ticket</h1>"
             f"<p>Canal: {html.escape(channel.name)} · Autor: {opener_id} · Encerrado por: {html.escape(closed_by.display_name)}"
-            f"<br>Motivo: {html.escape(reason or 'Não informado')}</p>{''.join(rows)}</main></html>")
+            f"</p>{''.join(rows)}</main></html>")
     data = page.encode("utf-8")
     if len(data) > 7_500_000:
         data = data[:7_500_000]
@@ -1227,8 +1223,6 @@ async def close_ticket_process(interaction, reason):
         role.id in allowed for role in getattr(interaction.user, "roles", []))
     if interaction.user.id != int(row[1]) and not staff:
         await interaction.response.send_message("Somente o autor ou a equipe autorizada pode fechar.", ephemeral=True); return
-    if config.get("require_close_reason") and not reason:
-        await interaction.response.send_message("O motivo do fechamento é obrigatório.", ephemeral=True); return
     await interaction.response.defer(ephemeral=True, thinking=True)
     with sqlite3.connect(DB_PATH, timeout=5) as con:
         cur = con.execute("UPDATE hallow_tickets SET status='closed',closed_at=?,closed_by=? WHERE id=? AND status='open'",
@@ -1251,7 +1245,6 @@ async def close_ticket_process(interaction, reason):
                   "{fechado_por}": interaction.user.mention, "{fechado_por_id}": str(interaction.user.id),
                   "{categoria}": ticket_category_name, "{categoria_id}": ticket_category_id,
                   "{canal}": f"{ticket_category_name} • {channel.name} • {channel.id}",
-                  "{motivo}": reason or "Não informado", "{servidor}": guild.name}
         for key, val in values.items():
             desc = desc.replace(key, val)
         # Aplica os emojis aos rótulos com ou sem formatação Markdown.
@@ -1260,7 +1253,6 @@ async def close_ticket_process(interaction, reason):
             (config.get("log_emoji_usuario", "👤"), ("Aberto por:", "Usuário:")),
             (config.get("log_emoji_atendente", "🛠️"), ("Assumido por:", "Atendente:")),
             (config.get("log_emoji_fechado_por", "🔒"), ("Fechado por:",)),
-            (config.get("log_emoji_motivo", "📝"), ("Motivo:",)),
         ]
         for emoji, labels in emoji_labels:
             emoji = str(emoji or "").strip()
@@ -1287,12 +1279,12 @@ async def close_ticket_process(interaction, reason):
     channel_id = channel.id
     channel_name = channel.name
     try:
-        await channel.delete(reason=f"Ticket encerrado por {interaction.user}; motivo: {reason or 'não informado'}")
+        await channel.delete(reason=f"Ticket encerrado por {interaction.user}")
         deleted = True
     except discord.HTTPException as error:
         deleted = False
         print(f"[Hallow Tickets] Falha ao excluir canal {channel_id}: {error}")
-    _event("ticket_close", guild, f"Ticket {channel_id} encerrado por {interaction.user}; canal excluído: {deleted}; motivo: {reason or 'não informado'}")
+    _event("ticket_close", guild, f"Ticket {channel_id} encerrado por {interaction.user}; canal excluído: {deleted}")
     if deleted:
         await interaction.followup.send("Ticket encerrado e canal excluído. O transcript foi enviado ao log, se configurado.", ephemeral=True)
     else:
@@ -1368,7 +1360,7 @@ class HallowTicketThreadView(discord.ui.View):
         )
     @discord.ui.button(label="Fechar ticket", style=discord.ButtonStyle.danger, emoji="🔒", custom_id="hallow:ticket:thread:close")
     async def close_thread(self, interaction, button):
-        await interaction.response.send_modal(TicketCloseModal())
+        await close_ticket_process(interaction, "")
 
 class HallowTicketCloseView(discord.ui.View):
     def __init__(self):
@@ -1396,7 +1388,7 @@ class HallowTicketCloseView(discord.ui.View):
         await interaction.response.send_message(f"🙋 {interaction.user.mention} assumiu este ticket.", allowed_mentions=discord.AllowedMentions(users=True))
     @discord.ui.button(label="Fechar ticket", style=discord.ButtonStyle.danger, emoji="🔒", custom_id="hallow:ticket:close")
     async def close_ticket(self, interaction, button):
-        await interaction.response.send_modal(TicketCloseModal())
+        await close_ticket_process(interaction, "")
 
 
 class HallowTicketPanelView(discord.ui.View):
