@@ -390,35 +390,102 @@ async def on_feature_member_join(member):
 
 
 async def on_feature_message(message):
+    """Proteção anti-flood: punição automática baseada em padrões objetivos."""
     if not message.guild or message.author.bot:
         return
+    member = message.author
+    # Nunca aplicar punições automáticas à equipe, administradores ou dono.
+    if member.id == message.guild.owner_id or member.guild_permissions.administrator or eh_staff(member):
+        return
     with db() as con:
-        row=con.execute("SELECT raid_enabled,raid_window,raid_alert_channel_id FROM hallow_feature_settings WHERE guild_id=?",(str(message.guild.id),)).fetchone()
+        row = con.execute(
+            "SELECT raid_enabled,raid_window,raid_alert_channel_id FROM hallow_feature_settings WHERE guild_id=?",
+            (str(message.guild.id),)
+        ).fetchone()
     if not row or not row[0]:
         return
-    _,window_seconds,channel_id=row
-    key=(message.guild.id,message.author.id)
-    now=time.monotonic()
-    recent=MESSAGE_WINDOWS[key]
-    recent.append(now)
-    while recent and now-recent[0]>8: recent.popleft()
-    content=" ".join((message.content or "").casefold().split())
-    repeated=REPEATED_MESSAGES[key]
+
+    _, window_seconds, channel_id = row
+    now = time.monotonic()
+    key = (message.guild.id, member.id)
+    recent = MESSAGE_WINDOWS[key]
+    recent.append((now, message.channel.id))
+    while recent and now - recent[0][0] > 10:
+        recent.popleft()
+
+    content = " ".join((message.content or "").casefold().split())
+    repeated = REPEATED_MESSAGES[key]
     if content:
-        repeated.append((now,content))
-        while repeated and now-repeated[0][0]>20: repeated.popleft()
-    spam=len(recent)>=6 or (content and sum(1 for _,item in repeated if item==content)>=3)
-    if not spam:
+        repeated.append((now, content))
+        while repeated and now - repeated[0][0] > 20:
+            repeated.popleft()
+
+    last_6 = [entry for entry in recent if now - entry[0] <= 6]
+    last_8 = [entry for entry in recent if now - entry[0] <= 8]
+    distinct_channels = {channel_id for _, channel_id in last_6}
+    repeat_count = sum(1 for _, item in repeated if content and item == content)
+    mass_mentions = message.mention_everyone or len(message.mentions) >= 8
+
+    # Banimento imediato somente com sinal forte: flood distribuído em vários
+    # canais, repetição persistente ou volume extremo combinado com menções em massa.
+    ban_reason = None
+    if len(last_6) >= 8 and len(distinct_channels) >= 4:
+        ban_reason = "Anti-raid: flood simultâneo/distribuído em vários canais"
+    elif len(last_8) >= 14:
+        ban_reason = "Anti-raid: volume extremo de mensagens em poucos segundos"
+    elif repeat_count >= 5 and len(last_8) >= 6:
+        ban_reason = "Anti-raid: spam repetitivo em alta frequência"
+    elif mass_mentions and len(last_8) >= 5:
+        ban_reason = "Anti-raid: menções em massa combinadas com flood"
+
+    action = None
+    if ban_reason:
+        action = "BAN"
+    elif len(last_6) >= 9:
+        action = "KICK"
+
+    if not action:
         return
-    alert_key=f"spam:{message.guild.id}:{message.author.id}:{int(now//20)}"
+
+    # Evita tentar punir a mesma conta repetidamente enquanto o evento dispara.
+    action_key = f"antiraid:{message.guild.id}:{member.id}"
     with db() as con:
         con.execute("CREATE TABLE IF NOT EXISTS hallow_raid_alerts (alert_key TEXT PRIMARY KEY, created_at TEXT NOT NULL)")
-        cur=con.execute("INSERT OR IGNORE INTO hallow_raid_alerts (alert_key,created_at) VALUES (?,?)",(alert_key,datetime.now(timezone.utc).isoformat()))
-    if cur.rowcount:
-        channel=message.guild.get_channel(int(channel_id)) if channel_id and str(channel_id).isdigit() else message.guild.system_channel
-        if channel:
-            try: await channel.send(f"⚠️ **Possível spam detectado**: {message.author.mention} enviou mensagens em sequência ou repetidas em <#{message.channel.id}>. A equipe deve revisar.")
-            except discord.HTTPException: pass
+        cur = con.execute(
+            "INSERT OR IGNORE INTO hallow_raid_alerts (alert_key,created_at) VALUES (?,?)",
+            (action_key, datetime.now(timezone.utc).isoformat())
+        )
+    if not cur.rowcount:
+        return
+
+    try:
+        try:
+            await message.delete()
+        except (discord.Forbidden, discord.NotFound, discord.HTTPException):
+            pass
+
+        if action == "BAN":
+            await message.guild.ban(member, reason=ban_reason, delete_message_seconds=0)
+            result = "BANIMENTO AUTOMÁTICO"
+        else:
+            await message.guild.kick(member, reason="Anti-raid: flood de mensagens")
+            result = "EXPULSÃO AUTOMÁTICA"
+    except discord.Forbidden:
+        result = "PUNIÇÃO FALHOU — falta permissão ou hierarquia"
+    except discord.HTTPException as exc:
+        result = f"PUNIÇÃO FALHOU — erro Discord: {exc}"
+
+    channel = message.guild.get_channel(int(channel_id)) if channel_id and str(channel_id).isdigit() else message.guild.system_channel
+    if channel:
+        try:
+            await channel.send(
+                f"🛡️ **{result}**\n"
+                f"Conta: {member} ({member.id})\n"
+                f"Detecção: {ban_reason or 'Flood de mensagens em sequência'}\n"
+                f"Canal detectado: <#{message.channel.id}>"
+            )
+        except discord.HTTPException:
+            pass
 
 
 def feature_commands():
