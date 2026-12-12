@@ -762,14 +762,12 @@ async def open_ticket(interaction, option, panel_config=None):
         greeting = f"{cfg['ticket_emoji_greeting']} Olá, {ticket_text('{usuario}')}. Em que podemos ajudar?"
         staff_roles = [guild.get_role(int(role_id)) for role_id in role_ids if guild.get_role(int(role_id))]
         staff_roles = [role for role in staff_roles if role is not None]
-        staff_ping = " ".join(f"<@&{role.id}>" for role in staff_roles)
-        opening_notice = (
-            f"||{staff_ping or 'equipe staff'}||\n"
-            "Após solicitar um atendimento, aguarde um integrante da equipe responde-lo(a). "
-            "O atendimento é realizado de forma privada, contudo, somente integrantes da equipe "
-            "terá acesso ao atendimento. Tenha ciência que a nossa equipe não se encontra presente 24 horas."
+        staff_ping = " ".join(f"<@&{role.id}>" for role in staff_roles) or "equipe staff"
+        embed = discord.Embed(
+            title=ticket_text(cfg["ticket_message_title"]),
+            description=f"||{staff_ping}||\\n\\n{ticket_text(cfg['ticket_message_description'])}\\n\\n**Categoria:** {ticket_text(option['label'])}",
+            color=int(cfg["ticket_message_color"].lstrip("#"), 16),
         )
-        embed = discord.Embed(title=ticket_text(cfg["ticket_message_title"]), description=f"{opening_notice}\n\n**Categoria:** {ticket_text(option['label'])}", color=int(cfg["ticket_message_color"].lstrip("#"), 16))
         if cfg["ticket_message_footer"]: embed.set_footer(text=ticket_text(cfg["ticket_message_footer"]))
         if cfg["ticket_message_image"].startswith(("http://", "https://")): embed.set_image(url=cfg["ticket_message_image"])
         if cfg["ticket_message_thumbnail"].startswith(("http://", "https://")): embed.set_thumbnail(url=cfg["ticket_message_thumbnail"])
