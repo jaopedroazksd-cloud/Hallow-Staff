@@ -765,7 +765,7 @@ async def open_ticket(interaction, option, panel_config=None):
         staff_ping = " ".join(f"<@&{role.id}>" for role in staff_roles) or "equipe staff"
         embed = discord.Embed(
             title=ticket_text(cfg["ticket_message_title"]),
-            description=f"||{staff_ping}||\\n\\n{ticket_text(cfg['ticket_message_description'])}\\n\\n**Categoria:** {ticket_text(option['label'])}",
+            description=f"||{staff_ping}||\n\n{ticket_text(cfg['ticket_message_description'])}\n\n**Categoria:** {ticket_text(option['label'])}",
             color=int(cfg["ticket_message_color"].lstrip("#"), 16),
         )
         if cfg["ticket_message_footer"]: embed.set_footer(text=ticket_text(cfg["ticket_message_footer"]))
