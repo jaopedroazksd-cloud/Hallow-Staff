@@ -770,6 +770,19 @@ async def open_ticket(interaction, option, panel_config=None):
             color=discord.Color.from_rgb(255, 255, 255),
         )
         await channel.send(embed=greeting_embed, allowed_mentions=discord.AllowedMentions(users=True))
+        staff_mentions = " ".join(f"<@&{role_id}>" for role_id in role_ids if guild.get_role(int(role_id)))
+        staff_roles = [guild.get_role(int(role_id)) for role_id in role_ids if guild.get_role(int(role_id))]
+        staff_roles = [role for role in staff_roles if role is not None]
+        opening_notice = (
+            f"||{staff_mentions or 'equipe staff'}||\n"
+            "Após solicitar um atendimento, aguarde um integrante da equipe responde-lo(a). "
+            "O atendimento é realizado de forma privada, contudo, somente integrantes da equipe "
+            "terá acesso ao atendimento. Tenha ciência que a nossa equipe não se encontra presente 24 horas."
+        )
+        await channel.send(
+            opening_notice,
+            allowed_mentions=discord.AllowedMentions(roles=staff_roles, users=False, everyone=False),
+        )
         await interaction.followup.send(f"Seu ticket foi criado: {channel.mention}", ephemeral=True)
         _event("ticket_open", guild, f"Ticket {option['label']} criado por {interaction.user}")
     except (discord.HTTPException, sqlite3.Error) as error:
