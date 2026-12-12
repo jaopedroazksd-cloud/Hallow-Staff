@@ -13,7 +13,7 @@ from util import DB_PATH, eh_staff, eh_superior, iniciar_db, q, tem_cargo
 from boas_vindas import enviar_boas_vindas
 from hallow_ai import responder_hallow
 from control_api import iniciar_api, executar_comando_personalizado
-from hallow_features import feature_commands, feature_views, register_points, run_giveaway_scheduler
+from hallow_features import feature_commands, feature_views, register_points, run_giveaway_scheduler, on_feature_member_join, on_feature_message
 from hallow_community import community_commands, process_community_message
 from hallow_ticket_builder import ticket_builder_commands, register_ticket_views
 from hallow_moderation import moderation_commands, process_moderation_prefix
@@ -886,6 +886,7 @@ class Bot(discord.Client):
 
         if message.author.bot:
             return
+        await on_feature_message(message)
         if await process_moderation_prefix(message):
             return
         if await process_kaito_agent(message):
@@ -897,6 +898,7 @@ class Bot(discord.Client):
             await responder_hallow(message, self.user)
 
     async def on_member_join(self, member: discord.Member):
+        await on_feature_member_join(member)
         await enviar_boas_vindas(member)
 
     async def on_guild_join(self, guild: discord.Guild):
