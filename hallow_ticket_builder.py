@@ -764,12 +764,12 @@ async def open_ticket(interaction, option, panel_config=None):
         staff_roles = [role for role in staff_roles if role is not None]
         staff_ping = " ".join(f"<@&{role.id}>" for role in staff_roles)
         opening_notice = (
-            f"||{staff_ping or 'equipe staff'}||\\n"
+            f"||{staff_ping or 'equipe staff'}||\n"
             "Após solicitar um atendimento, aguarde um integrante da equipe responde-lo(a). "
             "O atendimento é realizado de forma privada, contudo, somente integrantes da equipe "
             "terá acesso ao atendimento. Tenha ciência que a nossa equipe não se encontra presente 24 horas."
         )
-        embed = discord.Embed(title=ticket_text(cfg["ticket_message_title"]), description=f"{opening_notice}\\n\\n**Categoria:** {ticket_text(option['label'])}", color=int(cfg["ticket_message_color"].lstrip("#"), 16))
+        embed = discord.Embed(title=ticket_text(cfg["ticket_message_title"]), description=f"{opening_notice}\n\n**Categoria:** {ticket_text(option['label'])}", color=int(cfg["ticket_message_color"].lstrip("#"), 16))
         if cfg["ticket_message_footer"]: embed.set_footer(text=ticket_text(cfg["ticket_message_footer"]))
         if cfg["ticket_message_image"].startswith(("http://", "https://")): embed.set_image(url=cfg["ticket_message_image"])
         if cfg["ticket_message_thumbnail"].startswith(("http://", "https://")): embed.set_thumbnail(url=cfg["ticket_message_thumbnail"])
@@ -941,7 +941,7 @@ class TicketLogMessageModal(discord.ui.Modal, title="Mensagem de logs e transcri
             log_description=self.description_text.value.strip(), log_color="#" + raw.upper(),
             transcript_button_label=self.button_text.value.strip() or "Ver transcript")
         await interaction.response.send_message(
-            "✅ Mensagem de logs salva! Configure os emojis no botão **Emojis dos campos**.\\n"
+            "✅ Mensagem de logs salva! Configure os emojis no botão **Emojis dos campos**.\n"
             "Variáveis: {ticket}, {ticket_id}, {usuario}, {usuario_id}, {atendente}, {atendente_id}, "
             "{fechado_por}, {fechado_por_id}, {categoria}, {categoria_id}, {canal}, {servidor}.", ephemeral=True)
 
@@ -1363,9 +1363,9 @@ class TicketEditor(discord.ui.View):
                 f"Encontrei {len(source.emojis)} emojis em **{source.name}**, mas nenhum nome correspondeu às funções do painel. Use a seleção manual.",
                 ephemeral=True)
             return
-        summary = "\\n".join(f"• `{field}` → :{name}: (`{emoji_id}`)" for field, name, emoji_id in applied[:20])
+        summary = "\n".join(f"• `{field}` → :{name}: (`{emoji_id}`)" for field, name, emoji_id in applied[:20])
         await interaction.response.edit_message(
-            content=f"**Emojis configurados automaticamente** usando **{source.name}**. Aplicados: {len(applied)}.\\n{summary}",
+            content=f"**Emojis configurados automaticamente** usando **{source.name}**. Aplicados: {len(applied)}.\n{summary}",
             embed=preview(self.config), view=self)
 
     @discord.ui.button(label="Estilo dos botões", style=discord.ButtonStyle.secondary, row=2)
