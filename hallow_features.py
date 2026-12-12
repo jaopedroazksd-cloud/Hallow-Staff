@@ -361,7 +361,7 @@ async def antiraid(interaction:discord.Interaction,ativo:bool,limite:app_command
         await interaction.response.send_message("Você precisa de Gerenciar Servidor.",ephemeral=True); return
     with db() as con:
         con.execute("INSERT INTO hallow_feature_settings (guild_id,raid_enabled,raid_limit,raid_window,raid_alert_channel_id) VALUES (?,?,?,?,?) ON CONFLICT(guild_id) DO UPDATE SET raid_enabled=excluded.raid_enabled,raid_limit=excluded.raid_limit,raid_window=excluded.raid_window,raid_alert_channel_id=COALESCE(excluded.raid_alert_channel_id,hallow_feature_settings.raid_alert_channel_id)",(str(interaction.guild.id),int(ativo),limite,janela,str(canal_alertas.id) if canal_alertas else None))
-    await interaction.response.send_message(f"🛡️ Anti-raid **{'ativado' if ativo else 'desativado'}**. Limite: **{limite} entradas em {janela}s**.\nPor segurança, a primeira versão alerta a equipe e não expulsa membros automaticamente.",ephemeral=True)
+    await interaction.response.send_message(f"🛡️ Anti-raid **{'ativado' if ativo else 'desativado'}**. Limite de alerta de entrada: **{limite} membros em {janela}s**.\\n**Proteção automática:** kick por flood extremo; ban por flood distribuído em vários canais, spam repetitivo ou volume extremo combinado com menções em massa. Cargos da Staff, administradores e dono são isentos.",ephemeral=True)
 
 
 async def on_feature_member_join(member):
