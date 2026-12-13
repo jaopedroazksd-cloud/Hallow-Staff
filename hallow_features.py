@@ -364,6 +364,24 @@ async def antiraid(interaction:discord.Interaction,ativo:bool,limite:app_command
     await interaction.response.send_message(f"🛡️ Anti-raid **{'ativado' if ativo else 'desativado'}**. Limite de alerta de entrada: **{limite} membros em {janela}s**.\\n**Proteção automática:** kick por flood extremo; ban por flood distribuído em vários canais, spam repetitivo ou volume extremo combinado com menções em massa. Cargos da Staff, administradores e dono são isentos.",ephemeral=True)
 
 
+@app_commands.command(name="antiraid_desativar",description="Desativa imediatamente a proteção anti-raid")
+@app_commands.default_permissions(manage_guild=True)
+async def antiraid_desativar(interaction:discord.Interaction):
+    if not interaction.guild:
+        await interaction.response.send_message("Use este comando em um servidor.",ephemeral=True)
+        return
+    if not interaction.user.guild_permissions.manage_guild and interaction.user.id != interaction.guild.owner_id:
+        await interaction.response.send_message("Você precisa da permissão Gerenciar Servidor.",ephemeral=True)
+        return
+    with db() as con:
+        con.execute(
+            "INSERT INTO hallow_feature_settings (guild_id,raid_enabled,raid_limit,raid_window,raid_alert_channel_id) VALUES (?,0,8,20,NULL) "
+            "ON CONFLICT(guild_id) DO UPDATE SET raid_enabled=0",
+            (str(interaction.guild.id),)
+        )
+    await interaction.response.send_message("🔓 Anti-raid **desativado** neste servidor. Nenhuma ação automática anti-raid será aplicada.",ephemeral=True)
+
+
 async def on_feature_member_join(member):
     now=time.monotonic()
     window=RAID_WINDOWS[member.guild.id]
@@ -490,7 +508,7 @@ async def on_feature_message(message):
 
 def feature_commands():
     init_features()
-    return [GiveawayGroup(), perfil, sugestoes, sugestao_revisar, antiraid]
+    return [GiveawayGroup(), perfil, sugestoes, sugestao_revisar, antiraid, antiraid_desativar]
 
 
 def feature_views():
