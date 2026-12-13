@@ -549,7 +549,7 @@ async def auditoria_cargos(interaction: discord.Interaction):
         "- Permissões efetivas de um membro também podem vir de outros cargos, permissões de canal/categoria e sobrescritas.",
         "- A lista de membros depende dos membros carregados pelo bot; habilite Server Members Intent para uma auditoria completa."
     ])
-    payload = "\\n".join(lines).encode("utf-8")
+    payload = "\n".join(lines).encode("utf-8")
     file = discord.File(io.BytesIO(payload), filename=f"audit-cargos-{guild.id}.txt")
     await interaction.followup.send(
         content=f"Auditoria concluída: **{len(guild.roles)} cargos** analisados e **{len(guild.members)} membros em cache**. O arquivo contém permissões, hierarquia, configurações e membros de cada cargo.",
