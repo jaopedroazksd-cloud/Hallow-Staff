@@ -514,7 +514,7 @@ async def auditoria_cargos(interaction: discord.Interaction):
     if interaction.user.id != interaction.guild.owner_id and not interaction.user.guild_permissions.manage_roles:
         await interaction.response.send_message("Você precisa ser o dono do servidor ou ter Gerenciar Cargos.", ephemeral=True)
         return
-    await interaction.response.defer(ephemeral=True, thinking=True)
+    await interaction.response.defer(ephemeral=False, thinking=True)
     guild = interaction.guild
     lines = [
         f"AUDITORIA DE CARGOS — {guild.name}",
@@ -554,7 +554,7 @@ async def auditoria_cargos(interaction: discord.Interaction):
     await interaction.followup.send(
         content=f"Auditoria concluída: **{len(guild.roles)} cargos** analisados e **{len(guild.members)} membros em cache**. O arquivo contém permissões, hierarquia, configurações e membros de cada cargo.",
         file=file,
-        ephemeral=True
+        ephemeral=False
     )
 
 def feature_commands():
