@@ -13,8 +13,8 @@ from util import DB_PATH, eh_staff, eh_superior, iniciar_db, q, tem_cargo
 from boas_vindas import enviar_boas_vindas
 from hallow_ai import responder_hallow
 from control_api import iniciar_api, executar_comando_personalizado
-from hallow_features import feature_commands, feature_views, register_points, run_giveaway_scheduler, on_feature_member_join, on_feature_message
-from hallow_community import community_commands, process_community_message
+from hallow_features import feature_commands, feature_views, run_giveaway_scheduler, on_feature_member_join, on_feature_message
+from hallow_community import community_commands
 from hallow_ticket_builder import ticket_builder_commands, register_ticket_views
 from hallow_moderation import moderation_commands, process_moderation_prefix
 from hallow_server_config import server_config_commands
@@ -676,9 +676,6 @@ async def help_hallow(interaction: discord.Interaction):
     geral.add_field(
         name='🗓️ Ausências e avisos',
         value=(
-            '`/ausencia` — registra sua ausência (1 a 30 dias).\n'
-            '`/voltei` — encerra sua ausência.\n'
-            '`/ausencias` — consulta ausências ativas (superiores).\n'
             '`/aviso` — aplica aviso a um membro da staff (superiores).\n'
             '`/avisos` — consulta avisos.\n'
             '`/remover_aviso` — remove um aviso (superiores).\n'
@@ -836,7 +833,7 @@ async def config_resetar(interaction: discord.Interaction):
 
 
 
-COMANDOS = [config, *server_config_commands(), staff, ausencia, voltei, ausencias, aviso, avisos, remover_aviso, zerar_avisos, demitir, help_hallow] + COMANDOS_EXTRAS + feature_commands() + community_commands() + ticket_builder_commands() + moderation_commands() + aeth_commands()
+COMANDOS = [config, *server_config_commands(), staff, aviso, avisos, remover_aviso, zerar_avisos, demitir, help_hallow] + COMANDOS_EXTRAS + feature_commands() + ticket_builder_commands() + moderation_commands() + aeth_commands()
 
 
 # ============================================================
@@ -893,7 +890,6 @@ class Bot(discord.Client):
             return
         if await executar_comando_personalizado(message):
             return
-        await process_community_message(message)
         if self.user is not None and self.user in message.mentions:
             await responder_hallow(message, self.user)
 
