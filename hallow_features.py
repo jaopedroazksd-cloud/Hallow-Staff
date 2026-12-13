@@ -1,4 +1,5 @@
 import asyncio
+import io
 import random
 import sqlite3
 import time
@@ -504,9 +505,61 @@ async def on_feature_message(message):
             pass
 
 
+
+@app_commands.command(name="auditoria_cargos", description="Gera um relatório completo de cargos, permissões e membros")
+async def auditoria_cargos(interaction: discord.Interaction):
+    if not interaction.guild:
+        await interaction.response.send_message("Use este comando dentro de um servidor.", ephemeral=True)
+        return
+    if interaction.user.id != interaction.guild.owner_id and not interaction.user.guild_permissions.manage_roles:
+        await interaction.response.send_message("Você precisa ser o dono do servidor ou ter Gerenciar Cargos.", ephemeral=True)
+        return
+    await interaction.response.defer(ephemeral=True, thinking=True)
+    guild = interaction.guild
+    lines = [
+        f"AUDITORIA DE CARGOS — {guild.name}",
+        f"ID do servidor: {guild.id}",
+        f"Cargos analisados: {len(guild.roles)}",
+        f"Membros em cache: {len(guild.members)}",
+        "=" * 72,
+        ""
+    ]
+    for role in reversed(guild.roles):
+        members = sorted(role.members, key=lambda m: (m.display_name.casefold(), str(m.id)))
+        perms = [name.replace("_", " ").title() for name, enabled in role.permissions if enabled]
+        lines.extend([
+            f"CARGO: {role.name}",
+            f"ID: {role.id}",
+            f"Menção: <@&{role.id}>",
+            f"Cor: {str(role.color)}",
+            f"Posição na hierarquia: {role.position}",
+            f"Gerenciado por integração/bot: {'Sim' if role.managed else 'Não'}",
+            f"Mencionável: {'Sim' if role.mentionable else 'Não'}",
+            f"Administrador: {'SIM — acesso administrativo amplo' if role.permissions.administrator else 'Não'}",
+            f"Total de membros: {len(members)}",
+            "PERMISSÕES CONCEDIDAS:"
+        ])
+        lines.extend([f"  - {p}" for p in perms] if perms else ["  - Nenhuma permissão específica ativada"])
+        lines.append("MEMBROS:")
+        lines.extend([f"  - {m} | ID: {m.id}" for m in members] if members else ["  - Nenhum membro"])
+        lines.extend(["", "-" * 72, ""])
+    lines.extend([
+        "OBSERVAÇÕES:",
+        "- As permissões listadas são as permissões concedidas diretamente ao cargo.",
+        "- Permissões efetivas de um membro também podem vir de outros cargos, permissões de canal/categoria e sobrescritas.",
+        "- A lista de membros depende dos membros carregados pelo bot; habilite Server Members Intent para uma auditoria completa."
+    ])
+    payload = "\\n".join(lines).encode("utf-8")
+    file = discord.File(io.BytesIO(payload), filename=f"audit-cargos-{guild.id}.txt")
+    await interaction.followup.send(
+        content=f"Auditoria concluída: **{len(guild.roles)} cargos** analisados e **{len(guild.members)} membros em cache**. O arquivo contém permissões, hierarquia, configurações e membros de cada cargo.",
+        file=file,
+        ephemeral=True
+    )
+
 def feature_commands():
     init_features()
-    return [GiveawayGroup(), antiraid, antiraid_desativar]
+    return [GiveawayGroup(), antiraid, antiraid_desativar, auditoria_cargos]
 
 
 def feature_views():
