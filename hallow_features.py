@@ -508,7 +508,7 @@ async def on_feature_message(message):
 
 def feature_commands():
     init_features()
-    return [GiveawayGroup(), perfil, sugestoes, sugestao_revisar, antiraid, antiraid_desativar]
+    return [GiveawayGroup(), antiraid, antiraid_desativar]
 
 
 def feature_views():
