@@ -354,7 +354,6 @@ async def sugestao_revisar(interaction: discord.Interaction, numero: int, status
 
 @app_commands.command(name="antiraid",description="Ativa ou configura a proteção contra entradas em massa")
 @app_commands.describe(ativo="Ativar ou desativar",limite="Entradas para disparar alerta (3 a 30)",janela="Janela em segundos (5 a 120)",canal_alertas="Canal para alertas")
-@app_commands.default_permissions(manage_guild=True)
 async def antiraid(interaction:discord.Interaction,ativo:bool,limite:app_commands.Range[int,3,30]=8,janela:app_commands.Range[int,5,120]=20,canal_alertas:discord.TextChannel=None):
     if not interaction.guild: await interaction.response.send_message("Use em um servidor.",ephemeral=True); return
     if not interaction.user.guild_permissions.manage_guild and interaction.user.id!=interaction.guild.owner_id:
@@ -365,7 +364,6 @@ async def antiraid(interaction:discord.Interaction,ativo:bool,limite:app_command
 
 
 @app_commands.command(name="antiraid_desativar",description="Desativa imediatamente a proteção anti-raid")
-@app_commands.default_permissions(manage_guild=True)
 async def antiraid_desativar(interaction:discord.Interaction):
     if not interaction.guild:
         await interaction.response.send_message("Use este comando em um servidor.",ephemeral=True)
