@@ -8,9 +8,9 @@ import discord
 from discord import app_commands
 from util import cargos_superiores_ids
 
-ROTEIA_URL = "https://api.roteia.ai/v1/chat/completions"
-ROTEIA_API_KEY = os.getenv("ROTEIA_API_KEY")
-ROTEIA_MODEL = "deepseek/deepseek-v4-flash"
+GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
+GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
 
 TASK_WORDS = re.compile(
     r"\b(cria|crie|criar|faz|faça|fazer|apaga|apague|exclui|exclua|remove|remova|"
@@ -195,8 +195,8 @@ def _missing(perms, names):
     return [name for name in names if not getattr(perms, name, False)]
 
 async def _interpret(text, guild=None, system_prompt=None):
-    if not ROTEIA_API_KEY:
-        raise RuntimeError("A variável ROTEIA_API_KEY não está configurada no Railway.")
+    if not GROQ_API_KEY:
+        raise RuntimeError("A variável GROQ_API_KEY não está configurada no Railway.")
     context = ""
     if guild is not None:
         categories = [c.name for c in guild.categories]
@@ -210,7 +210,7 @@ async def _interpret(text, guild=None, system_prompt=None):
         configured_admins = [{"name": guild.get_role(rid).name, "id": rid} for rid in admin_ids if guild.get_role(rid)]
         context = "\n\nCONTEXTO REAL DO SERVIDOR:\n" + json.dumps({"categories":categories,"channels":channels,"members":members,"roles":roles,"configured_admin_roles":configured_admins},ensure_ascii=False)
 
-    headers = {"Authorization": f"Bearer {ROTEIA_API_KEY}", "Content-Type":"application/json"}
+    headers = {"Authorization": f"Bearer {GROQ_API_KEY}", "Content-Type":"application/json"}
     last_json_error = None
     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=90)) as session:
         for attempt in range(2):
@@ -218,7 +218,7 @@ async def _interpret(text, guild=None, system_prompt=None):
             if attempt:
                 retry_note = "\n\nCORREÇÃO OBRIGATÓRIA: sua resposta anterior veio como JSON inválido/incompleto. Gere novamente do zero. Responda SOMENTE JSON válido, sem Markdown. Não corte strings, não use quebras de linha dentro de strings e escape aspas internas. Seja econômico nos textos de descrição, mas preserve todas as categorias, cargos e canais solicitados. Confira mentalmente que todos os colchetes e chaves foram fechados."
             payload = {
-                "model": ROTEIA_MODEL,
+                "model": GROQ_MODEL,
                 "messages": [
                     {"role":"system","content":(system_prompt or SYSTEM) + retry_note},
                     {"role":"user","content":str(text)[:2200]+context}
@@ -226,12 +226,12 @@ async def _interpret(text, guild=None, system_prompt=None):
                 "max_tokens":2200,
                 "temperature":0
             }
-            async with session.post(ROTEIA_URL, headers=headers, json=payload) as response:
+            async with session.post(GROQ_URL, headers=headers, json=payload) as response:
                 data = await response.json(content_type=None)
                 if response.status == 402:
-                    raise RuntimeError("A Roteia recusou a solicitação por saldo ou limite da campanha (HTTP 402). Verifique a cota promocional.")
+                    raise RuntimeError("A Groq recusou a solicitação por saldo ou limite da campanha (HTTP 402). Verifique a cota promocional.")
                 if response.status >= 400:
-                    raise RuntimeError(f"API da Roteia recusou a solicitação (HTTP {response.status}): {str(data)[:250]}")
+                    raise RuntimeError(f"API da Groq recusou a solicitação (HTTP {response.status}): {str(data)[:250]}")
             raw = data.get("choices", [{}])[0].get("message", {}).get("content")
             if isinstance(raw, list):
                 raw = "".join(p.get("text","") for p in raw if isinstance(p,dict))
@@ -1558,19 +1558,19 @@ def _aeth_fallback_modules(tipo,requisitos):
     return {k for k,v in rules.items() if any(word in text for word in v)}
 
 async def _aeth_ai_modules(tipo,requisitos):
-    if not ROTEIA_API_KEY: raise RuntimeError("ROTEIA_API_KEY nao configurada.")
+    if not GROQ_API_KEY: raise RuntimeError("GROQ_API_KEY nao configurada.")
     system=("Escolha ate 6 modulos extras para um servidor Discord. Responda SOMENTE JSON: "
             "{\"modules\":[\"gaming\",\"events\"]}. IDs: "+", ".join(AETH_MODULES)+
             ". Os modulos basicos sao automaticos. Nao gere canais nem cargos.")
-    headers={"Authorization":f"Bearer {ROTEIA_API_KEY}","Content-Type":"application/json"}
+    headers={"Authorization":f"Bearer {GROQ_API_KEY}","Content-Type":"application/json"}
     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=35)) as session:
         for attempt in range(2):
-            payload={"model":ROTEIA_MODEL,"messages":[{"role":"system","content":system},
+            payload={"model":GROQ_MODEL,"messages":[{"role":"system","content":system},
                      {"role":"user","content":f"Tipo: {str(tipo)[:100]}. Requisitos: {str(requisitos)[:1200]}"}],
                      "max_tokens":350,"temperature":0}
-            async with session.post(ROTEIA_URL,headers=headers,json=payload) as response:
+            async with session.post(GROQ_URL,headers=headers,json=payload) as response:
                 data=await response.json(content_type=None)
-                if response.status>=400: raise RuntimeError(f"Roteia HTTP {response.status}")
+                if response.status>=400: raise RuntimeError(f"Groq HTTP {response.status}")
             raw=data.get("choices",[{}])[0].get("message",{}).get("content")
             if isinstance(raw,list): raw="".join(p.get("text","") for p in raw if isinstance(p,dict))
             if not isinstance(raw,str): continue
