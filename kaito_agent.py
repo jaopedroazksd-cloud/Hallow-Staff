@@ -1376,8 +1376,53 @@ async def _execute(guild, action, actor):
         return "CARGOS (maior hierarquia primeiro):\\n"+"\\n".join(f"{role.name} | posição {role.position} | ID {role.id}" for role in reversed(guild.roles) if not role.managed)[:3500]
     if kind=="find_member":
         member=await _find_member(guild,action.get("member"))
-        if member is None: raise RuntimeError("Não encontrei esse membro. Use menção, ID ou nome exato.")
-        return f"Membro: {member} | apelido: {member.display_name} | ID: {member.id} | cargo mais alto: {member.top_role.name} | entrou: {member.joined_at} | conta criada: {member.created_at} | timeout: {member.is_timed_out()}"
+        if member is None: raise RuntimeError("Não encontrei esse membro neste servidor. Confirme o ID, menção ou nome.")
+        roles=[r for r in reversed(member.roles) if not r.is_default()]
+        permissions=[name for name in ("administrator","manage_guild","manage_channels","manage_roles","manage_messages","view_audit_log","kick_members","ban_members","moderate_members","manage_nicknames","mention_everyone") if getattr(member.guild_permissions,name,False)]
+        return (
+            f"MEMBRO LOCALIZADO: {member} | nome: {member.name} | apelido: {member.display_name} | ID: {member.id}\\n"
+            f"Bot: {'sim' if member.bot else 'não'} | entrou no servidor: {member.joined_at} | conta criada: {member.created_at}\\n"
+            f"Cargos: {', '.join(r.name for r in roles) or 'nenhum'} | cargo mais alto: {member.top_role.name}\\n"
+            f"Permissões agregadas: {', '.join(permissions) or 'permissões comuns'} | timeout ativo: {'sim' if member.is_timed_out() else 'não'}"
+        )
+    if kind=="list_members":
+        limit=max(1,min(50,int(action.get("limit") or 25)))
+        query=str(action.get("query") or "").casefold().strip()
+        role=_find_role(guild,action.get("role_name")) if action.get("role_name") else None
+        if action.get("role_name") and role is None:
+            raise RuntimeError("O cargo usado como filtro não existe neste servidor.")
+        members=list(guild.members)
+        complete=os.getenv("INTENT_MEMBROS")=="1"
+        if complete:
+            members=[]
+            async for item in guild.fetch_members(limit=limit):
+                members.append(item)
+        if role:
+            members=[m for m in members if role in m.roles]
+        if query:
+            members=[m for m in members if query in m.name.casefold() or query in m.display_name.casefold()]
+        members=members[:limit]
+        if not members:
+            return "Nenhum membro corresponde aos filtros informados."
+        lines=[f"• {m.display_name} (@{m.name}) | ID: {m.id} | maior cargo: {m.top_role.name}" for m in members]
+        note="" if complete else "\\nNota: lista limitada aos membros atualmente em cache. Ative Server Members Intent e INTENT_MEMBROS=1 para consultar a lista completa."
+        return f"MEMBROS ({len(members)} exibidos):\\n"+"\\n".join(lines)+note
+    if kind=="get_member_roles":
+        member=await _find_member(guild,action.get("member"))
+        if member is None: raise RuntimeError("Membro não encontrado neste servidor.")
+        roles=[r for r in reversed(member.roles) if not r.is_default()]
+        return f"CARGOS DE {member.display_name} ({member.id}):\\n"+("\\n".join(f"• {r.name} | ID {r.id} | posição {r.position}" for r in roles) or "Nenhum cargo adicional.")
+    if kind=="get_guild_info":
+        bot_member=guild.me
+        perms=[name for name in ("administrator","manage_guild","manage_channels","manage_roles","manage_messages","view_audit_log","kick_members","ban_members","moderate_members","manage_nicknames","send_messages","view_channel") if bot_member and getattr(bot_member.guild_permissions,name,False)]
+        owner=guild.get_member(guild.owner_id) if guild.owner_id else None
+        return (
+            f"SERVIDOR: {guild.name} | ID: {guild.id}\\n"
+            f"Proprietário: {owner or guild.owner_id} | criado em: {guild.created_at}\\n"
+            f"Membros: {guild.member_count} | cargos: {len(guild.roles)} | categorias: {len(guild.categories)} | canais: {len(guild.channels)}\\n"
+            f"Nível de boost: {guild.premium_tier} | boosts: {guild.premium_subscription_count or 0}\\n"
+            f"Permissões atuais do Kaito: {', '.join(perms) or 'limitadas'}"
+        )
     if kind=="get_channel_info":
         ch=_find_channel(guild,action.get("channel_name"))
         if ch is None: raise RuntimeError("Canal não encontrado.")
@@ -1545,9 +1590,19 @@ async def process_kaito_agent(message):
     try:
         normalized = unicodedata.normalize("NFKD", text.lower()).encode("ascii", "ignore").decode()
         member_mention = re.search(r"<@!?(\d+)>", text)
-        member_lookup_verb = re.search(r"\b(procura|procure|procurar|pesquisa|pesquise|pesquisar|busca|busque|buscar|encontre|encontrar|localiza|localize|localizar)\b", normalized)
-        if member_mention and member_lookup_verb:
-            interpreted = {"action":"find_member","member":member_mention.group(0)}
+        member_id = re.search(r"(?<!\d)(\d{17,20})(?!\d)", text)
+        member_lookup_verb = re.search(r"\b(procura|procure|procurar|pesquisa|pesquise|pesquisar|busca|busque|buscar|encontre|encontrar|localiza|localize|localizar|consulta|consultar|identifica|identificar|quem e|quem é)\b", normalized)
+        ban_verb = re.search(r"\b(ban|bane|banir|banimento|banimento|bani)\b", normalized)
+        if ban_verb and (member_id or member_mention):
+            target = member_mention.group(0) if member_mention else member_id.group(1)
+            interpreted = {"action":"ban_member","member":target,"reason":"Banimento solicitado pelo administrador via Kaito"}
+        elif (member_mention or member_id) and member_lookup_verb:
+            target = member_mention.group(0) if member_mention else member_id.group(1)
+            interpreted = {"action":"find_member","member":target}
+        elif re.search(r"\b(servidor|guild)\b", normalized) and re.search(r"\b(info|informacoes|informação|dados|resumo|detalhes)\b", normalized):
+            interpreted = {"action":"get_guild_info"}
+        elif re.search(r"\b(membros?|users?)\b", normalized) and re.search(r"\b(lista|listar|mostra|mostrar|consulta|consultar|quais|quem)\b", normalized):
+            interpreted = {"action":"list_members","limit":25}
         elif re.search(r"\b(cargos?|roles?)\b", normalized) and re.search(r"\b(lista|listar|mostra|mostrar|veja|ver|consulta|consultar|quais|todos?)\b", normalized):
             interpreted = {"action":"list_roles"}
         elif re.search(r"\b(canais?|categorias?)\b", normalized) and re.search(r"\b(lista|listar|mostra|mostrar|veja|ver|consulta|consultar|quais|todos?)\b", normalized):
@@ -1570,7 +1625,7 @@ async def process_kaito_agent(message):
         await message.reply(f"Entendi o objetivo. Só preciso confirmar um detalhe para não alterar o item errado: **{question or 'Qual detalhe está faltando?'}**",mention_author=False)
         return True
     _PENDING_KAITO.pop(key,None)
-    read_only={"list_channels","list_roles","find_member","get_channel_info","recent_messages"}
+    read_only={"list_channels","list_roles","find_member","list_members","get_member_roles","get_guild_info","get_channel_info","recent_messages"}
     if all(a.get("action") in read_only for a in actions):
         outputs=[]
         for action in actions:
@@ -1597,7 +1652,7 @@ async def process_kaito_agent(message):
             labels={"manage_channels":"Gerenciar Canais","manage_roles":"Gerenciar Cargos","manage_messages":"Gerenciar Mensagens","send_messages":"Enviar Mensagens","manage_nicknames":"Gerenciar Apelidos","kick_members":"Expulsar Membros","ban_members":"Banir Membros","moderate_members":"Moderar Membros"}
             await message.reply("Para uma das etapas, sua conta precisa da permissão **"+labels.get(needed,needed)+"**. Nenhuma alteração foi feita.",mention_author=False)
             return True
-        read_only_actions={"list_channels","list_roles","find_member","get_channel_info","recent_messages"}
+        read_only_actions={"list_channels","list_roles","find_member","list_members","get_member_roles","get_guild_info","get_channel_info","recent_messages"}
         required=[] if action.get("action") in read_only_actions else (["manage_channels","manage_roles"] if action.get("action") in ("create_private_text_channel","build_server") else ([needed] if needed and needed!="manage_guild" else []))
         err=_bot_permission_error(message.guild,required)
         if err:
