@@ -7,6 +7,7 @@ import aiohttp
 import discord
 from discord import app_commands
 from util import cargos_superiores_ids
+from conhecimento_servidor import montar_conhecimento
 
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
@@ -198,19 +199,19 @@ def _specialist_prompt(text):
     normalized = unicodedata.normalize("NFKD", str(text or "").casefold()).encode("ascii", "ignore").decode()
     specialist = "administração geral"
     guidance = "Entenda o objetivo completo, divida dependências em etapas e não faça nada além do pedido."
-    if re.search(r"\\b(ban|bane|banir|expuls|kick|timeout|mute|silenc|spam|raid|ataque|denuncia|modera)\\w*\\b", normalized):
+    if re.search(r"\b(ban|bane|banir|expuls|kick|timeout|mute|silenc|spam|raid|ataque|denuncia|modera)\\w*\b", normalized):
         specialist = "moderação e segurança"
         guidance = "Avalie alvo, evidências, motivo e gravidade. Nunca proponha banimento sem alvo inequívoco e motivo; punições continuam sujeitas à confirmação humana."
-    elif re.search(r"\\b(canal|categoria|estrutura|servidor|organiza|organizar|cria|criar|monta|montar)\\w*\\b", normalized):
+    elif re.search(r"\b(canal|categoria|estrutura|servidor|organiza|organizar|cria|criar|monta|montar)\\w*\b", normalized):
         specialist = "arquitetura e organização do servidor"
         guidance = "Considere categorias existentes, evite duplicatas, respeite a organização atual e planeje dependências na ordem correta."
-    elif re.search(r"\\b(permiss|acesso|privad|public|cargo|hierarquia|visivel|visualizar)\\w*\\b", normalized):
+    elif re.search(r"\b(permiss|acesso|privad|public|cargo|hierarquia|visivel|visualizar)\\w*\b", normalized):
         specialist = "permissões e hierarquia"
         guidance = "Verifique hierarquia, permissões do solicitante e do bot, não amplie acesso além do solicitado e preserve cargos superiores/protegidos."
-    elif re.search(r"\\b(mensagem|anuncio|anunciar|aviso|comunicado|manda|enviar|envia)\\w*\\b", normalized):
+    elif re.search(r"\b(mensagem|anuncio|anunciar|aviso|comunicado|manda|enviar|envia)\\w*\b", normalized):
         specialist = "comunicação da comunidade"
         guidance = "Confirme canal e conteúdo; nunca publique em canais comerciais pagos ou privados sem autorização explícita."
-    return SYSTEM + f"\\n\\nESPECIALISTA ATIVO: {specialist}.\\nORIENTAÇÃO DO ESPECIALISTA: {guidance}\\nUse apenas as ferramentas listadas no prompt base; não invente ferramentas ou permissões."
+    return SYSTEM + f"\n\nESPECIALISTA ATIVO: {specialist}.\nORIENTAÇÃO DO ESPECIALISTA: {guidance}\nUse apenas as ferramentas listadas no prompt base; não invente ferramentas ou permissões."
 
 
 async def _interpret(text, guild=None, system_prompt=None):
@@ -228,6 +229,8 @@ async def _interpret(text, guild=None, system_prompt=None):
             admin_ids = set()
         configured_admins = [{"name": guild.get_role(rid).name, "id": rid} for rid in admin_ids if guild.get_role(rid)]
         context = "\n\nCONTEXTO REAL DO SERVIDOR:\n" + json.dumps({"categories":categories,"channels":channels,"members":members,"roles":roles,"configured_admin_roles":configured_admins},ensure_ascii=False)
+        # Anexa inventário vivo com categorias, permissões de cargos e capacidades do bot.
+        context += "\n\nINVENTÁRIO VIVO DO SERVIDOR:\n" + montar_conhecimento(guild)[:7000]
 
     headers = {"Authorization": f"Bearer {GROQ_API_KEY}", "Content-Type":"application/json"}
     last_json_error = None
