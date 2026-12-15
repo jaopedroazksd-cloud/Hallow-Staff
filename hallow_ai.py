@@ -11,7 +11,7 @@ from util import q
 from conhecimento_servidor import montar_conhecimento
 
 TOKIA_API_KEY = os.getenv("TOKIA_API_KEY")
-TOKIA_MODEL = os.getenv("TOKIA_MODEL", "openrouter/meta/muse-ember-1.1:free")
+TOKIA_CHAT_MODEL = os.getenv("TOKIA_CHAT_MODEL", os.getenv("TOKIA_MODEL", "test-free"))
 TOKIA_URL = os.getenv("TOKIA_BASE_URL", "https://api.usetokia.com/v1").rstrip("/") + "/chat/completions"
 SYSTEM_PROMPT = (
     "Você é Hallow, uma IA do servidor Discord. "
@@ -121,7 +121,7 @@ async def gerar_config_ticket(pedido, guild_name="servidor", current_config=None
     if isinstance(current_config, dict):
         safe = {"title": str(current_config.get("title", ""))[:100], "description": str(current_config.get("description", ""))[:900], "footer": str(current_config.get("footer", ""))[:150], "color": str(current_config.get("color", ""))[:7], "layout": str(current_config.get("layout", "select")), "categories": [{"label": str(x.get("label", ""))[:80], "description": str(x.get("description", ""))[:90]} for x in current_config.get("categories", [])[:8] if isinstance(x, dict)]}
         context = "\nConfiguração atual para refinar:\n" + json.dumps(safe, ensure_ascii=False)
-    payload = {"model": TOKIA_MODEL, "messages": [{"role": "system", "content": system}, {"role": "user", "content": f"Servidor: {str(guild_name)[:100]}\nPedido: {str(pedido)[:1800]}{context}"}], "max_tokens": 1000, "temperature": 0.45}
+    payload = {"model": TOKIA_CHAT_MODEL, "messages": [{"role": "system", "content": system}, {"role": "user", "content": f"Servidor: {str(guild_name)[:100]}\nPedido: {str(pedido)[:1800]}{context}"}], "max_tokens": 1000, "temperature": 0.45}
     headers = {"Authorization": f"Bearer {TOKIA_API_KEY}", "Content-Type": "application/json"}
     timeout = aiohttp.ClientTimeout(total=55)
     async with aiohttp.ClientSession(timeout=timeout) as session:
@@ -206,7 +206,7 @@ async def responder_hallow(message, bot_user):
             })
 
         payload = {
-            "model": TOKIA_MODEL,
+            "model": TOKIA_CHAT_MODEL,
             "messages": mensagens,
             "max_tokens": 900,
             "temperature": 0.7,
@@ -251,7 +251,9 @@ async def responder_hallow(message, bot_user):
                     if finish_reason == "length":
                         print("[Hallow AI] Resposta atingiu o limite de saída configurado.")
                     if not resposta:
-                        print(f"Tokia API: resposta sem conteúdo ou formato inesperado: {data}")
+                        choice = data.get("choices", [{}])[0] if isinstance(data, dict) else {}
+                        message_data = choice.get("message", {}) if isinstance(choice, dict) else {}
+                        print(f"[Hallow AI] Resposta sem texto: model={data.get('model') if isinstance(data, dict) else None}, finish_reason={choice.get('finish_reason') if isinstance(choice, dict) else None}, message_fields={list(message_data.keys()) if isinstance(message_data, dict) else []}")
                         resposta = "⚠️ O modelo não retornou texto nesta tentativa. Tente novamente."
         except (aiohttp.ClientError, asyncio.TimeoutError) as erro:
             print(f"Falha na API Tokia: {erro}")
