@@ -9,7 +9,7 @@ from discord import app_commands
 from util import cargos_superiores_ids
 from conhecimento_servidor import montar_conhecimento
 
-TOKIA_URL = "https://api.Tokia.com/openai/v1/chat/completions"
+TOKIA_URL = os.getenv("TOKIA_BASE_URL", "https://api.usetokia.com/v1").rstrip("/") + "/chat/completions"
 TOKIA_API_KEY = os.getenv("TOKIA_API_KEY")
 TOKIA_MODEL = os.getenv("TOKIA_MODEL", "openrouter/meta/muse-ember-1.1:free")
 
