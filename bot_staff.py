@@ -2,6 +2,8 @@ import os
 import time
 import re
 import asyncio
+import hashlib
+from collections import defaultdict, deque
 from typing import Optional
 
 import discord
@@ -73,6 +75,116 @@ def nome_base(nome):
         if nome.startswith(prefixo):
             return nome[len(prefixo):]
     return nome
+
+
+# Inteligência de ameaças: janelas curtas por servidor, sem misturar comunidades.
+_THREAT_USERS = defaultdict(lambda: {"messages": deque(), "last_log": 0.0, "last_timeout": 0.0})
+_THREAT_JOINS = defaultdict(deque)
+_THREAT_RAID_MESSAGES = defaultdict(deque)
+
+
+def _threat_protected(member, guild):
+    if member.id == guild.owner_id or member.guild_permissions.administrator:
+        return True
+    try:
+        protected_ids = cargos_superiores_ids(guild.id)
+    except Exception:
+        protected_ids = set()
+    return any(role.id in protected_ids for role in member.roles)
+
+
+async def registrar_entrada_ameaca(member):
+    """Registra entradas recentes para correlação de possíveis raids."""
+    now = time.monotonic()
+    joins = _THREAT_JOINS[member.guild.id]
+    joins.append((now, member.id, (discord.utils.utcnow() - member.created_at).total_seconds()))
+    while joins and now - joins[0][0] > 30:
+        joins.popleft()
+
+
+async def processar_inteligencia_ameacas(message):
+    """Classifica spam com sinais combinados; volume isolado nunca gera punição."""
+    if message.guild is None or message.author.bot or message.webhook_id:
+        return
+    guild = message.guild
+    member = message.author
+    now = time.monotonic()
+    state = _THREAT_USERS[(guild.id, member.id)]
+    content = (message.content or "").strip().casefold()
+    signature = hashlib.sha256(content.encode("utf-8", "ignore")).hexdigest() if content else ""
+    mass_mention = bool(message.mention_everyone)
+    mention_count = len(message.mentions) + (5 if mass_mention else 0)
+    state["messages"].append((now, signature, mention_count, mass_mention, message.channel.id))
+    while state["messages"] and now - state["messages"][0][0] > 20:
+        state["messages"].popleft()
+    recent = list(state["messages"])
+    fast = [item for item in recent if now - item[0] <= 8]
+    repeated = max((sum(1 for item in recent if item[1] == sig) for sig in {item[1] for item in recent if item[1]}), default=0)
+    mentions = sum(item[2] for item in fast)
+    mass_count = sum(1 for item in fast if item[3])
+    signals = {
+        "volume": len(fast) >= 10,
+        "repetition": repeated >= 4,
+        "mention_attack": mentions >= 8,
+        "mass_mentions": mass_count >= 2,
+    }
+    active = sum(bool(value) for value in signals.values())
+
+    # Incidente leve: registra para análise, sem punir automaticamente.
+    if active == 1 and (len(fast) >= 8 or repeated >= 3):
+        if now - state["last_log"] > 90:
+            state["last_log"] = now
+            await registrar_log(guild, f"🟡 **Sinal de spam acidental/incipiente** em {message.channel.mention}: {member.mention} ({member.id}). Sinais: {', '.join(k for k,v in signals.items() if v)}. Nenhuma punição automática.")
+        return
+
+    if active >= 2 and not _threat_protected(member, guild):
+        bot_member = guild.me
+        can_timeout = bool(bot_member and bot_member.guild_permissions.moderate_members)
+        below_bot = bool(bot_member and member.top_role < bot_member.top_role)
+        high_confidence = (
+            (signals["volume"] and signals["repetition"]) or
+            (signals["volume"] and signals["mention_attack"] and mass_count >= 1) or
+            (signals["repetition"] and signals["mass_mentions"])
+        )
+        if high_confidence and can_timeout and below_bot and now - state["last_timeout"] > 300:
+            try:
+                from datetime import timedelta
+                await member.timeout(timedelta(minutes=5), reason="Hallow Threat Intelligence: spam abusivo confirmado por sinais combinados")
+                state["last_timeout"] = now
+                await registrar_log(guild, f"🟠 **Spam abusivo contido:** {member.mention} ({member.id}) recebeu timeout de 5 minutos em {message.channel.mention}. Evidências: {', '.join(k for k,v in signals.items() if v)}; {len(fast)} mensagens/8s; {repeated} repetições; {mentions} menções.")
+            except discord.HTTPException as error:
+                await registrar_log(guild, f"⚠️ Ameaça detectada em {member} ({member.id}), mas o timeout automático falhou: {error}.")
+        elif now - state["last_log"] > 90:
+            state["last_log"] = now
+            await registrar_log(guild, f"🟠 **Comportamento suspeito para revisão:** {member.mention} ({member.id}) em {message.channel.mention}. Evidências: {', '.join(k for k,v in signals.items() if v)}. Sem punição automática por falta de confiança/permissão.")
+
+    # Correlação de raid: exige vários ingressos recentes, contas novas e ataque coordenado.
+    joins = _THREAT_JOINS[guild.id]
+    while joins and now - joins[0][0] > 30:
+        joins.popleft()
+    recent_new_ids = {uid for joined_at, uid, age in joins if age <= 7 * 86400 and now - joined_at <= 30}
+    raid_messages = _THREAT_RAID_MESSAGES[guild.id]
+    if member.id in recent_new_ids and (mass_mention or len(message.mentions) >= 5 or repeated >= 3):
+        raid_messages.append((now, member.id, message.channel.id, signature, mass_mention, len(message.mentions), repeated))
+    while raid_messages and now - raid_messages[0][0] > 20:
+        raid_messages.popleft()
+    attackers = {item[1] for item in raid_messages if item[1] in recent_new_ids and (item[4] or item[5] >= 5 or item[6] >= 3)}
+    raid_channels = {item[2] for item in raid_messages if item[1] in attackers}
+    raid_confirmed = len(recent_new_ids) >= 5 and len(attackers) >= 3 and len(raid_channels) == 1
+    if raid_confirmed and guild.me and guild.me.guild_permissions.ban_members:
+        channel_id = next(iter(raid_channels))
+        banned = []
+        for attacker_id in list(attackers):
+            target = guild.get_member(attacker_id)
+            if target is None or _threat_protected(target, guild) or target.top_role >= guild.me.top_role:
+                continue
+            try:
+                await guild.ban(target, reason="Hallow Threat Intelligence: ataque coordenado/raid confirmado", delete_message_days=1)
+                banned.append(f"{target} ({target.id})")
+            except discord.HTTPException:
+                continue
+        if banned:
+            await registrar_log(guild, f"🔴 **Raid coordenado confirmado** no canal <#{channel_id}>. Contas novas envolvidas: {len(recent_new_ids)}; atacantes identificados: {len(attackers)}. Banidos: {', '.join(banned[:8])}.")
 
 
 async def registrar_log(guild, content=None, embed=None):
@@ -884,6 +996,7 @@ class Bot(discord.Client):
         if message.author.bot:
             return
         await on_feature_message(message)
+        await processar_inteligencia_ameacas(message)
         if await process_moderation_prefix(message):
             return
         if await process_kaito_agent(message):
@@ -894,6 +1007,7 @@ class Bot(discord.Client):
             await responder_hallow(message, self.user)
 
     async def on_member_join(self, member: discord.Member):
+        await registrar_entrada_ameaca(member)
         await on_feature_member_join(member)
         await enviar_boas_vindas(member)
 
