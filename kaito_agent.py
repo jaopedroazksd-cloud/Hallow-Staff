@@ -199,16 +199,16 @@ def _specialist_prompt(text):
     normalized = unicodedata.normalize("NFKD", str(text or "").casefold()).encode("ascii", "ignore").decode()
     specialist = "administração geral"
     guidance = "Entenda o objetivo completo, divida dependências em etapas e não faça nada além do pedido."
-    if re.search(r"\b(ban|bane|banir|expuls|kick|timeout|mute|silenc|spam|raid|ataque|denuncia|modera)\\w*\b", normalized):
+    if re.search(r"\b(ban|bane|banir|expuls|kick|timeout|mute|silenc|spam|raid|ataque|denuncia|modera)\w*\b", normalized):
         specialist = "moderação e segurança"
         guidance = "Avalie alvo, evidências, motivo e gravidade. Nunca proponha banimento sem alvo inequívoco e motivo; punições continuam sujeitas à confirmação humana."
-    elif re.search(r"\b(canal|categoria|estrutura|servidor|organiza|organizar|cria|criar|monta|montar)\\w*\b", normalized):
+    elif re.search(r"\b(canal|categoria|estrutura|servidor|organiza|organizar|cria|criar|monta|montar)\w*\b", normalized):
         specialist = "arquitetura e organização do servidor"
         guidance = "Considere categorias existentes, evite duplicatas, respeite a organização atual e planeje dependências na ordem correta."
-    elif re.search(r"\b(permiss|acesso|privad|public|cargo|hierarquia|visivel|visualizar)\\w*\b", normalized):
+    elif re.search(r"\b(permiss|acesso|privad|public|cargo|hierarquia|visivel|visualizar)\w*\b", normalized):
         specialist = "permissões e hierarquia"
         guidance = "Verifique hierarquia, permissões do solicitante e do bot, não amplie acesso além do solicitado e preserve cargos superiores/protegidos."
-    elif re.search(r"\b(mensagem|anuncio|anunciar|aviso|comunicado|manda|enviar|envia)\\w*\b", normalized):
+    elif re.search(r"\b(mensagem|anuncio|anunciar|aviso|comunicado|manda|enviar|envia)\w*\b", normalized):
         specialist = "comunicação da comunidade"
         guidance = "Confirme canal e conteúdo; nunca publique em canais comerciais pagos ou privados sem autorização explícita."
     return SYSTEM + f"\n\nESPECIALISTA ATIVO: {specialist}.\nORIENTAÇÃO DO ESPECIALISTA: {guidance}\nUse apenas as ferramentas listadas no prompt base; não invente ferramentas ou permissões."
