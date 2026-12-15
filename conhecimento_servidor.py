@@ -96,9 +96,28 @@ def montar_conhecimento(guild):
     for _, _, linha in sorted(canais):
         linhas.append(linha)
 
-    linhas.extend(["", "CARGOS DO SERVIDOR (nome e ID consultados diretamente do Discord):"])
+    linhas.extend(["", "CATEGORIAS E ORGANIZAÇÃO DO SERVIDOR:"])
+    for categoria in sorted(guild.categories, key=lambda item: item.position):
+        canais_categoria = [c for c in guild.channels if getattr(c, "category_id", None) == categoria.id]
+        linhas.append(f"- {categoria.name} | ID: {categoria.id} | canais: {len(canais_categoria)}")
+        for canal in sorted(canais_categoria, key=lambda item: item.position):
+            tipo_canal = canal.__class__.__name__.replace("Channel", "").lower()
+            linhas.append(f"  • {canal.name} | tipo: {tipo_canal} | ID: {canal.id}")
+
+    linhas.extend(["", "CARGOS DO SERVIDOR (nome, ID, posição e permissões relevantes consultados diretamente do Discord):"])
     for cargo in sorted((r for r in guild.roles if not r.is_default()), key=lambda r: r.position, reverse=True):
-        linhas.append(f"- {cargo.name} | ID: {cargo.id}")
+        p = cargo.permissions
+        permissoes = [nome for nome in ("administrator","manage_guild","manage_channels","manage_roles","manage_messages","manage_webhooks","kick_members","ban_members","moderate_members","manage_nicknames","view_audit_log","mention_everyone") if getattr(p,nome,False)]
+        linhas.append(f"- {cargo.name} | ID: {cargo.id} | posição: {cargo.position} | permissões: {', '.join(permissoes) if permissoes else 'padrão/limitadas'}")
+
+    linhas.extend(["", "RESUMO DO SERVIDOR:"])
+    linhas.append(f"- Membros: {guild.member_count if guild.member_count is not None else 'contagem indisponível'}")
+    linhas.append(f"- Cargos: {len(guild.roles)} | Categorias: {len(guild.categories)} | Canais: {len(guild.channels)}")
+    bot_member = guild.me
+    if bot_member:
+        bot_perms = bot_member.guild_permissions
+        permitidas = [nome for nome in ("administrator","manage_guild","manage_channels","manage_roles","manage_messages","kick_members","ban_members","moderate_members","view_audit_log","send_messages","view_channel") if getattr(bot_perms,nome,False)]
+        linhas.append(f"- Permissões globais atuais do Hallow: {', '.join(permitidas) if permitidas else 'limitadas'}")
 
     linhas.extend(["", "TAGS CONFIGURADAS DA STAFF:"])
     for tag, role_id in TAGS:
