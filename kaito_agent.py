@@ -372,7 +372,8 @@ class KaitoActionView(discord.ui.View):
                     verified=await _verify_action(interaction.guild,action)
                     if not verified:
                         raise RuntimeError("O Discord aceitou a solicitação, mas a verificação posterior não confirmou o estado esperado.")
-                    results.append(f"✅ **Etapa {index} (executada e verificada):** {result}")
+                    status = "executada e verificada" if verified is True else "executada"
+                    results.append(f"✅ **Etapa {index} ({status}):** {result}")
                     if action.get("action")=="build_server" and action.get("integration_warning"):
                         results.append("ℹ️ "+str(action["integration_warning"]))
                 except Exception as error:
@@ -1394,17 +1395,24 @@ async def _execute(guild, action, actor):
         role=_find_role(guild,action.get("role_name")) if action.get("role_name") else None
         if action.get("role_name") and role is None:
             raise RuntimeError("O cargo usado como filtro não existe neste servidor.")
-        members=list(guild.members)
         complete=os.getenv("INTENT_MEMBROS")=="1"
+        members=[]
         if complete:
-            members=[]
-            async for item in guild.fetch_members(limit=limit):
+            async for item in guild.fetch_members(limit=None):
+                if role and role not in item.roles:
+                    continue
+                if query and query not in item.name.casefold() and query not in item.display_name.casefold():
+                    continue
                 members.append(item)
-        if role:
-            members=[m for m in members if role in m.roles]
-        if query:
-            members=[m for m in members if query in m.name.casefold() or query in m.display_name.casefold()]
-        members=members[:limit]
+                if len(members) >= limit:
+                    break
+        else:
+            members=list(guild.members)
+            if role:
+                members=[m for m in members if role in m.roles]
+            if query:
+                members=[m for m in members if query in m.name.casefold() or query in m.display_name.casefold()]
+            members=members[:limit]
         if not members:
             return "Nenhum membro corresponde aos filtros informados."
         lines=[f"• {m.display_name} (@{m.name}) | ID: {m.id} | maior cargo: {m.top_role.name}" for m in members]
@@ -1534,7 +1542,7 @@ async def _verify_action(guild, action):
         return _find_channel(guild, action.get("channel_name")) is None
     if kind == "delete_role":
         return _find_role(guild, action.get("role_name")) is None
-    return True
+    return None
 
 
 def _preview(action):
