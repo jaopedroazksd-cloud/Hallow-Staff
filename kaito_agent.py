@@ -222,7 +222,7 @@ async def _interpret(text, guild=None, system_prompt=None):
         r"\\b(ban|bane|banir|banimento|expuls|kick|timeout|mute|silenc|punir|punição)\\w*\\b",
         unicodedata.normalize("NFKD", str(text or "").casefold()).encode("ascii", "ignore").decode()
     ))
-    target_id_match = re.search(r"(?<!\\d)(\\d{17,20})(?!\\d)", str(text or ""))
+    target_id_match = re.search(r"(?<!\d)(\d{17,20})(?!\d)", str(text or ""))
     if guild is not None:
         try:
             admin_ids = cargos_superiores_ids(guild.id)
@@ -230,19 +230,12 @@ async def _interpret(text, guild=None, system_prompt=None):
             admin_ids = set()
         if moderation_task:
             # Moderação usa somente dados essenciais; nunca injeta o inventário inteiro.
-            actor = getattr(getattr(guild, "_state", None), "user", None)
             bot_member = guild.me
-            actor_member = None
-            try:
-                # O autor real é resolvido pelo chamador via message.author quando disponível.
-                actor_member = getattr(_interpret, "_requester", None)
-            except Exception:
-                actor_member = None
             bot_permissions = []
             if bot_member:
                 bot_permissions = [name for name in ("ban_members","kick_members","moderate_members","view_audit_log") if getattr(bot_member.guild_permissions,name,False)]
             target_summary = {"id": target_id_match.group(1), "lookup": "use find_member com este ID exato"} if target_id_match else {"lookup": "identifique o alvo antes de propor punição"}
-            context = "\\n\\nCONTEXTO MÍNIMO DE MODERAÇÃO:\\n" + json.dumps({
+            context = "\n\nCONTEXTO MÍNIMO DE MODERAÇÃO:\n" + json.dumps({
                 "guild_id": guild.id,
                 "guild_name": guild.name,
                 "target": target_summary,
@@ -256,13 +249,13 @@ async def _interpret(text, guild=None, system_prompt=None):
             channels = [{"name": ch.name, "id": ch.id, "type": type(ch).__name__, "category": ch.category.name if ch.category else None} for ch in list(guild.channels)[:35]]
             roles = [{"name": r.name, "id": r.id, "position": r.position} for r in guild.roles if not r.is_default() and not r.managed]
             configured_admins = [{"name": guild.get_role(rid).name, "id": rid} for rid in admin_ids if guild.get_role(rid)]
-            context = "\\n\\nCONTEXTO REAL RESUMIDO DO SERVIDOR:\\n" + json.dumps({
+            context = "\n\nCONTEXTO REAL RESUMIDO DO SERVIDOR:\n" + json.dumps({
                 "categories": categories, "channels": channels, "roles": roles,
                 "configured_admin_roles": configured_admins
             }, ensure_ascii=False)
             # Inventário detalhado somente para tarefas de estrutura/permissões.
             if re.search(r"\\b(canal|categoria|estrutura|organiza|permiss|cargo|hierarquia|servidor)\\w*\\b", str(text or "").casefold()):
-                context += "\\n\\nINVENTÁRIO COMPLEMENTAR:\\n" + montar_conhecimento(guild)[:2200]
+                context += "\n\nINVENTÁRIO COMPLEMENTAR:\n" + montar_conhecimento(guild)[:2200]
 
     headers = {"Authorization": f"Bearer {GROQ_API_KEY}", "Content-Type":"application/json"}
     last_json_error = None
