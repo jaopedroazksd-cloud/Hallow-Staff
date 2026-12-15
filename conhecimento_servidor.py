@@ -129,10 +129,24 @@ def montar_conhecimento(guild):
         linhas.append(f"- {(cargo.name if cargo else 'Cargo não encontrado')} | ID: {role_id}")
 
     linhas.extend(["", "REGRAS E ROTINAS DA STAFF:", REGRAS_STAFF.strip()])
+    # Canal oficial de entrada para quem quer se tornar seller.
+    canal_seller = next((
+        canal for canal in guild.channels
+        if "seller" in getattr(canal, "name", "").casefold()
+        and ("seja" in getattr(canal, "name", "").casefold() or "virar" in getattr(canal, "name", "").casefold())
+    ), None)
+
     linhas.extend([
         "",
+        "REGRAS DE DIVULGAÇÃO E SELLERS (MUITO IMPORTANTE):",
+        "- Canais como Full Trades, Store of Aeth e outros canais de lojas/divulgação são espaços comerciais reservados a pessoas que PAGARAM por aquele espaço. Não são canais públicos para qualquer membro anunciar.",
+        "- NUNCA recomende que um membro divulgue produtos, loja, serviço ou servidor nesses canais pagos. Não cite Store of Aeth, Full Trades ou nomes de outras lojas como sugestão de onde anunciar.",
+        "- Se alguém quiser vender, divulgar a própria loja, serviço ou produto, orientar a pessoa a primeiro se tornar Seller pelo canal oficial indicado abaixo.",
+        "- Apresente o canal Seja Seller como o caminho para virar Seller. Não prometa aprovação, vaga ou divulgação gratuita.",
+        "- Só mencione um canal pago se a pessoa perguntar especificamente sobre ele; nesse caso, explique que o espaço é reservado a quem comprou/pagou pela divulgação.",
+        "",
         "COMO RESPONDER:",
-        "- Ao indicar um canal, SEMPRE use a menção nativa do Discord no formato <#ID> (exemplo: <#1545214586808963234>) para que fique clicável; não escreva apenas o nome ou o ID.",
+        "- Ao indicar um canal, SEMPRE use a menção nativa do Discord no formato <#ID> para que fique clicável.",
         "- Para canais Atendimento, Denúncias e Trocas, use exatamente as menções dos respectivos IDs listados acima.",
         "- Use os dados acima para responder sobre canais, cargos, tags e funcionamento da staff.",
         "- Os IDs e nomes dos canais públicos vêm do estado atual do Discord; podem mudar se a equipe alterar o servidor.",
@@ -141,4 +155,17 @@ def montar_conhecimento(guild):
         "- Não revele nem tente deduzir canais privados, conteúdo de canais privados ou dados pessoais de membros.",
         "- Ter o nome de um cargo nesta lista não significa que você possa concedê-lo ou executar ações.",
     ])
+    if canal_seller:
+        linhas.extend([
+            "",
+            "CANAL OFICIAL PARA VIRAR SELLER:",
+            f"- Seja Seller: <#{canal_seller.id}> (canal encontrado no servidor atual).",
+            "- Quando alguém perguntar onde anunciar, como vender ou como divulgar a própria loja/serviço, indique este canal e explique que ali a pessoa pode ver como se tornar Seller.",
+        ])
+    else:
+        linhas.extend([
+            "",
+            "CANAL OFICIAL PARA VIRAR SELLER:",
+            "- O canal Seja Seller não foi localizado automaticamente. Não invente um ID nem indique lojas/canais pagos; peça à pessoa para procurar o canal Seja Seller na lista de canais ou confirme com a administração.",
+        ])
     return "\n".join(linhas)[:14000]
