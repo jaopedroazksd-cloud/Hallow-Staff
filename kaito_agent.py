@@ -369,7 +369,10 @@ class KaitoActionView(discord.ui.View):
             for index, action in enumerate(self.actions, start=1):
                 try:
                     result=await _execute(interaction.guild,action,interaction.user)
-                    results.append(f"✅ **Etapa {index}:** {result}")
+                    verified=await _verify_action(interaction.guild,action)
+                    if not verified:
+                        raise RuntimeError("O Discord aceitou a solicitação, mas a verificação posterior não confirmou o estado esperado.")
+                    results.append(f"✅ **Etapa {index} (executada e verificada):** {result}")
                     if action.get("action")=="build_server" and action.get("integration_warning"):
                         results.append("ℹ️ "+str(action["integration_warning"]))
                 except Exception as error:
@@ -1479,6 +1482,60 @@ async def _execute(guild, action, actor):
             thread=await ch.create_thread(name=name,auto_archive_duration=minutes,reason=f"Kaito solicitado por {actor} ({actor.id})")
         return f"Tópico {thread.mention} criado em {ch.mention}."
     raise RuntimeError("Ação ainda não implementada.")
+
+async def _verify_action(guild, action):
+    """Confere no estado atual do Discord se a operação realmente foi aplicada."""
+    kind = action.get("action")
+    if kind == "ban_member":
+        raw = str(action.get("member") or "").strip()
+        match = re.fullmatch(r"<@!?(\\d+)>", raw)
+        ident = match.group(1) if match else (raw if raw.isdigit() else None)
+        if not ident:
+            return True
+        try:
+            await guild.fetch_ban(discord.Object(id=int(ident)))
+            return True
+        except discord.NotFound:
+            return False
+    if kind == "kick_member":
+        raw = str(action.get("member") or "").strip()
+        match = re.fullmatch(r"<@!?(\\d+)>", raw)
+        ident = match.group(1) if match else (raw if raw.isdigit() else None)
+        if not ident:
+            return True
+        try:
+            await guild.fetch_member(int(ident))
+            return False
+        except discord.NotFound:
+            return True
+    if kind in ("timeout_member", "remove_timeout", "add_member_role", "remove_member_role", "set_nickname"):
+        member = await _find_member(guild, action.get("member"))
+        if member is None:
+            return False
+        if kind == "timeout_member":
+            return member.is_timed_out()
+        if kind == "remove_timeout":
+            return not member.is_timed_out()
+        if kind in ("add_member_role", "remove_member_role"):
+            role = _find_role(guild, action.get("role_name"))
+            if role is None:
+                return False
+            return (role in member.roles) if kind == "add_member_role" else (role not in member.roles)
+        if kind == "set_nickname":
+            expected = str(action.get("nickname") or "") or None
+            return member.nick == expected
+    if kind == "create_channel":
+        return _find_channel(guild, _slug(action.get("name"))) is not None
+    if kind == "create_category":
+        return _find_channel(guild, action.get("name")) is not None
+    if kind == "create_role":
+        return _find_role(guild, action.get("name")) is not None
+    if kind == "delete_channel":
+        return _find_channel(guild, action.get("channel_name")) is None
+    if kind == "delete_role":
+        return _find_role(guild, action.get("role_name")) is None
+    return True
+
 
 def _preview(action):
     kind=action.get("action")
