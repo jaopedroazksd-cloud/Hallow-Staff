@@ -1556,9 +1556,9 @@ def _preview(action):
     if kind=="send_message": return f"enviar uma mensagem em **#{action.get('channel_name')}**"
     if kind=="clear_messages": return f"apagar {action.get('amount')} mensagens em **#{action.get('channel_name')}**"
     if kind=="pin_message": return f"fixar uma mensagem em **#{action.get('channel_name')}**"
-    if kind in ("add_member_role","remove_member_role"): return f"alterar o cargo **{action.get('role_name')}** de **{action.get('member')}**"
-    if kind=="set_nickname": return f"alterar o apelido de **{action.get('member')}**"
-    if kind in ("kick_member","ban_member","timeout_member","remove_timeout"): return f"executar {kind} em **{action.get('member')}**"
+    if kind in ("add_member_role","remove_member_role"): return f"alterar o cargo **{action.get('role_name')}** de **{action.get('member_label') or action.get('member')}**"
+    if kind=="set_nickname": return f"alterar o apelido de **{action.get('member_label') or action.get('member')}**"
+    if kind in ("kick_member","ban_member","timeout_member","remove_timeout"): return f"executar {kind} em **{action.get('member_label') or action.get('member')}**"
     if kind=="create_private_text_channel": return f"criar o canal **{action.get('name')}** em **{action.get('category_name')}** e liberar somente os cargos administrativos"
     if kind=="create_channel": return f"criar o canal **#{_slug(action.get('name'))}**"
     if kind=="create_category": return f"criar a categoria **{action.get('name')}**"
@@ -1708,6 +1708,14 @@ async def process_kaito_agent(message):
         return True
     previews=[]
     for action in actions:
+        kind = action.get("action")
+        if kind in ("kick_member","ban_member","timeout_member","remove_timeout","add_member_role","remove_member_role","set_nickname"):
+            target = await _find_member(message.guild, action.get("member"))
+            if target is None:
+                await message.reply("⚠️ Não encontrei o membro no servidor. Confira o ID ou a menção. Nenhuma ação foi preparada.",mention_author=False)
+                return True
+            action["member"] = str(target.id)
+            action["member_label"] = f"{target.display_name} ({target.id})"
         preview=_preview(action)
         if not preview:
             await message.reply(f"⚠️ A operação **{action.get('action','desconhecida')}** ainda não está disponível. Nenhuma etapa foi executada.",mention_author=False)
