@@ -182,7 +182,15 @@ async def responder_hallow(message, bot_user):
         # Mantém a conversa natural: até mensagens curtas como "maneiro" e
         # "tudo bem?" recebem o contexto recente, sem depender de palavras-chave.
         contexto_servidor = montar_conhecimento(message.guild)[:MAX_CONTEXT_CHARS]
-        mensagens = [{"role": "system", "content": SYSTEM_PROMPT + "\n\nBASE DE CONHECIMENTO DO SERVIDOR:\n" + contexto_servidor}]
+        regras_comerciais = (
+            "\n\nREGRAS OBRIGATÓRIAS SOBRE SELLERS E DIVULGAÇÃO:"
+            "\n- Full Trades, Store of Aeth e canais de lojas/divulgação semelhantes são espaços pagos, reservados a quem comprou divulgação."
+            "\n- Nunca indique esses canais pagos como local para qualquer membro anunciar ou divulgar sua loja/serviço."
+            "\n- Quando alguém quiser vender, anunciar ou divulgar sua própria loja/serviço, indique o canal oficial Seja Seller identificado na base do servidor, usando a menção clicável <#ID>."
+            "\n- Não cite lojas específicas como recomendação, não prometa divulgação gratuita e não invente canal/ID."
+            "\n- Se o canal Seja Seller não estiver identificado na base, peça para procurar o canal Seja Seller ou confirmar com a administração."
+        )
+        mensagens = [{"role": "system", "content": SYSTEM_PROMPT + "\n\nBASE DE CONHECIMENTO DO SERVIDOR:\n" + contexto_servidor + regras_comerciais}]
         historico = carregar_historico(message.guild.id, message.author.id)[-MAX_HISTORY:]
         historico = [{"role": item["role"], "content": str(item["content"])[:700]} for item in historico]
         while historico and sum(len(item["content"]) for item in historico) > MAX_HISTORY_CHARS:
