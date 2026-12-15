@@ -55,6 +55,9 @@ Ferramentas disponíveis:
 - list_channels(): lista canais e categorias.
 - list_roles(): lista cargos e hierarquia.
 - find_member(member): consulta membro por nome, menção ou ID.
+- list_members(limit, query, role_name): lista membros do servidor com limite máximo de 50, filtro opcional por nome e cargo.
+- get_member_roles(member): consulta cargos, hierarquia e permissões agregadas de um membro.
+- get_guild_info(): consulta informações do servidor atual, proprietário, contagens, recursos e permissões do Kaito.
 - get_channel_info(channel_name): consulta tipo, categoria, tópico e permissões visíveis.
 - recent_messages(channel_name, amount, contains): consulta até 30 mensagens recentes.
 - edit_category(category_name, new_name): renomeia categoria.
@@ -81,21 +84,24 @@ ACTION_PERMISSION = {
     "send_message":"send_messages","clear_messages":"manage_messages","pin_message":"manage_messages",
     "create_role":"manage_roles","edit_role":"manage_roles","set_role_permission":"manage_roles",
     "add_member_role":"manage_roles","remove_member_role":"manage_roles","set_nickname":"manage_nicknames",
-    "kick_member":"kick_members","ban_member":"ban_members","timeout_member":"moderate_members","remove_timeout":"moderate_members","list_channels":"manage_channels","list_roles":"manage_roles","find_member":"manage_guild","get_channel_info":"manage_channels","recent_messages":"manage_messages","edit_category":"manage_channels","delete_role":"manage_roles","create_thread":"manage_channels","configure_onboarding":"administrator"
+    "kick_member":"kick_members","ban_member":"ban_members","timeout_member":"moderate_members","remove_timeout":"moderate_members","list_channels":"manage_channels","list_roles":"manage_roles","find_member":None,"list_members":None,"get_member_roles":None,"get_guild_info":None,"get_channel_info":"manage_channels","recent_messages":"manage_messages","edit_category":"manage_channels","delete_role":"manage_roles","create_thread":"manage_channels","configure_onboarding":"administrator"
 }
 
 def _is_operator(member, guild, action=None):
     if member.id == guild.owner_id or member.guild_permissions.administrator:
         return True
+    p = member.guild_permissions
     if action:
-        if action.get("action") == "configure_onboarding":
-            return bool(member.guild_permissions.administrator)
-        if action.get("action") in ("create_private_text_channel","build_server"):
-            return bool(member.guild_permissions.manage_channels and member.guild_permissions.manage_roles)
-        needed=ACTION_PERMISSION.get(action.get("action"))
-        return bool(needed and getattr(member.guild_permissions,needed,False))
-    p=member.guild_permissions
-    return any((p.manage_channels,p.manage_roles,p.manage_messages,p.kick_members,p.ban_members,p.moderate_members,p.manage_nicknames))
+        kind = action.get("action")
+        if kind == "configure_onboarding":
+            return bool(p.administrator)
+        if kind in ("create_private_text_channel","build_server"):
+            return bool(p.manage_channels and p.manage_roles)
+        if kind in ("find_member","list_members","get_member_roles","get_guild_info"):
+            return bool(p.manage_guild or p.view_audit_log or p.manage_roles or p.kick_members or p.ban_members or p.moderate_members)
+        needed=ACTION_PERMISSION.get(kind)
+        return bool(needed and getattr(p,needed,False))
+    return any((p.manage_guild,p.view_audit_log,p.manage_channels,p.manage_roles,p.manage_messages,p.kick_members,p.ban_members,p.moderate_members,p.manage_nicknames))
 
 def _slug(value):
     # Preserva emojis e letras Unicode nos nomes visuais dos canais.
@@ -161,30 +167,36 @@ def _aeth_reconcile_counts(guild, action):
 
 
 async def _find_member(guild, value):
+    """Resolve membro do servidor por ID, menção ou nome; ID usa endpoint direto sem depender do cache."""
     raw = str(value or "").strip()
     match = re.fullmatch(r"<@!?(\d+)>", raw)
     ident = match.group(1) if match else (raw if raw.isdigit() else None)
     if ident:
-        member = guild.get_member(int(ident))
+        member_id = int(ident)
+        member = guild.get_member(member_id)
         if member is not None:
             return member
         try:
-            return await guild.fetch_member(int(ident))
+            return await guild.fetch_member(member_id)
         except discord.NotFound:
             return None
         except discord.Forbidden:
-            raise RuntimeError("O Discord bloqueou a consulta desse membro. Ative Server Members Intent no Developer Portal e INTENT_MEMBROS=1 no Railway.")
+            raise RuntimeError("O Discord recusou a consulta deste membro. Confira se o bot continua no servidor e se o ID está correto.")
+        except discord.HTTPException as error:
+            raise RuntimeError(f"Falha ao consultar o membro pelo ID no Discord: {error}")
     key = raw.lstrip("@").casefold()
     if not key:
         return None
-    member = discord.utils.find(lambda m: m.name.casefold() == key or m.display_name.casefold() == key or str(m).casefold() == key, guild.members)
-    if member is not None:
-        return member
+    matches = [m for m in guild.members if key in (m.name.casefold(), m.display_name.casefold(), str(m).casefold())]
+    if len(matches) == 1:
+        return matches[0]
+    if len(matches) > 1:
+        raise RuntimeError("Encontrei mais de um membro com esse nome. Use a menção ou o ID para identificar exatamente.")
     if os.getenv("INTENT_MEMBROS") != "1":
-        raise RuntimeError("A busca por nome exige Server Members Intent. Ative essa opção em Discord Developer Portal > Bot > Privileged Gateway Intents e defina INTENT_MEMBROS=1 no Railway.")
+        raise RuntimeError("A busca por nome exige Server Members Intent. Ative essa opção em Discord Developer Portal > Bot > Privileged Gateway Intents e defina INTENT_MEMBROS=1 no Railway. A busca por ID funciona sem essa opção.")
     try:
         async for candidate in guild.fetch_members(limit=None):
-            if candidate.name.casefold() == key or candidate.display_name.casefold() == key or str(candidate).casefold() == key:
+            if key in (candidate.name.casefold(), candidate.display_name.casefold(), str(candidate).casefold()):
                 return candidate
     except discord.Forbidden:
         raise RuntimeError("O Discord recusou a lista de membros. Ative Server Members Intent em Discord Developer Portal > Bot > Privileged Gateway Intents.")
@@ -906,7 +918,7 @@ async def _execute(guild, action, actor):
         needed = {"kick_member":["kick_members"], "ban_member":["ban_members"], "timeout_member":["moderate_members"], "remove_timeout":["moderate_members"]}[kind]
         err = _bot_permission_error(guild, needed)
         if err: raise RuntimeError(err)
-        member = _find_member(guild, action.get("member"))
+        member = await _find_member(guild, action.get("member"))
         if member is None: raise RuntimeError("Membro não encontrado. Use uma menção ou ID.")
         if member.id in (guild.owner_id, guild.me.id) or member.top_role >= guild.me.top_role:
             raise RuntimeError("A hierarquia do Discord impede essa ação contra esse membro.")
