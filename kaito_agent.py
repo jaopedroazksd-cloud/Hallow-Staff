@@ -1440,11 +1440,11 @@ _PENDING_KAITO = {}
 def _is_information_question(text):
     """Perguntas e pedidos de orientação pertencem ao Hallow AI, não ao executor Kaito."""
     normalized = unicodedata.normalize("NFKD", str(text or "").casefold()).encode("ascii", "ignore").decode()
-    normalized = re.sub(r"\\s+", " ", normalized).strip()
+    normalized = re.sub(r"\s+", " ", normalized).strip()
     patterns = (
-        r"^(como|onde|aonde|qual|quais|o que|porque|por que|por qual motivo|me explica|me ensina|pode explicar|poderia explicar|sabe me dizer|voce sabe)\\b",
-        r"^(alguem sabe|tem como saber|queria saber|gostaria de saber)\\b",
-        r"^como (eu )?(faco|faço|posso|devo|consigo)\\b",
+        r"^(como|onde|aonde|qual|quais|o que|porque|por que|por qual motivo|me explica|me ensina|pode explicar|poderia explicar|sabe me dizer|voce sabe)\b",
+        r"^(alguem sabe|tem como saber|queria saber|gostaria de saber)\b",
+        r"^como (eu )?(faco|faço|posso|devo|consigo)\b",
     )
     return any(re.search(pattern, normalized) for pattern in patterns)
 
@@ -1523,7 +1523,7 @@ async def process_kaito_agent(message):
                 outputs.append(await _execute(message.guild,action,message.author))
             except Exception as error:
                 outputs.append("⚠️ "+str(error)[:600])
-        response="\\n\\n".join(outputs)
+        response="\n\n".join(outputs)
         for pos in range(0,len(response),1800):
             await message.reply(response[pos:pos+1800],mention_author=False,allowed_mentions=discord.AllowedMentions.none())
         return True
@@ -1546,8 +1546,8 @@ async def process_kaito_agent(message):
             return True
         previews.append(preview)
     view=KaitoActionView(message.author.id,message.guild.id,actions)
-    plan="\\n".join(f"**{i}.** {item}" for i,item in enumerate(previews,1))
-    await message.reply(f"⚙️ **Plano do Kaito**\\n{plan}\\n\\nRevise as etapas e confirme para executar. Nenhuma alteração foi feita ainda.",view=view,mention_author=False,allowed_mentions=discord.AllowedMentions.none())
+    plan="\n".join(f"**{i}.** {item}" for i,item in enumerate(previews,1))
+    await message.reply(f"⚙️ **Plano do Kaito**\n{plan}\n\nRevise as etapas e confirme para executar. Nenhuma alteração foi feita ainda.",view=view,mention_author=False,allowed_mentions=discord.AllowedMentions.none())
     return True
 
 
