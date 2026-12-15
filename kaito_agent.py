@@ -11,7 +11,7 @@ from conhecimento_servidor import montar_conhecimento
 
 TOKIA_URL = os.getenv("TOKIA_BASE_URL", "https://api.usetokia.com/v1").rstrip("/") + "/chat/completions"
 TOKIA_API_KEY = os.getenv("TOKIA_API_KEY")
-TOKIA_MODEL = os.getenv("TOKIA_MODEL", "openrouter/meta/muse-ember-1.1:free")
+TOKIA_AGENT_MODEL = os.getenv("TOKIA_AGENT_MODEL", os.getenv("TOKIA_AGENT_MODEL", "openrouter/scaledown/toolcall:free"))
 
 TASK_WORDS = re.compile(
     r"\b(cria|crie|criar|faz|faça|fazer|apaga|apague|exclui|exclua|remove|remova|"
@@ -277,7 +277,7 @@ async def _interpret(text, guild=None, system_prompt=None):
             if attempt:
                 retry_note = "\n\nCORREÇÃO OBRIGATÓRIA: sua resposta anterior veio como JSON inválido/incompleto. Gere novamente do zero. Responda SOMENTE JSON válido, sem Markdown. Não corte strings, não use quebras de linha dentro de strings e escape aspas internas. Seja econômico nos textos de descrição, mas preserve todas as categorias, cargos e canais solicitados. Confira mentalmente que todos os colchetes e chaves foram fechados."
             payload = {
-                "model": TOKIA_MODEL,
+                "model": TOKIA_AGENT_MODEL,
                 "messages": [
                     {"role":"system","content":(system_prompt or SYSTEM) + retry_note},
                     {"role":"user","content":str(text)[:1200]+context}
@@ -1773,7 +1773,7 @@ async def _aeth_ai_modules(tipo,requisitos):
     headers={"Authorization":f"Bearer {TOKIA_API_KEY}","Content-Type":"application/json"}
     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=35)) as session:
         for attempt in range(2):
-            payload={"model":TOKIA_MODEL,"messages":[{"role":"system","content":system},
+            payload={"model":TOKIA_AGENT_MODEL,"messages":[{"role":"system","content":system},
                      {"role":"user","content":f"Tipo: {str(tipo)[:100]}. Requisitos: {str(requisitos)[:1200]}"}],
                      "max_tokens":350,"temperature":0}
             async with session.post(TOKIA_URL,headers=headers,json=payload) as response:
