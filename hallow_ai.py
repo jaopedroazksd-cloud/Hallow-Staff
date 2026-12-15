@@ -10,9 +10,9 @@ import discord
 from util import q
 from conhecimento_servidor import montar_conhecimento
 
-GROQ_API_KEY = os.getenv("GROQ_API_KEY")
-GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
-GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
+TOKIA_API_KEY = os.getenv("TOKIA_API_KEY")
+TOKIA_MODEL = os.getenv("TOKIA_MODEL", "openrouter/meta/muse-ember-1.1:free")
+TOKIA_URL = "https://api.Tokia.com/openai/v1/chat/completions"
 SYSTEM_PROMPT = (
     "Você é Hallow, uma IA do servidor Discord. "
     "Fale em português brasileiro, de forma natural, inteligente, descontraída e respeitosa. "
@@ -28,10 +28,10 @@ _lock = asyncio.Lock()
 
 
 def aplicar_configuracao_control():
-    global GROQ_MODEL, SYSTEM_PROMPT, MAX_HISTORY
+    global TOKIA_MODEL, SYSTEM_PROMPT, MAX_HISTORY
     try:
         # O painel antigo pode guardar um modelo da Roteia. Não permitir que
-        # esse valor sobrescreva o modelo configurado para Groq no Railway.
+        # esse valor sobrescreva o modelo configurado para Tokia no Railway.
         rows = q("SELECT key, value FROM hallow_control_config WHERE key IN ('ai_system_prompt','memory_limit')", fetch=True)
         config = {str(key): str(value) for key, value in rows}
         if config.get("ai_system_prompt"):
@@ -101,8 +101,8 @@ def buscar_memoria_relevante(guild_id, user_id, texto):
 async def gerar_config_ticket(pedido, guild_name="servidor", current_config=None):
     """Gera ou refina uma configuração de tickets; nunca publica por conta própria."""
     aplicar_configuracao_control()
-    if not GROQ_API_KEY:
-        raise RuntimeError("A API da IA não está configurada no Railway (GROQ_API_KEY).")
+    if not TOKIA_API_KEY:
+        raise RuntimeError("A API da Tokia ainda não está configurada no Railway (TOKIA_API_KEY).")
     system = (
         "Você é o arquiteto de atendimento do Hallow, especialista em UX para Discord. "
         "Responda SOMENTE com JSON válido, sem markdown ou comentários. "
@@ -121,11 +121,11 @@ async def gerar_config_ticket(pedido, guild_name="servidor", current_config=None
     if isinstance(current_config, dict):
         safe = {"title": str(current_config.get("title", ""))[:100], "description": str(current_config.get("description", ""))[:900], "footer": str(current_config.get("footer", ""))[:150], "color": str(current_config.get("color", ""))[:7], "layout": str(current_config.get("layout", "select")), "categories": [{"label": str(x.get("label", ""))[:80], "description": str(x.get("description", ""))[:90]} for x in current_config.get("categories", [])[:8] if isinstance(x, dict)]}
         context = "\nConfiguração atual para refinar:\n" + json.dumps(safe, ensure_ascii=False)
-    payload = {"model": GROQ_MODEL, "messages": [{"role": "system", "content": system}, {"role": "user", "content": f"Servidor: {str(guild_name)[:100]}\nPedido: {str(pedido)[:1800]}{context}"}], "max_tokens": 1000, "temperature": 0.45}
-    headers = {"Authorization": f"Bearer {GROQ_API_KEY}", "Content-Type": "application/json"}
+    payload = {"model": TOKIA_MODEL, "messages": [{"role": "system", "content": system}, {"role": "user", "content": f"Servidor: {str(guild_name)[:100]}\nPedido: {str(pedido)[:1800]}{context}"}], "max_tokens": 1000, "temperature": 0.45}
+    headers = {"Authorization": f"Bearer {TOKIA_API_KEY}", "Content-Type": "application/json"}
     timeout = aiohttp.ClientTimeout(total=55)
     async with aiohttp.ClientSession(timeout=timeout) as session:
-        async with session.post(GROQ_URL, headers=headers, json=payload) as response:
+        async with session.post(TOKIA_URL, headers=headers, json=payload) as response:
             data = await response.json(content_type=None)
             if response.status >= 400:
                 detail = data.get("error", {}) if isinstance(data, dict) else {}
@@ -157,9 +157,9 @@ async def gerar_config_ticket(pedido, guild_name="servidor", current_config=None
 
 async def responder_hallow(message, bot_user):
     aplicar_configuracao_control()
-    if not GROQ_API_KEY:
+    if not TOKIA_API_KEY:
         await message.reply(
-            "⚠️ Minha API ainda não está configurada. O administrador precisa adicionar GROQ_API_KEY no Railway.",
+            "⚠️ Minha API ainda não está configurada. O administrador precisa adicionar TOKIA_API_KEY no Railway.",
             mention_author=False,
             allowed_mentions=discord.AllowedMentions.none(),
         )
@@ -206,19 +206,19 @@ async def responder_hallow(message, bot_user):
             })
 
         payload = {
-            "model": GROQ_MODEL,
+            "model": TOKIA_MODEL,
             "messages": mensagens,
             "max_tokens": 900,
             "temperature": 0.7,
         }
-        headers = {"Authorization": f"Bearer {GROQ_API_KEY}", "Content-Type": "application/json"}
+        headers = {"Authorization": f"Bearer {TOKIA_API_KEY}", "Content-Type": "application/json"}
         timeout = aiohttp.ClientTimeout(total=70)
         try:
             async with aiohttp.ClientSession(timeout=timeout) as session:
                 data = None
                 status = 0
                 for tentativa in range(2):
-                    async with session.post(GROQ_URL, headers=headers, json=payload) as response:
+                    async with session.post(TOKIA_URL, headers=headers, json=payload) as response:
                         status = response.status
                         data = await response.json(content_type=None)
                     if status != 429 or tentativa == 1:
@@ -227,14 +227,14 @@ async def responder_hallow(message, bot_user):
                     texto_erro = str(detalhe)
                     espera = re.search(r"try again in ([0-9.]+)s", texto_erro, re.IGNORECASE)
                     segundos = min(max(float(espera.group(1)) if espera else 12.0, 2.0), 25.0)
-                    print(f"[Hallow AI] Limite temporário da Groq (429); nova tentativa em {segundos:.1f}s.")
+                    print(f"[Hallow AI] Limite temporário da Tokia (429); nova tentativa em {segundos:.1f}s.")
                     await asyncio.sleep(segundos)
 
                 if status >= 400:
                     detalhe = data.get("error", data) if isinstance(data, dict) else data
-                    print(f"Groq API HTTP {status}: {detalhe}")
+                    print(f"Tokia API HTTP {status}: {detalhe}")
                     if status == 429:
-                        resposta = "⏳ A Groq atingiu o limite temporário de requisições. Tente novamente em alguns segundos."
+                        resposta = "⏳ A Tokia atingiu o limite temporário de requisições. Tente novamente em alguns segundos."
                     else:
                         resposta = f"⚠️ A IA retornou um erro do serviço (HTTP {status}). O erro foi registrado para diagnóstico."
                 else:
@@ -251,10 +251,10 @@ async def responder_hallow(message, bot_user):
                     if finish_reason == "length":
                         print("[Hallow AI] Resposta atingiu o limite de saída configurado.")
                     if not resposta:
-                        print(f"Groq API: resposta sem conteúdo ou formato inesperado: {data}")
+                        print(f"Tokia API: resposta sem conteúdo ou formato inesperado: {data}")
                         resposta = "⚠️ O modelo não retornou texto nesta tentativa. Tente novamente."
         except (aiohttp.ClientError, asyncio.TimeoutError) as erro:
-            print(f"Falha na API Groq: {erro}")
+            print(f"Falha na API Tokia: {erro}")
             resposta = "⚠️ A conexão com minha IA falhou. Tente novamente daqui a pouco."
 
         salvar_mensagem(message.guild.id, message.author.id, "assistant", resposta)
