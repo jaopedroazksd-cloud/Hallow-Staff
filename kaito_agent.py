@@ -1436,6 +1436,19 @@ def _preview(action):
 
 _PENDING_KAITO = {}
 
+
+def _is_information_question(text):
+    """Perguntas e pedidos de orientação pertencem ao Hallow AI, não ao executor Kaito."""
+    normalized = unicodedata.normalize("NFKD", str(text or "").casefold()).encode("ascii", "ignore").decode()
+    normalized = re.sub(r"\\s+", " ", normalized).strip()
+    patterns = (
+        r"^(como|onde|aonde|qual|quais|o que|porque|por que|por qual motivo|me explica|me ensina|pode explicar|poderia explicar|sabe me dizer|voce sabe)\\b",
+        r"^(alguem sabe|tem como saber|queria saber|gostaria de saber)\\b",
+        r"^como (eu )?(faco|faço|posso|devo|consigo)\\b",
+    )
+    return any(re.search(pattern, normalized) for pattern in patterns)
+
+
 async def process_kaito_agent(message):
     if message.guild is None or message.author.bot: return False
     bot_user=message.guild.me
@@ -1458,7 +1471,15 @@ async def process_kaito_agent(message):
     text=text.strip()
     if pending:
         text=pending["original"]+"\nComplemento/clarificação do usuário: "+text
-    if not text or not TASK_WORDS.search(text): return False
+    if not text:
+        return False
+    # "Como faço para divulgar minha loja?" é uma dúvida, não uma ordem
+    # para o agente executar uma ação. Mantém pedidos operacionais explícitos
+    # e continua aceitando respostas de esclarecimento quando há plano pendente.
+    if not pending and _is_information_question(text):
+        return False
+    if not TASK_WORDS.search(text):
+        return False
     if not _is_operator(message.author,message.guild):
         await message.reply("Você precisa ter a permissão administrativa correspondente à ação solicitada (por exemplo, Gerenciar Canais, Gerenciar Cargos ou Banir Membros).",mention_author=False,allowed_mentions=discord.AllowedMentions.none())
         return True
