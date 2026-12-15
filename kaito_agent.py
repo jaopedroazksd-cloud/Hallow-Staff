@@ -11,7 +11,7 @@ from conhecimento_servidor import montar_conhecimento
 
 TOKIA_URL = os.getenv("TOKIA_BASE_URL", "https://api.usetokia.com/v1").rstrip("/") + "/chat/completions"
 TOKIA_API_KEY = os.getenv("TOKIA_API_KEY")
-TOKIA_AGENT_MODEL = os.getenv("TOKIA_AGENT_MODEL", os.getenv("TOKIA_AGENT_MODEL", "openrouter/scaledown/toolcall:free"))
+TOKIA_AGENT_MODEL = os.getenv("TOKIA_AGENT_MODEL", os.getenv("TOKIA_MODEL", "openrouter/scaledown/toolcall:free"))
 
 TASK_WORDS = re.compile(
     r"\b(cria|crie|criar|faz|faça|fazer|apaga|apague|exclui|exclua|remove|remova|"
