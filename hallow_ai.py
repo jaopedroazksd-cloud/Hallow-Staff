@@ -28,10 +28,10 @@ _lock = asyncio.Lock()
 def aplicar_configuracao_control():
     global GROQ_MODEL, SYSTEM_PROMPT, MAX_HISTORY
     try:
-        rows = q("SELECT key, value FROM hallow_control_config WHERE key IN ('ai_model','ai_system_prompt','memory_limit')", fetch=True)
+        # O painel antigo pode guardar um modelo da Roteia. Não permitir que
+        # esse valor sobrescreva o modelo configurado para Groq no Railway.
+        rows = q("SELECT key, value FROM hallow_control_config WHERE key IN ('ai_system_prompt','memory_limit')", fetch=True)
         config = {str(key): str(value) for key, value in rows}
-        if config.get("ai_model"):
-            GROQ_MODEL = config["ai_model"]
         if config.get("ai_system_prompt"):
             SYSTEM_PROMPT = config["ai_system_prompt"]
         if config.get("memory_limit"):
