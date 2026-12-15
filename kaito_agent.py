@@ -219,7 +219,7 @@ async def _interpret(text, guild=None, system_prompt=None):
         raise RuntimeError("A variável GROQ_API_KEY não está configurada no Railway.")
     context = ""
     moderation_task = bool(re.search(
-        r"\\b(ban|bane|banir|banimento|expuls|kick|timeout|mute|silenc|punir|punição)\\w*\\b",
+        r"\b(ban|bane|banir|banimento|expuls|kick|timeout|mute|silenc|punir|punição)\w*\b",
         unicodedata.normalize("NFKD", str(text or "").casefold()).encode("ascii", "ignore").decode()
     ))
     target_id_match = re.search(r"(?<!\d)(\d{17,20})(?!\d)", str(text or ""))
@@ -254,7 +254,7 @@ async def _interpret(text, guild=None, system_prompt=None):
                 "configured_admin_roles": configured_admins
             }, ensure_ascii=False)
             # Inventário detalhado somente para tarefas de estrutura/permissões.
-            if re.search(r"\\b(canal|categoria|estrutura|organiza|permiss|cargo|hierarquia|servidor)\\w*\\b", str(text or "").casefold()):
+            if re.search(r"\b(canal|categoria|estrutura|organiza|permiss|cargo|hierarquia|servidor)\w*\b", str(text or "").casefold()):
                 context += "\n\nINVENTÁRIO COMPLEMENTAR:\n" + montar_conhecimento(guild)[:2200]
 
     headers = {"Authorization": f"Bearer {GROQ_API_KEY}", "Content-Type":"application/json"}
