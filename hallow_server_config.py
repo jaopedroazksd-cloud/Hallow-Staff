@@ -360,8 +360,9 @@ class CentralOptionSelect(discord.ui.Select):
 
 
 class CentralOptionsView(discord.ui.View):
-    def __init__(self):
+    def __init__(self, guild):
         super().__init__(timeout=300)
+        self.guild = guild
         self.selected_key = None
         self.add_item(CentralOptionSelect())
 
@@ -370,8 +371,15 @@ class CentralOptionsView(discord.ui.View):
         if not self.selected_key:
             await interaction.response.send_message("Selecione uma opção primeiro.", ephemeral=True)
             return
-        hidden = set(get_guild_config(interaction.guild.id).get("central_hidden_options", []))
-        if len(CENTRAL) - len(hidden) <= 1:
+        cfg = get_guild_config(interaction.guild.id)
+        hidden = set(cfg.get("central_hidden_options", []))
+        disponiveis = set(CENTRAL)
+        if not cfg.get("staff_tags"):
+            disponiveis.discard("tags")
+        if self.selected_key not in disponiveis:
+            await interaction.response.send_message("Essa opção não está ativa neste servidor.", ephemeral=True)
+            return
+        if len(disponiveis - hidden) <= 1:
             await interaction.response.send_message("A Central precisa manter pelo menos uma opção ativa.", ephemeral=True)
             return
         hidden.add(self.selected_key)
@@ -394,6 +402,6 @@ class ManageCentralOptionsButton(discord.ui.Button):
     async def callback(self, interaction):
         await interaction.response.send_message(
             "Escolha uma seção para retirar do menu. A alteração vale somente neste servidor.",
-            view=CentralOptionsView(),
+            view=CentralOptionsView(interaction.guild),
             ephemeral=True,
         )
