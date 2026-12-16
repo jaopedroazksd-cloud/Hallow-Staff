@@ -43,19 +43,29 @@ ABERTOS: dict[tuple[int, str], int] = {}
 # ============================================================
 # Funções auxiliares
 # ============================================================
-def tags_ativas(guild):
+def tags_configuradas(guild):
     if guild is None:
-        return False
+        return []
     cfg = get_guild_config(guild.id)
-    if 'tags_enabled' in cfg:
-        return bool(cfg['tags_enabled'])
-    return any(guild.get_role(rid) is not None for _, rid in TAGS)
+    resultado = []
+    for item in cfg.get('staff_tags', []):
+        try:
+            prefixo = str(item.get('prefix', '')).strip().upper()
+            rid = int(item.get('role_id'))
+        except (AttributeError, TypeError, ValueError):
+            continue
+        if prefixo and guild.get_role(rid) is not None:
+            resultado.append((prefixo, rid))
+    return resultado
+
+
+def tags_ativas(guild):
+    return bool(tags_configuradas(guild))
 
 
 def tags_do_membro(membro):
-    if not tags_ativas(getattr(membro, 'guild', None)):
-        return []
-    return [i for i, (_, rid) in enumerate(TAGS) if tem_cargo(membro, rid)]
+    tags = tags_configuradas(getattr(membro, 'guild', None))
+    return [i for i, (_, rid) in enumerate(tags) if tem_cargo(membro, rid)]
 
 
 def tam(texto):
@@ -69,8 +79,8 @@ def cortar(texto, limite):
     return texto
 
 
-def nome_base(nome):
-    for tag, _ in TAGS:
+def nome_base(nome, guild=None):
+    for tag, _ in tags_configuradas(guild):
         prefixo = f'{tag} | '
         if nome.startswith(prefixo):
             return nome[len(prefixo):]
@@ -294,11 +304,15 @@ def montar_embed(chave, guild=None, membro=None):
     if chave == 'funcoes':
         return embed_funcoes(guild)
     d = CENTRAL[chave]
+    if chave == 'beneficios':
+        cfg = get_guild_config(guild.id) if guild else {}
+        texto = cfg.get('staff_benefits', '')
+        return discord.Embed(title='🎁 Benefícios da Staff', description=texto or '*Nenhum benefício configurado.*', color=COR)
     texto = d['texto']
     if chave == 'tags' and not tags_ativas(guild):
-        texto = 'As tags não estão habilitadas neste servidor.'
+        texto = 'As tags ainda não foram configuradas neste servidor. Um administrador pode configurá-las em **/configurar_servidor**.'
     if chave == 'tags' and membro is not None and not tags_do_membro(membro):
-        texto += '\n\n⚠️ Você não possui nenhum cargo de tag, então não há tag disponível para você.'
+        texto += '\n\n⚠️ Você não possui nenhum dos cargos vinculados às tags configuradas.'
     return discord.Embed(title=d['titulo'], description=texto, color=COR)
 
 
@@ -306,7 +320,11 @@ def montar_embed(chave, guild=None, membro=None):
 # Tag automática (muda o apelido para "TAG | nome")
 # ============================================================
 async def aplicar_tag(interaction, indice):
-    tag, rid = TAGS[indice]
+    tags = tags_configuradas(interaction.guild)
+    if indice < 0 or indice >= len(tags):
+        await interaction.response.send_message('Esta tag não está mais configurada.', ephemeral=True)
+        return
+    tag, rid = tags[indice]
     membro = interaction.user
     if not tem_cargo(membro, rid):
         await interaction.response.send_message(
@@ -315,7 +333,7 @@ async def aplicar_tag(interaction, indice):
         )
         return
     prefixo = f'{tag} | '
-    base = cortar(nome_base(membro.display_name), 32 - tam(prefixo))
+    base = cortar(nome_base(membro.display_name, interaction.guild), 32 - tam(prefixo))
     novo = prefixo + base
     try:
         await membro.edit(nick=novo, reason='Tag da Staff')
@@ -330,10 +348,11 @@ async def aplicar_tag(interaction, indice):
 
 class TagsSelect(discord.ui.Select):
     def __init__(self, guild=None, membro=None):
-        indices = range(len(TAGS)) if membro is None else tags_do_membro(membro)
+        tags = tags_configuradas(guild)
+        indices = range(len(tags)) if membro is None else tags_do_membro(membro)
         options = []
         for i in indices:
-            tag, rid = TAGS[i]
+            tag, rid = tags[i]
             role = guild.get_role(rid) if guild else None
             options.append(
                 discord.SelectOption(label=tag, value=str(i), description=role.name[:100] if role else None)
@@ -356,7 +375,7 @@ class BotaoRemoverTag(discord.ui.Button):
     async def callback(self, interaction: discord.Interaction):
         membro = interaction.user
         atual = membro.display_name
-        base = nome_base(atual)
+        base = nome_base(atual, interaction.guild)
         if base == atual:
             await interaction.response.send_message('Você não está usando nenhuma tag.', ephemeral=True)
             return
@@ -428,18 +447,24 @@ class TopicoView(discord.ui.View):
 # ============================================================
 class CentralSelect(discord.ui.Select):
     def __init__(self, guild=None):
+        cfg = get_guild_config(guild.id) if guild else {}
+        hidden = set(cfg.get('central_hidden_options', []))
         options = [
             discord.SelectOption(label=d['label'], value=k, emoji=d['emoji'], description=d['desc'])
             for k, d in CENTRAL.items()
-            if k != 'tags' or tags_ativas(guild)
+            if k not in hidden and (k != 'tags' or tags_ativas(guild))
         ]
         super().__init__(custom_id='staff_central', placeholder='Selecione uma opção...', options=options)
 
     async def callback(self, interaction: discord.Interaction):
         chave = self.values[0]
         guild = interaction.guild
+        cfg = get_guild_config(guild.id) if guild else {}
+        if chave in set(cfg.get('central_hidden_options', [])):
+            await interaction.response.send_message('Esta opção foi desativada na configuração da Central.', ephemeral=True)
+            return
         if chave == 'tags' and not tags_ativas(guild):
-            await interaction.response.send_message('As tags não estão habilitadas neste servidor.', ephemeral=True)
+            await interaction.response.send_message('As tags não estão configuradas neste servidor.', ephemeral=True)
             return
         d = CENTRAL[chave]
         await interaction.response.defer(ephemeral=True)
@@ -512,9 +537,15 @@ async def staff(interaction: discord.Interaction):
     if not isinstance(target, discord.TextChannel):
         await interaction.response.send_message('O canal da Central configurado não existe mais. Use /configurar_servidor para ajustar.', ephemeral=True)
         return
+    cfg = get_guild_config(interaction.guild.id)
     texto_central = TEXTO_CENTRAL
-    if not tags_ativas(interaction.guild):
-        texto_central = '\n'.join(linha for linha in texto_central.splitlines() if 'Tags' not in linha and '🏷️' not in linha)
+    hidden = set(cfg.get('central_hidden_options', []))
+    for key, data in CENTRAL.items():
+        if key in hidden or (key == 'tags' and not tags_ativas(interaction.guild)):
+            texto_central = '\n'.join(
+                linha for linha in texto_central.splitlines()
+                if data['label'] not in linha and data['emoji'] not in linha
+            )
     embed = discord.Embed(title=TITULO_CENTRAL, description=texto_central, color=COR)
     try:
         await target.send(embed=embed, view=CentralView(interaction.guild))
