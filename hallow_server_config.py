@@ -57,6 +57,8 @@ class ServerSetupView(discord.ui.View):
         self.add_item(CentralChannelSelect())
         self.add_item(LogsChannelSelect())
         self.add_item(SetupSummaryButton())
+        self.add_item(ManageTagsBenefitsButton())
+        self.add_item(ManageCentralOptionsButton())
 
     async def interaction_check(self, interaction):
         if interaction.user.id != self.owner_id:
@@ -188,3 +190,165 @@ async def configurar_servidor(interaction: discord.Interaction):
 
 def server_config_commands():
     return [configurar_servidor]
+
+
+DEFAULT_BENEFITS = """<:chefe:1551790403827531818> 1 - parceria plus de 1 semana grátis a cada 1 mês
+<:chefe:1551790403827531818> 2 - 1 semana de loja basic a cada 1 mês
+<:chefe:1551790403827531818> 3 - 2 semanas de leiloeiro a cada 1 mês
+
+**Esses são os benefícios do cargo equipe staff.**"""
+
+
+class TagsConfigModal(discord.ui.Modal, title="Configurar tags da Staff"):
+    tags_text = discord.ui.TextInput(
+        label="Uma tag por linha: ABREV|ID_DO_CARGO",
+        style=discord.TextStyle.paragraph,
+        required=False,
+        max_length=4000,
+        placeholder="DEV|123456789012345678\nPRES|123456789012345678\nEST|123456789012345678",
+    )
+
+    def __init__(self, guild_id):
+        super().__init__(timeout=300)
+        self.guild_id = guild_id
+        cfg = get_guild_config(guild_id)
+        atuais = cfg.get("staff_tags", [])
+        self.tags_text.default = "\n".join(
+            f"{item.get('prefix', '')}|{item.get('role_id', '')}" for item in atuais
+        )
+
+    async def on_submit(self, interaction):
+        tags = []
+        for linha in str(self.tags_text.value).splitlines():
+            linha = linha.strip()
+            if not linha:
+                continue
+            if "|" not in linha:
+                await interaction.response.send_message(
+                    f"Formato inválido em `{linha}`. Use ABREV|ID_DO_CARGO.", ephemeral=True
+                )
+                return
+            prefixo, role_id = [parte.strip() for parte in linha.split("|", 1)]
+            if not prefixo or len(prefixo) > 10 or not role_id.isdigit():
+                await interaction.response.send_message(
+                    f"Tag inválida: `{linha}`. A abreviação deve ter até 10 caracteres e o cargo precisa ter ID numérico.",
+                    ephemeral=True,
+                )
+                return
+            role = interaction.guild.get_role(int(role_id))
+            if role is None:
+                await interaction.response.send_message(
+                    f"Não encontrei o cargo com ID `{role_id}` neste servidor.", ephemeral=True
+                )
+                return
+            tags.append({"prefix": prefixo.upper(), "role_id": str(role.id)})
+        if len(tags) > 25:
+            await interaction.response.send_message("O limite é de 25 tags por servidor.", ephemeral=True)
+            return
+        set_guild_config(self.guild_id, "staff_tags", tags)
+        set_guild_config(self.guild_id, "tags_enabled", bool(tags))
+        await interaction.response.send_message(
+            f"✅ {len(tags)} tag(s) salva(s) para este servidor. Exemplo: `{tags[0]['prefix']} | nome`" if tags
+            else "✅ Todas as tags foram removidas e a opção Tags ficará desativada na Central.",
+            ephemeral=True,
+        )
+
+
+class BenefitsConfigModal(discord.ui.Modal, title="Configurar benefícios da Staff"):
+    benefits_text = discord.ui.TextInput(
+        label="Texto exibido em Benefícios",
+        style=discord.TextStyle.paragraph,
+        required=False,
+        max_length=4000,
+    )
+
+    def __init__(self, guild_id):
+        super().__init__(timeout=300)
+        self.guild_id = guild_id
+        cfg = get_guild_config(guild_id)
+        self.benefits_text.default = cfg.get("staff_benefits", DEFAULT_BENEFITS)
+
+    async def on_submit(self, interaction):
+        set_guild_config(self.guild_id, "staff_benefits", str(self.benefits_text.value).strip())
+        await interaction.response.send_message("✅ Benefícios atualizados somente neste servidor.", ephemeral=True)
+
+
+class TagsBenefitsView(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=300)
+
+    @discord.ui.button(label="Editar tags", emoji="🏷️", style=discord.ButtonStyle.primary)
+    async def edit_tags(self, interaction, button):
+        await interaction.response.send_modal(TagsConfigModal(interaction.guild.id))
+
+    @discord.ui.button(label="Editar benefícios", emoji="🎁", style=discord.ButtonStyle.primary)
+    async def edit_benefits(self, interaction, button):
+        await interaction.response.send_modal(BenefitsConfigModal(interaction.guild.id))
+
+
+class ManageTagsBenefitsButton(discord.ui.Button):
+    def __init__(self):
+        super().__init__(label="Tags e benefícios", emoji="🏷️", style=discord.ButtonStyle.primary, row=4)
+
+    async def callback(self, interaction):
+        await interaction.response.send_message(
+            "Configure as tags no formato `ABREV|ID_DO_CARGO` (uma por linha) e personalize o texto dos benefícios.",
+            view=TagsBenefitsView(),
+            ephemeral=True,
+        )
+
+
+class CentralOptionSelect(discord.ui.Select):
+    def __init__(self):
+        options = [
+            discord.SelectOption(label=data["label"], value=key, emoji=data["emoji"])
+            for key, data in CENTRAL.items()
+        ]
+        super().__init__(placeholder="Escolha a opção que deseja remover...", min_values=1, max_values=1, options=options)
+
+    async def callback(self, interaction):
+        self.view.selected_key = self.values[0]
+        await interaction.response.send_message(
+            f"Selecionado: **{CENTRAL[self.values[0]]['label']}**. Agora toque em Remover opção.",
+            ephemeral=True,
+        )
+
+
+class CentralOptionsView(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=300)
+        self.selected_key = None
+        self.add_item(CentralOptionSelect())
+
+    @discord.ui.button(label="Remover opção da Central", emoji="🗑️", style=discord.ButtonStyle.danger, row=1)
+    async def remove_option(self, interaction, button):
+        if not self.selected_key:
+            await interaction.response.send_message("Selecione uma opção primeiro.", ephemeral=True)
+            return
+        hidden = set(get_guild_config(interaction.guild.id).get("central_hidden_options", []))
+        if len(CENTRAL) - len(hidden) <= 1:
+            await interaction.response.send_message("A Central precisa manter pelo menos uma opção ativa.", ephemeral=True)
+            return
+        hidden.add(self.selected_key)
+        set_guild_config(interaction.guild.id, "central_hidden_options", sorted(hidden))
+        await interaction.response.send_message(
+            f"✅ **{CENTRAL[self.selected_key]['label']}** foi removida do menu deste servidor.",
+            ephemeral=True,
+        )
+
+    @discord.ui.button(label="Restaurar opções", emoji="♻️", style=discord.ButtonStyle.secondary, row=1)
+    async def restore_options(self, interaction, button):
+        set_guild_config(interaction.guild.id, "central_hidden_options", [])
+        await interaction.response.send_message("✅ Todas as opções da Central foram restauradas neste servidor.", ephemeral=True)
+
+
+class ManageCentralOptionsButton(discord.ui.Button):
+    def __init__(self):
+        super().__init__(label="Opções da Central", emoji="🧩", style=discord.ButtonStyle.secondary, row=4)
+
+    async def callback(self, interaction):
+        await interaction.response.send_message(
+            "Escolha uma seção para retirar do menu. A alteração vale somente neste servidor.",
+            view=CentralOptionsView(),
+            ephemeral=True,
+        )
