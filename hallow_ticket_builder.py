@@ -69,10 +69,10 @@ def _portable_ticket_config(config):
     for item in cfg['categories']:
         item['category_id'] = ''
         item['role_ids'] = ''
-        if re.fullmatch(r'<a?:[A-Za-z0-9_]+:\\d+>', item.get('emoji', '')):
+        if re.fullmatch(r'<a?:[A-Za-z0-9_]+:[0-9]+>', item.get('emoji', '')):
             item['emoji'] = ''
     for key in ('title_emoji', 'description_emoji', 'footer_emoji', 'ticket_emoji_greeting', 'ticket_emoji_wait', 'ticket_emoji_claim_title', 'ticket_emoji_staff', 'ticket_emoji_category', 'ticket_emoji_user', 'ticket_button_notify_emoji', 'ticket_button_claim_emoji', 'ticket_button_close_emoji'):
-        if re.fullmatch(r'<a?:[A-Za-z0-9_]+:\\d+>', str(cfg.get(key, ''))):
+        if re.fullmatch(r'<a?:[A-Za-z0-9_]+:[0-9]+>', str(cfg.get(key, ''))):
             cfg[key] = ''
     return cfg
 
@@ -1484,7 +1484,7 @@ async def ticket_importar(interaction: discord.Interaction, arquivo: discord.Att
         if not isinstance(payload.get('ticket'), dict): raise ValueError('O arquivo não contém a configuração do ticket.')
         config = _portable_ticket_config(payload['ticket'])
         if not config['categories']: raise ValueError('O modelo não possui nenhuma categoria de atendimento.')
-    except (UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError) as error:
+    except (UnicodeDecodeError, json.JSONDecodeError, AttributeError, TypeError, ValueError) as error:
         await interaction.response.send_message(f'Não foi possível importar: {str(error)[:220]}', ephemeral=True)
         return
     init_ticket_builder()
