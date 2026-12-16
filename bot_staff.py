@@ -21,6 +21,7 @@ from hallow_ticket_builder import ticket_builder_commands, register_ticket_views
 from hallow_moderation import moderation_commands, process_moderation_prefix
 from hallow_server_config import server_config_commands
 from kaito_agent import process_kaito_agent, aeth_commands
+from automsg import automsg_commands, run_automsg_scheduler
 from util import get_guild_config, cargos_staff_ids, cargos_superiores_ids
 
 TOKEN = os.getenv('DISCORD_TOKEN')  # o token vem de variável de ambiente
@@ -945,7 +946,7 @@ async def config_resetar(interaction: discord.Interaction):
 
 
 
-COMANDOS = [config, *server_config_commands(), staff, aviso, avisos, remover_aviso, zerar_avisos, demitir, help_hallow] + COMANDOS_EXTRAS + feature_commands() + ticket_builder_commands() + moderation_commands() + aeth_commands()
+COMANDOS = [config, *server_config_commands(), staff, aviso, avisos, remover_aviso, zerar_avisos, demitir, help_hallow] + COMANDOS_EXTRAS + feature_commands() + ticket_builder_commands() + moderation_commands() + aeth_commands() + automsg_commands()
 
 
 # ============================================================
@@ -963,6 +964,7 @@ class Bot(discord.Client):
     async def setup_hook(self):
         self._control_api_runner = await iniciar_api(self)
         self._giveaway_scheduler_task = asyncio.create_task(run_giveaway_scheduler(self))
+        self._automsg_scheduler_task = asyncio.create_task(run_automsg_scheduler(self))
         self.add_view(CentralView())
         self.add_view(TopicoView())
         self.add_view(TopicoView(modo='tags'))
