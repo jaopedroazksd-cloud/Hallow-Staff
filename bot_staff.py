@@ -20,7 +20,6 @@ from hallow_community import community_commands
 from hallow_ticket_builder import ticket_builder_commands, register_ticket_views
 from hallow_moderation import moderation_commands, process_moderation_prefix
 from hallow_server_config import server_config_commands
-from kaito_agent import process_kaito_agent, aeth_commands
 from automsg import automsg_commands, run_automsg_scheduler
 from util import get_guild_config, cargos_staff_ids, cargos_superiores_ids
 
@@ -946,7 +945,7 @@ async def config_resetar(interaction: discord.Interaction):
 
 
 
-COMANDOS = [config, *server_config_commands(), staff, aviso, avisos, remover_aviso, zerar_avisos, demitir, help_hallow] + COMANDOS_EXTRAS + feature_commands() + ticket_builder_commands() + moderation_commands() + aeth_commands() + automsg_commands()
+COMANDOS = [config, *server_config_commands(), staff, aviso, avisos, remover_aviso, zerar_avisos, demitir, help_hallow] + COMANDOS_EXTRAS + feature_commands() + ticket_builder_commands() + moderation_commands() + automsg_commands()
 
 
 # ============================================================
@@ -1000,8 +999,6 @@ class Bot(discord.Client):
         await on_feature_message(message)
         await processar_inteligencia_ameacas(message)
         if await process_moderation_prefix(message):
-            return
-        if await process_kaito_agent(message):
             return
         if await executar_comando_personalizado(message):
             return
