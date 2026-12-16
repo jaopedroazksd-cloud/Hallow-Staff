@@ -35,6 +35,7 @@ def iniciar_db():
         guild_id TEXT PRIMARY KEY, welcome_enabled INTEGER NOT NULL DEFAULT 1,
         welcome_channel_id TEXT, logs_channel_id TEXT, updated_at TEXT NOT NULL DEFAULT ''
     )""")
+    q('''CREATE TABLE IF NOT EXISTS hallow_automsg (guild_id TEXT PRIMARY KEY, channel_id TEXT NOT NULL, content TEXT NOT NULL, interval_minutes INTEGER NOT NULL, next_run INTEGER NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, updated_by TEXT)''')
 
 
 def get_guild_config(guild_id):
