@@ -7,6 +7,7 @@ import discord
 from discord import app_commands
 
 from util import DB_PATH, get_guild_config, set_guild_config
+from textos import CENTRAL
 
 
 def _admin(interaction):
@@ -258,9 +259,10 @@ class TagsConfigModal(discord.ui.Modal, title="Configurar tags da Staff"):
         self.guild_id = guild_id
         cfg = get_guild_config(guild_id)
         atuais = cfg.get("staff_tags", [])
-        self.tags_text.default = "\n".join(
+        atual_text = "\n".join(
             f"{item.get('prefix', '')}|{item.get('role_id', '')}" for item in atuais
         )
+        self.tags_text.default = atual_text or None
 
     async def on_submit(self, interaction):
         tags = []
