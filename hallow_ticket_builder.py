@@ -633,7 +633,7 @@ class PanelEmojiManager(discord.ui.View):
         view = PanelEmojiManager(self.editor, min(self.pages - 1, self.page + 1), self.target)
         await interaction.response.edit_message(content=f"Escolha o emoji para {self.labels[self.target]} • página {view.page + 1}/{view.pages}.", embed=preview(self.editor.config), view=view)
 
-    @discord.ui.button(label="Remover emoji do campo", style=discord.ButtonStyle.danger, row=3)
+    @discord.ui.button(label="Remover emoji do campo", style=discord.ButtonStyle.danger, row=4)
     async def clear(self, interaction, button):
         self.editor.config[self.target] = ""
         await interaction.response.edit_message(content=f"Emoji removido de {self.labels[self.target]}.", embed=preview(self.editor.config), view=self)
@@ -1041,7 +1041,7 @@ class LifecycleEmojiManager(discord.ui.View):
     async def interaction_check(self, interaction):
         return await self.editor.interaction_check(interaction)
 
-    @discord.ui.button(label="Automático • todos os logs", style=discord.ButtonStyle.success, row=1)
+    @discord.ui.button(label="Automático • todos os logs", style=discord.ButtonStyle.success, row=2)
     async def auto_logs(self, interaction, button):
         source = _best_emoji_source(self.editor)
         bot_member = interaction.guild.me
@@ -1060,12 +1060,12 @@ class LifecycleEmojiManager(discord.ui.View):
         if values: _save_lifecycle_settings(self.editor.guild_id, **values)
         await interaction.response.send_message(f"Emojis automáticos aplicados a {len(values)}/4 campos dos logs usando **{source.name}**.", ephemeral=True)
 
-    @discord.ui.button(label="Anterior", style=discord.ButtonStyle.secondary, row=2)
+    @discord.ui.button(label="Anterior", style=discord.ButtonStyle.secondary, row=3)
     async def previous(self, interaction, button):
         view = LifecycleEmojiManager(self.editor, max(0, self.page - 1), self.target)
         await interaction.response.edit_message(content=f"Escolha o emoji para {self.labels[self.target]} • página {view.page + 1}/{view.pages}.", view=view)
 
-    @discord.ui.button(label="Próxima", style=discord.ButtonStyle.secondary, row=2)
+    @discord.ui.button(label="Próxima", style=discord.ButtonStyle.secondary, row=3)
     async def next(self, interaction, button):
         view = LifecycleEmojiManager(self.editor, min(self.pages - 1, self.page + 1), self.target)
         await interaction.response.edit_message(content=f"Escolha o emoji para {self.labels[self.target]} • página {view.page + 1}/{view.pages}.", view=view)
@@ -1076,7 +1076,7 @@ class LifecycleEmojiManager(discord.ui.View):
         _save_lifecycle_settings(self.editor.guild_id, **{"log_emoji_" + self.target: defaults[self.target]})
         await interaction.response.edit_message(content=f"Emoji do campo **{self.labels[self.target]}** restaurado ao padrão.", view=self)
 
-    @discord.ui.button(label="Voltar", style=discord.ButtonStyle.secondary, row=3)
+    @discord.ui.button(label="Voltar", style=discord.ButtonStyle.secondary, row=4)
     async def back(self, interaction, button):
         await interaction.response.edit_message(content="Configuração interna do ticket.", view=TicketLifecycleSettings(self.editor))
 
@@ -1194,7 +1194,7 @@ class TicketFlowEmojiManager(discord.ui.View):
         self.next.disabled = page >= self.pages - 1
     async def interaction_check(self, interaction):
         return await self.editor.interaction_check(interaction)
-    @discord.ui.button(label="Automático • todas as opções", style=discord.ButtonStyle.success, row=1)
+    @discord.ui.button(label="Automático • todas as opções", style=discord.ButtonStyle.success, row=2)
     async def auto_all_flow(self, interaction, button):
         source = _best_emoji_source(self.editor)
         bot_member = interaction.guild.me
@@ -1223,15 +1223,15 @@ class TicketFlowEmojiManager(discord.ui.View):
         self.editor.config["emoji_source_guild_id"] = str(source.id)
         await interaction.response.edit_message(content=f"Emojis automáticos aplicados a {applied}/{len(mapping)} opções usando **{source.name}**.", embed=preview(self.editor.config), view=self)
 
-    @discord.ui.button(label="Anterior", style=discord.ButtonStyle.secondary, row=2)
+    @discord.ui.button(label="Anterior", style=discord.ButtonStyle.secondary, row=3)
     async def previous(self, interaction, button):
         view = TicketFlowEmojiManager(self.editor, max(0, self.page - 1), self.target)
         await interaction.response.edit_message(content=f"Emojis do servidor • página {view.page + 1}/{view.pages}. Campo: {view.labels[view.target]}.", view=view)
-    @discord.ui.button(label="Próxima", style=discord.ButtonStyle.secondary, row=2)
+    @discord.ui.button(label="Próxima", style=discord.ButtonStyle.secondary, row=3)
     async def next(self, interaction, button):
         view = TicketFlowEmojiManager(self.editor, min(self.pages - 1, self.page + 1), self.target)
         await interaction.response.edit_message(content=f"Emojis do servidor • página {view.page + 1}/{view.pages}. Campo: {view.labels[view.target]}.", view=view)
-    @discord.ui.button(label="Voltar", style=discord.ButtonStyle.secondary, row=3)
+    @discord.ui.button(label="Voltar", style=discord.ButtonStyle.secondary, row=4)
     async def back(self, interaction, button):
         await interaction.response.edit_message(content="Configurações do canal de atendimentos.", embed=preview(self.editor.config), view=TicketThreadSettings(self.editor))
 
