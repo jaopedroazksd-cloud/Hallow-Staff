@@ -1,6 +1,8 @@
 import json
 import sqlite3
 import uuid
+import io
+import re
 from datetime import datetime, timezone
 
 import discord
@@ -56,6 +58,48 @@ def init_ticket_builder():
             message_id TEXT NOT NULL, config_json TEXT NOT NULL, created_at TEXT NOT NULL)""")
         con.execute("CREATE INDEX IF NOT EXISTS idx_hallow_ticket_panels_guild ON hallow_ticket_panels(guild_id)")
 
+
+
+PORTABLE_TICKET_VERSION = 1
+
+def _portable_ticket_config(config):
+    cfg = clean(config)
+    cfg['emoji_source_guild_id'] = ''
+    cfg['ticket_parent_channel_id'] = ''
+    for item in cfg['categories']:
+        item['category_id'] = ''
+        item['role_ids'] = ''
+        if re.fullmatch(r'<a?:[A-Za-z0-9_]+:\\d+>', item.get('emoji', '')):
+            item['emoji'] = ''
+    for key in ('title_emoji', 'description_emoji', 'footer_emoji', 'ticket_emoji_greeting', 'ticket_emoji_wait', 'ticket_emoji_claim_title', 'ticket_emoji_staff', 'ticket_emoji_category', 'ticket_emoji_user', 'ticket_button_notify_emoji', 'ticket_button_claim_emoji', 'ticket_button_close_emoji'):
+        if re.fullmatch(r'<a?:[A-Za-z0-9_]+:\\d+>', str(cfg.get(key, ''))):
+            cfg[key] = ''
+    return cfg
+
+def _ticket_lifecycle_export(guild_id):
+    defaults = {'log_title':'Ticket encerrado','log_description':'O atendimento foi encerrado e arquivado.','log_color':'#8B6CFF','transcript_button_label':'Ver transcript','log_emoji_ticket':'🎫','log_emoji_usuario':'👤','log_emoji_atendente':'🛠️','log_emoji_fechado_por':'🔒'}
+    with db() as con:
+        columns = [row[1] for row in con.execute('PRAGMA table_info(hallow_ticket_settings)').fetchall()]
+        if not columns: return defaults
+        row = con.execute('SELECT * FROM hallow_ticket_settings WHERE guild_id=?', (str(guild_id),)).fetchone()
+    current = dict(zip(columns, row)) if row else {}
+    for key in defaults: defaults[key] = current.get(key) or defaults[key]
+    return defaults
+
+def _ticket_lifecycle_import(guild_id, values):
+    allowed = ('log_title','log_description','log_color','transcript_button_label','log_emoji_ticket','log_emoji_usuario','log_emoji_atendente','log_emoji_fechado_por')
+    clean_values = {key: str(values[key])[:2048] for key in allowed if key in values}
+    if clean_values: _save_lifecycle_settings(guild_id, **clean_values)
+
+def _build_ticket_export(guild, editor_config):
+    with db() as con:
+        row = con.execute('SELECT config_json FROM hallow_ticket_panels WHERE guild_id=? ORDER BY created_at DESC LIMIT 1', (str(guild.id),)).fetchone()
+    source, config = ('painel_publicado', editor_config)
+    if row:
+        try: config = clean(json.loads(row[0]))
+        except (TypeError, ValueError): source = 'rascunho_atual'
+    else: source = 'rascunho_atual'
+    return {'format':'hallow_ticket_template','version':PORTABLE_TICKET_VERSION,'exported_at':datetime.now(timezone.utc).isoformat(),'source_server':guild.name,'source':source,'ticket':_portable_ticket_config(config),'lifecycle':_ticket_lifecycle_export(guild.id),'notes':{'server_specific_ids_removed':True,'reconfigure_after_import':['canal de atendimentos','pastas/categorias de destino','cargos de atendimento','canal de logs','categoria de arquivamento','emojis personalizados do servidor']}}
 
 def clean(config):
     result = json.loads(json.dumps(DEFAULT))
@@ -1321,6 +1365,17 @@ class TicketEditor(discord.ui.View):
                 (self.guild_id, str(self.owner_id), json.dumps(clean(self.config), ensure_ascii=False), datetime.now(timezone.utc).isoformat()))
         await interaction.response.send_message("Rascunho salvo. Você pode retomá-lo no próximo /ticket.", ephemeral=True)
 
+
+    @discord.ui.button(label='Baixar modelo completo', emoji='📦', style=discord.ButtonStyle.primary, row=1)
+    async def export_template(self, interaction, button):
+        try:
+            payload = _build_ticket_export(interaction.guild, self.config)
+            raw = json.dumps(payload, ensure_ascii=False, indent=2).encode('utf-8')
+            file = discord.File(io.BytesIO(raw), filename=f'hallow-ticket-{interaction.guild.id}.json')
+            await interaction.response.send_message('📦 **Modelo completo exportado!**\nNo outro servidor, use /ticket_importar e anexe este arquivo. Textos, visual, categorias e mensagens são preservados; cargos, canais, pastas e emojis personalizados precisam ser vinculados ao servidor novo.', file=file, ephemeral=True)
+        except (sqlite3.Error, TypeError, ValueError) as error:
+            await interaction.response.send_message(f'Não consegui exportar o modelo: {str(error)[:180]}', ephemeral=True)
+
     @discord.ui.button(label="Prévia", style=discord.ButtonStyle.secondary, row=1)
     async def preview_button(self, interaction, button):
         await interaction.response.edit_message(content="Prévia atualizada — ainda não publicada.", embed=preview(self.config), view=self)
@@ -1410,9 +1465,42 @@ async def ticket_builder(interaction):
         embed=preview(config), view=TicketEditor(interaction.user.id, interaction.guild, config, interaction.client), ephemeral=True)
 
 
+
+@app_commands.command(name='ticket_importar', description='Importa um modelo completo de ticket de um arquivo JSON')
+@app_commands.describe(arquivo='Arquivo .json exportado pelo Hallow Tickets')
+@app_commands.default_permissions(manage_guild=True)
+async def ticket_importar(interaction: discord.Interaction, arquivo: discord.Attachment):
+    if not is_admin(interaction):
+        await interaction.response.send_message('Você precisa de Gerenciar servidor para importar tickets.', ephemeral=True)
+        return
+    if arquivo.size > 1_000_000:
+        await interaction.response.send_message('O arquivo é muito grande. Envie um modelo JSON de até 1 MB.', ephemeral=True)
+        return
+    try:
+        raw = await arquivo.read()
+        payload = json.loads(raw.decode('utf-8-sig'))
+        if not isinstance(payload, dict) or payload.get('format') != 'hallow_ticket_template': raise ValueError('Este arquivo não é um modelo Hallow Tickets válido.')
+        if int(payload.get('version', 0)) != PORTABLE_TICKET_VERSION: raise ValueError('Versão do modelo não compatível. Exporte novamente usando a versão atual do bot.')
+        if not isinstance(payload.get('ticket'), dict): raise ValueError('O arquivo não contém a configuração do ticket.')
+        config = _portable_ticket_config(payload['ticket'])
+        if not config['categories']: raise ValueError('O modelo não possui nenhuma categoria de atendimento.')
+    except (UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError) as error:
+        await interaction.response.send_message(f'Não foi possível importar: {str(error)[:220]}', ephemeral=True)
+        return
+    init_ticket_builder()
+    with db() as con:
+        con.execute('''INSERT INTO hallow_ticket_drafts VALUES(?,?,?,?) ON CONFLICT(guild_id,user_id) DO UPDATE SET config_json=excluded.config_json,updated_at=excluded.updated_at''', (str(interaction.guild.id), str(interaction.user.id), json.dumps(config, ensure_ascii=False), datetime.now(timezone.utc).isoformat()))
+    lifecycle = payload.get('lifecycle')
+    if isinstance(lifecycle, dict):
+        try: _ticket_lifecycle_import(interaction.guild.id, lifecycle)
+        except sqlite3.Error as error: print(f'[Hallow Tickets] Falha ao importar ajustes de logs: {error}')
+    view = TicketEditor(interaction.user.id, interaction.guild, config, interaction.client)
+    await interaction.response.send_message(f'✅ **Modelo importado para {interaction.guild.name}!**\nO rascunho já está salvo e totalmente editável no editor /ticket. Os IDs do servidor antigo foram removidos: selecione o canal de atendimento, pastas, cargos, logs e emojis deste servidor antes de publicar.', embed=preview(config), view=view, ephemeral=True)
+
+
 def ticket_builder_commands():
     init_ticket_builder()
-    return [ticket_builder]
+    return [ticket_builder, ticket_importar]
 
 
 def register_ticket_views(bot):
