@@ -245,9 +245,54 @@ def embed_hierarquia(guild):
         )
     return discord.Embed(description=texto[:4096], color=COR)
 
+def embed_funcoes(guild):
+    cfg = get_guild_config(guild.id) if guild else {}
+    staff_ids = {int(x) for x in cfg.get('staff_role_ids', []) if str(x).isdigit()}
+    admin_ids = {int(x) for x in cfg.get('admin_role_ids', []) if str(x).isdigit()}
+
+    def listar_cargos(ids):
+        cargos = [guild.get_role(rid) for rid in ids] if guild else []
+        cargos = [role for role in cargos if role is not None]
+        cargos.sort(key=lambda role: role.position, reverse=True)
+        return '\n'.join(f'• {role.mention}' for role in cargos) or '*Nenhum cargo configurado.*'
+
+    embed = discord.Embed(
+        title=f'📌 Funções da Staff • {guild.name if guild else "Servidor"}',
+        description=(
+            'Esta seção utiliza automaticamente os cargos definidos em '
+            '**/configurar_servidor** neste servidor. A configuração de outras comunidades não é alterada.'
+        ),
+        color=COR,
+    )
+    embed.add_field(name='👥 Cargos da equipe', value=listar_cargos(staff_ids), inline=False)
+    embed.add_field(name='👑 Cargos de liderança', value=listar_cargos(admin_ids), inline=False)
+
+    if not staff_ids and not admin_ids:
+        embed.add_field(
+            name='⚙️ Configuração necessária',
+            value='Nenhum cargo foi configurado ainda. Um administrador deve executar **/configurar_servidor** e selecionar os cargos da Staff e da liderança.',
+            inline=False,
+        )
+    else:
+        embed.add_field(
+            name='📋 Responsabilidades da equipe',
+            value='• Atender e orientar os membros.\n• Acompanhar os canais e atividades da comunidade.\n• Seguir os termos da Staff e encaminhar casos aos superiores quando necessário.',
+            inline=False,
+        )
+        embed.add_field(
+            name='🛡️ Responsabilidades da liderança',
+            value='• Orientar e acompanhar a equipe.\n• Revisar situações e decisões importantes.\n• Organizar a atuação da Staff e tratar assuntos escalados.',
+            inline=False,
+        )
+        embed.set_footer(text='Os cargos são dinâmicos; tarefas individuais por cargo ainda não são configuradas separadamente.')
+    return embed
+
+
 def montar_embed(chave, guild=None, membro=None):
     if chave == 'hierarquia':
         return embed_hierarquia(guild)
+    if chave == 'funcoes':
+        return embed_funcoes(guild)
     d = CENTRAL[chave]
     texto = d['texto']
     if chave == 'tags' and not tags_ativas(guild):
