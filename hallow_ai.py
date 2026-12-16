@@ -191,19 +191,8 @@ async def responder_hallow(message, bot_user):
             "\n- Se o canal Seja Seller não estiver identificado na base, peça para procurar o canal Seja Seller ou confirmar com a administração."
         )
         mensagens = [{"role": "system", "content": SYSTEM_PROMPT + "\n\nBASE DE CONHECIMENTO DO SERVIDOR:\n" + contexto_servidor + regras_comerciais}]
-        historico = carregar_historico(message.guild.id, message.author.id)[-MAX_HISTORY:]
-        historico = [{"role": item["role"], "content": str(item["content"])[:700]} for item in historico]
-        while historico and sum(len(item["content"]) for item in historico) > MAX_HISTORY_CHARS:
-            historico.pop(0)
-        mensagens.extend(historico)
-
-        lembrancas = buscar_memoria_relevante(message.guild.id, message.author.id, texto)
-        if lembrancas:
-            memoria = "\n".join(f"{item['role']}: {item['content']}" for item in lembrancas)
-            mensagens.insert(1, {
-                "role": "system",
-                "content": "MEMÓRIA RECUPERADA A PEDIDO DO USUÁRIO (use somente se responder à pergunta atual):\n" + memoria,
-            })
+        # Conversas normais são independentes: não injeta histórico nem lembranças antigas.
+        # Cada menção recebe somente a mensagem atual e a base operacional do servidor.
 
         payload = {
             "model": TOKIA_CHAT_MODEL,
