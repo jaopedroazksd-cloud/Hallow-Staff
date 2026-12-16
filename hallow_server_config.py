@@ -1,5 +1,6 @@
 import json
 import sqlite3
+import unicodedata
 from datetime import datetime, timezone
 
 import discord
@@ -25,6 +26,45 @@ def _guess_roles(guild, words):
         if any(word in name for word in words):
             found.append(role.id)
     return found[:25]
+
+
+def _guess_staff_tags(guild):
+    definitions = [
+        ("DEV", ("developer", "desenvolvedor")),
+        ("PRES", ("presidente",)),
+        ("COORD", ("coordenador", "coordenadora", "coord")),
+        ("DIR", ("diretor", "diretora")),
+        ("GER", ("gerente",)),
+        ("STFS", ("staff sem", "staff-sem", "staff_sem")),
+        ("STF", ("staff",)),
+        ("SUP", ("supervisor", "supervisora")),
+        ("ADM", ("administrador", "administradora", "admin")),
+        ("MOD", ("moderador", "moderadora", "moderador")),
+        ("SEN", ("senior", "sênior")),
+        ("AJU", ("ajudante",)),
+        ("ASS", ("assistente",)),
+        ("EST", ("estagiario", "estagiário", "estagiaria", "estagiária")),
+    ]
+    roles = [r for r in guild.roles if not r.is_default() and not r.managed]
+    normalized = {
+        role.id: unicodedata.normalize("NFKD", role.name.casefold()).encode("ascii", "ignore").decode("ascii")
+        for role in roles
+    }
+    result = []
+    used = set()
+    for prefix, aliases in definitions:
+        for role in sorted(roles, key=lambda r: r.position, reverse=True):
+            name = normalized[role.id]
+            if role.id in used:
+                continue
+            if any(
+                unicodedata.normalize("NFKD", alias.casefold()).encode("ascii", "ignore").decode("ascii") in name
+                for alias in aliases
+            ):
+                result.append({"prefix": prefix, "role_id": str(role.id)})
+                used.add(role.id)
+                break
+    return result
 
 
 def _guess_channel(guild, words):
@@ -169,6 +209,11 @@ async def configurar_servidor(interaction: discord.Interaction):
             set_guild_config(guild.id, "logs_channel_id", str(guessed))
             _save_log_channel(guild.id, guessed)
 
+    cfg = get_guild_config(guild.id)
+    if "staff_tags" not in cfg:
+        set_guild_config(guild.id, "staff_tags", _guess_staff_tags(guild))
+    if "staff_benefits" not in cfg:
+        set_guild_config(guild.id, "staff_benefits", DEFAULT_BENEFITS)
     cfg = get_guild_config(guild.id)
     staff_count = len(cfg.get("staff_role_ids", []))
     admin_count = len(cfg.get("admin_role_ids", []))
