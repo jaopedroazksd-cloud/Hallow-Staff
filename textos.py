@@ -50,7 +50,8 @@ Aqui você encontra tudo o que precisa para atuar na equipe, organizado em um s�
 
 > 👑 **Hierarquia** — conheça os cargos da equipe
 > 📖 **Termos** — regras e termos da staff
-> 📌 **Funções** — requisitos e responsabilidades de cada cargo
+> 📌 **Funções** — requisitos e responsabilidades da equipe
+> 🎁 **Benefícios** — vantagens disponíveis para a equipe Staff
 > 🏷️ **Tags** — escolha a tag do seu cargo e seu apelido é atualizado na hora
 
 -# Selecione uma opção no menu abaixo. Um tópico privado será criado só para você e você pode excluí-lo quando quiser.'''
@@ -163,6 +164,13 @@ CENTRAL = {
         'emoji': '🏷️',
         'desc': 'Escolha a tag do seu cargo',
         'titulo': '🏷️ Staff Tags',
-        'texto': TEXTO_TAGS + '\n\nSelecione abaixo a tag do seu cargo. Seu apelido muda automaticamente para `TAG | nome`. Só aparecem as tags dos cargos que você tem.',
+        'texto': 'Selecione abaixo a tag vinculada ao seu cargo. Seu apelido será atualizado automaticamente para `ABREV | nome`. Só aparecem as tags dos cargos que você possui.',
+    },
+    'beneficios': {
+        'label': 'Staff Benefícios',
+        'emoji': '🎁',
+        'desc': 'Benefícios da equipe Staff',
+        'titulo': '🎁 Benefícios da Staff',
+        'texto': None,
     },
 }
