@@ -19,7 +19,7 @@ from hallow_features import feature_commands, feature_views, run_giveaway_schedu
 from hallow_community import community_commands
 from hallow_ticket_builder import ticket_builder_commands, register_ticket_views
 from hallow_moderation import moderation_commands, process_moderation_prefix
-from hallow_server_config import server_config_commands
+from hallow_server_config import DEFAULT_BENEFITS, server_config_commands
 from automsg import automsg_commands, run_automsg_scheduler
 from util import get_guild_config, cargos_staff_ids, cargos_superiores_ids
 
@@ -306,7 +306,7 @@ def montar_embed(chave, guild=None, membro=None):
     d = CENTRAL[chave]
     if chave == 'beneficios':
         cfg = get_guild_config(guild.id) if guild else {}
-        texto = cfg.get('staff_benefits', '')
+        texto = cfg.get('staff_benefits', DEFAULT_BENEFITS)
         return discord.Embed(title='🎁 Benefícios da Staff', description=texto or '*Nenhum benefício configurado.*', color=COR)
     texto = d['texto']
     if chave == 'tags' and not tags_ativas(guild):
@@ -319,12 +319,13 @@ def montar_embed(chave, guild=None, membro=None):
 # ============================================================
 # Tag automática (muda o apelido para "TAG | nome")
 # ============================================================
-async def aplicar_tag(interaction, indice):
+async def aplicar_tag(interaction, role_id):
     tags = tags_configuradas(interaction.guild)
-    if indice < 0 or indice >= len(tags):
-        await interaction.response.send_message('Esta tag não está mais configurada.', ephemeral=True)
+    item = next((tag for tag in tags if tag[1] == role_id), None)
+    if item is None:
+        await interaction.response.send_message('Esta tag não está mais configurada. Atualize a Central.', ephemeral=True)
         return
-    tag, rid = tags[indice]
+    tag, rid = item
     membro = interaction.user
     if not tem_cargo(membro, rid):
         await interaction.response.send_message(
@@ -355,8 +356,11 @@ class TagsSelect(discord.ui.Select):
             tag, rid = tags[i]
             role = guild.get_role(rid) if guild else None
             options.append(
-                discord.SelectOption(label=tag, value=str(i), description=role.name[:100] if role else None)
+                discord.SelectOption(label=tag, value=str(rid), description=role.name[:100] if role else None)
             )
+        # Mantém o custom_id registrado após reinícios; o servidor real valida o cargo ao clicar.
+        if not options and guild is None:
+            options.append(discord.SelectOption(label='Tag', value='0', description='Tag configurada no servidor'))
         super().__init__(custom_id='staff_tags_select', placeholder='Escolha a tag do seu cargo...', options=options)
 
     async def callback(self, interaction: discord.Interaction):
