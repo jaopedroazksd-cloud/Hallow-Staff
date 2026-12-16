@@ -5,7 +5,7 @@ import asyncio
 import time
 import html
 from html.parser import HTMLParser
-from urllib.parse import quote_plus
+from urllib.parse import quote_plus, urlparse, parse_qs, unquote
 
 import aiohttp
 import discord
@@ -183,10 +183,17 @@ class _DDGResults(HTMLParser):
         if tag == 'a' and self.current and self.capture == 'title':
             self.capture = None
         if tag in ('div', 'td') and self.current and self.current.get('snippet', '').strip():
-            if self.current.get('title') and self.current.get('url', '').startswith('http'):
-                self.items.append(self.current)
-                self.current = None
-                self.capture = None
+            self._finish_current()
+
+    def _finish_current(self):
+        if self.current and self.current.get('title') and self.current.get('snippet', '').strip():
+            self.items.append(self.current)
+        self.current = None
+        self.capture = None
+
+    def close(self):
+        super().close()
+        self._finish_current()
 
 
 def _pedido_pesquisa(texto):
@@ -210,7 +217,15 @@ async def pesquisar_web(consulta):
         titulo = html.unescape(re.sub(r'\s+', ' ', item.get('title', ''))).strip()
         trecho = html.unescape(re.sub(r'\s+', ' ', item.get('snippet', ''))).strip()
         link = html.unescape(item.get('url', '')).strip()
-        if titulo and link.startswith('http'):
+        if link.startswith('//'):
+            link = 'https:' + link
+        # DuckDuckGo frequentemente entrega links de redirecionamento (/l/?uddg=...).
+        parsed = urlparse(link)
+        if 'duckduckgo.com' in (parsed.netloc or ''):
+            destino = parse_qs(parsed.query).get('uddg', [''])[0]
+            if destino:
+                link = unquote(destino)
+        if titulo and trecho and link.startswith(('http://', 'https://')) and 'duckduckgo.com/l/' not in link:
             resultados.append({'title': titulo[:180], 'snippet': trecho[:500], 'url': link[:500]})
     return resultados
 
