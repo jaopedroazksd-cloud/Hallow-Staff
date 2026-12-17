@@ -885,11 +885,7 @@ async def open_ticket(interaction, option, panel_config=None):
             from hallow_partnerships import partnership_ticket_view
             partnership_view = partnership_ticket_view(guild.id, channel.id, option["label"])
             if partnership_view:
-                partnership_embed = discord.Embed(
-                    title="🤝 Deseja fechar uma parceria?",
-                    description="Envie o texto de divulgação e o convite do seu servidor pelo botão abaixo. O Kaito publicará no canal de parcerias configurado.",
-                    color=discord.Color.from_str("#FFFFFF"))
-                await channel.send(embed=partnership_embed, view=partnership_view)
+                await channel.send(view=partnership_view)
         except Exception as partnership_error:
             print(f"[Kaito Partnerships] Não foi possível adicionar o fluxo ao ticket: {partnership_error}")
         await interaction.followup.send(f"Seu ticket foi criado: {channel.mention}", ephemeral=True)
