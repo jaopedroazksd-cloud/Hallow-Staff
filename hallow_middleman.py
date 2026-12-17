@@ -112,7 +112,7 @@ class MiddlemanAssumedNotice(discord.ui.LayoutView):
         box.add_item(discord.ui.TextDisplay(
             f"<:genesisprancheta:1583244041368371332> **Atendente:** {staff.mention}\n"
             f"<:genesisticket:1583243870064345260> **Ticket:** `{channel_name}`\n"
-            f"<:infogenesiss:1580638083148292197> O atendimento agora está em andamento."
+            f"<:infogenesiss:1583245774211256490> O atendimento agora está em andamento."
         ))
         self.add_item(box)
 
@@ -446,7 +446,7 @@ async def create_middleman_ticket(interaction, category_name):
         await channel.send(view=opening, allowed_mentions=discord.AllowedMentions(users=True, roles=True))
         greeting = discord.Embed(description=(
             f"✌ Olá, {interaction.user.mention}. Em que podemos ajudar?\n"
-            "-# <:infogenesiss:1580638083148292197> Por favor, aguarde enquanto um membro da nossa equipe venha lhe atender."
+            "-# <:infogenesiss:1583245774211256490> Por favor, aguarde enquanto um membro da nossa equipe venha lhe atender."
         ), color=discord.Color.red())
         icon_url = guild.icon.url if guild.icon else None
         if icon_url:
