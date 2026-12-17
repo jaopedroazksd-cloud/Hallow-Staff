@@ -345,7 +345,7 @@ class MiddlemanCloseButton(discord.ui.Button):
                     f"<a:setaAnimada:1580638090119086170> **Fechado por:** {interaction.user.mention}\n"
                     f"<a:setaAnimada:1580638090119086170> **Categoria:** `Middleman`\n"
                     "-# <:genesisPrancheta:1580638099543822407> O registro completo da conversa está no botão abaixo.\n"
-                    f"-# {interaction.guild.name} • <t:{stamp}:f>"
+                    f"-# <:emoji_197:1583252108876976159> {interaction.guild.name} • <t:{stamp}:f>"
                 )
                 log_embed = discord.Embed(description=desc[:4000], color=0xFFFFFF)
                 try:
