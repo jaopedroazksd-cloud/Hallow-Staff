@@ -1235,48 +1235,33 @@ async def close_ticket_process(interaction, reason):
     log_id = str(config.get("log_channel_id") or "")
     log = guild.get_channel(int(log_id)) if log_id.isdigit() else None
     if isinstance(log, discord.TextChannel):
-        log_title = str(config.get("log_title") or "Ticket encerrado").strip()
-        log_description = str(config.get("log_description") or "").strip()
-        desc = f"### {log_title}\n{log_description}" if log_description else f"### {log_title}"
-        values = {"{ticket}": channel.name, "{ticket_id}": str(channel.id),
-                  "{usuario}": f"<@{row[1]}>", "{usuario_id}": str(row[1]),
-                  "{atendente}": f"<@{row[2]}>" if row[2] else "Não assumido",
-                  "{atendente_id}": str(row[2] or "Não assumido"),
-                  "{fechado_por}": interaction.user.mention, "{fechado_por_id}": str(interaction.user.id),
-                  "{categoria}": ticket_category_name, "{categoria_id}": ticket_category_id,
-                  "{canal}": f"{ticket_category_name} • {channel.name} • {channel.id}",
-                  "{servidor}": guild.name}
-        for key, val in values.items():
-            desc = desc.replace(key, val)
-        # Aplica os emojis aos rótulos com ou sem formatação Markdown.
-        emoji_labels = [
-            (config.get("log_emoji_ticket", "🎫"), ("Canal:", "Ticket:")),
-            (config.get("log_emoji_usuario", "👤"), ("Aberto por:", "Usuário:")),
-            (config.get("log_emoji_atendente", "🛠️"), ("Assumido por:", "Atendente:")),
-            (config.get("log_emoji_fechado_por", "🔒"), ("Fechado por:",)),
-        ]
-        for emoji, labels in emoji_labels:
-            emoji = str(emoji or "").strip()
-            if not emoji:
-                continue
-            for label in labels:
-                bold_label = f"**{label}**"
-                if bold_label in desc:
-                    desc = desc.replace(bold_label, f"{emoji} {bold_label}")
-                elif label in desc:
-                    desc = desc.replace(label, f"{emoji} {label}")
-        now_br = datetime.now(timezone(timedelta(hours=-3)))
-        embed = discord.Embed(description=desc[:4000],
-                              color=_ticket_color(config.get("log_color")))
-        embed.set_footer(text=f"𝑯𝒂𝒍𝒍𝒐𝒘 𝑻𝒓𝒂𝒅𝒆𝒔 / 𝑪𝒉𝒓𝒊𝒔𝒕𝒎𝒂𝒔🎄 • {now_br.strftime('%d/%m/%Y • %H:%M')}")
+        opener = guild.get_member(int(row[1]))
+        assigned = guild.get_member(int(row[2])) if row[2] and str(row[2]).isdigit() else None
+        opener_name = opener.name if opener else f"ID {row[1]}"
+        stamp = int(datetime.now(timezone.utc).timestamp())
+        desc = (
+            "### <:genesisTicket:1580638096490364938> Ticket encerrado\n"
+            "-# Logs › Tickets\n"
+            f"<a:setaAnimada:1580638090119086170> **Canal:** <:channelGenesis:1580638127112978525> `{ticket_category_name}・{channel.name}・{channel.id}`\n"
+            f"<a:setaAnimada:1580638090119086170> **Aberto por:** <@{row[1]}> (`{opener_name}`)\n"
+            f"<a:setaAnimada:1580638090119086170> **Assumido por:** {assigned.mention if assigned else 'Não assumido'}\n"
+            f"<a:setaAnimada:1580638090119086170> **Fechado por:** {interaction.user.mention}\n"
+            f"<a:setaAnimada:1580638090119086170> **Categoria:** `{ticket_category_name}`\n"
+            "-# <:genesisPrancheta:1580638099543822407> O registro completo da conversa está no botão abaixo.\n"
+            f"-# {guild.name} • <t:{stamp}:f>"
+        )
+        embed = discord.Embed(description=desc[:4000], color=0xFFFFFF)
         try:
-            # Inclui a menção no conteúdo da mesma mensagem para o Discord resolver
-            # o usuário também quando a referência aparece na descrição do embed.
             opener_mention = f"<@{row[1]}>"
-            sent = await log.send(content=opener_mention, embed=embed, file=transcript, allowed_mentions=discord.AllowedMentions(users=True)) if transcript else await log.send(content=opener_mention, embed=embed, allowed_mentions=discord.AllowedMentions(users=True))
+            sent = await log.send(content=opener_mention, embed=embed, file=transcript,
+                                  allowed_mentions=discord.AllowedMentions(users=True)) if transcript else await log.send(
+                                      content=opener_mention, embed=embed,
+                                      allowed_mentions=discord.AllowedMentions(users=True))
             if sent.attachments:
-                await sent.edit(view=TicketTranscriptLink(sent.attachments[0].url, config.get("transcript_button_label") or "O registro completo"))
-        except discord.HTTPException as error: print(f"[Hallow Tickets] Falha no log: {error}")
+                await sent.edit(view=TicketTranscriptLink(
+                    sent.attachments[0].url, config.get("transcript_button_label") or "Ver transcript"))
+        except discord.HTTPException as error:
+            print(f"[Hallow Tickets] Falha no log: {error}")
     channel_id = channel.id
     channel_name = channel.name
     try:
