@@ -18,6 +18,7 @@ from control_api import iniciar_api, executar_comando_personalizado
 from hallow_features import feature_commands, feature_views, run_giveaway_scheduler, on_feature_member_join, on_feature_message
 from hallow_community import community_commands
 from hallow_ticket_builder import ticket_builder_commands, register_ticket_views
+from hallow_partnerships import partnership_commands
 from hallow_moderation import moderation_commands, process_moderation_prefix
 from hallow_server_config import DEFAULT_BENEFITS, server_config_commands
 from automsg import automsg_commands, run_automsg_scheduler
@@ -1025,7 +1026,7 @@ async def config_resetar(interaction: discord.Interaction):
 
 
 
-COMANDOS = [config, *server_config_commands(), staff, aviso, avisos, remover_aviso, zerar_avisos, demitir, help_hallow] + COMANDOS_EXTRAS + feature_commands() + ticket_builder_commands() + moderation_commands() + automsg_commands()
+COMANDOS = [config, *server_config_commands(), staff, aviso, avisos, remover_aviso, zerar_avisos, demitir, help_hallow] + COMANDOS_EXTRAS + feature_commands() + ticket_builder_commands() + partnership_commands() + moderation_commands() + automsg_commands()
 
 
 # ============================================================
