@@ -111,6 +111,13 @@ class MiddlemanAssumeButton(discord.ui.Button):
 
 
 
+class MiddlemanTranscriptLink(discord.ui.View):
+    def __init__(self, url):
+        super().__init__(timeout=None)
+        self.add_item(discord.ui.Button(label="Ver transcript", style=discord.ButtonStyle.link, url=url,
+                                        emoji=discord.PartialEmoji.from_str("<:genesisPrancheta:1580638099543822407>")))
+
+
 class MiddlemanCloseButton(discord.ui.Button):
     def __init__(self):
         super().__init__(
@@ -151,35 +158,44 @@ class MiddlemanCloseButton(discord.ui.Button):
             await interaction.response.send_message("🔒 Atendimento encerrado. O canal será excluído em instantes.", ephemeral=True)
             log_channel = interaction.guild.get_channel(settings["log_channel_id"]) if settings["log_channel_id"] else None
             if isinstance(log_channel, discord.TextChannel):
-                log_embed = discord.Embed(
-                    title="🤝 Ticket Middleman encerrado",
-                    color=COR,
-                    timestamp=datetime.now(timezone.utc),
-                    description=(
-                        f"**Cliente:** <@{row[0]}> (ID: {row[0]})\n"
-                        + (f"**Assumido por:** <@{row[2]}>\n" if row[2] else "**Assumido por:** Não assumido\n")
-                        + f"**Encerrado por:** {interaction.user.mention}\n"
-                        + f"**Canal:** #{channel.name} (ID: {channel.id})"
-                    )
+                opener = interaction.guild.get_member(int(row[0]))
+                assigned = interaction.guild.get_member(int(row[2])) if row[2] and str(row[2]).isdigit() else None
+                opener_name = opener.name if opener else f"ID {row[0]}"
+                stamp = int(datetime.now(timezone.utc).timestamp())
+                desc = (
+                    "### <:genesisTicket:1580638096490364938> Ticket encerrado\n"
+                    "-# Logs › Tickets\n"
+                    f"<a:setaAnimada:1580638090119086170> **Canal:** <:channelGenesis:1580638127112978525> `{channel.name}・{channel.id}`\n"
+                    f"<a:setaAnimada:1580638090119086170> **Aberto por:** <@{row[0]}> (`{opener_name}`)\n"
+                    f"<a:setaAnimada:1580638090119086170> **Assumido por:** {assigned.mention if assigned else 'Não assumido'}\n"
+                    f"<a:setaAnimada:1580638090119086170> **Fechado por:** {interaction.user.mention}\n"
+                    f"<a:setaAnimada:1580638090119086170> **Categoria:** `Middleman`\n"
+                    "-# <:genesisPrancheta:1580638099543822407> O registro completo da conversa está no botão abaixo.\n"
+                    f"-# {interaction.guild.name} • <t:{stamp}:f>"
                 )
-                log_embed.add_field(name="Aberto em", value=str(row[3])[:100] if row[3] else "—", inline=False)
+                log_embed = discord.Embed(description=desc[:4000], color=0xFFFFFF)
                 try:
                     transcript_lines = []
-                    async for message in channel.history(limit=200, oldest_first=True):
-                        stamp = message.created_at.strftime("%d/%m/%Y %H:%M UTC")
+                    async for message in channel.history(limit=None, oldest_first=True):
+                        stamp_msg = message.created_at.strftime("%d/%m/%Y %H:%M UTC")
                         body = message.content or ""
                         if message.attachments:
                             body += " " + " ".join(item.url for item in message.attachments)
                         if message.embeds:
                             body += " [mensagem com embed]"
-                        transcript_lines.append(f"[{stamp}] {message.author} ({message.author.id}): {body}")
+                        transcript_lines.append(f"[{stamp_msg}] {message.author} ({message.author.id}): {body}")
                     transcript_text = "\n".join(transcript_lines) or "Nenhuma mensagem registrada."
-                    transcript_bytes = transcript_text.encode("utf-8")[:1500000]
+                    transcript_bytes = transcript_text.encode("utf-8")[:7500000]
                     transcript_file = discord.File(io.BytesIO(transcript_bytes), filename=f"middleman-{channel.id}-transcript.txt")
-                    await log_channel.send(embed=log_embed, file=transcript_file)
-                except discord.HTTPException:
+                    sent = await log_channel.send(content=f"<@{row[0]}>", embed=log_embed, file=transcript_file,
+                                                   allowed_mentions=discord.AllowedMentions(users=True))
+                    if sent.attachments:
+                        await sent.edit(view=MiddlemanTranscriptLink(sent.attachments[0].url))
+                except discord.HTTPException as error:
+                    print(f"[Middleman] Falha ao enviar log/transcript: {error}")
                     try:
-                        await log_channel.send(embed=log_embed)
+                        await log_channel.send(content=f"<@{row[0]}>", embed=log_embed,
+                                               allowed_mentions=discord.AllowedMentions(users=True))
                     except discord.HTTPException:
                         pass
             await channel.delete(reason=f"Ticket Middleman encerrado por {interaction.user} ({interaction.user.id})")
