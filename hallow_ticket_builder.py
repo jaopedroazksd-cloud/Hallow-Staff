@@ -881,13 +881,6 @@ async def open_ticket(interaction, option, panel_config=None):
             color=discord.Color.from_rgb(255, 255, 255),
         )
         await channel.send(embed=greeting_embed, allowed_mentions=discord.AllowedMentions(users=True))
-        try:
-            from hallow_partnerships import partnership_ticket_view
-            partnership_view = partnership_ticket_view(guild.id, channel.id, option["label"])
-            if partnership_view:
-                await channel.send(view=partnership_view)
-        except Exception as partnership_error:
-            print(f"[Kaito Partnerships] Não foi possível adicionar o fluxo ao ticket: {partnership_error}")
         await interaction.followup.send(f"Seu ticket foi criado: {channel.mention}", ephemeral=True)
         _event("ticket_open", guild, f"Ticket {option['label']} criado por {interaction.user}")
     except (discord.HTTPException, sqlite3.Error) as error:
