@@ -39,6 +39,45 @@ def _extract_invite(text):
     return ("https://discord.gg/" + match.group(1)) if match else ""
 
 
+
+def _period_start(kind, now=None):
+    now = now or datetime.now(timezone.utc)
+    if kind == "weekly":
+        return (now - timedelta(days=now.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
+    return now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+
+
+async def _check_goal_announcements(guild, member):
+    cfg = _cfg(guild.id)
+    goals = cfg.get("goals", {})
+    now = datetime.now(timezone.utc)
+    target_channel = guild.get_channel(int(cfg.get("channel_id", 0) or 0))
+    if not isinstance(target_channel, discord.TextChannel):
+        return
+    checks = []
+    for kind, label in (("weekly", "semanal"), ("monthly", "mensal")):
+        goal = goals.get(kind, {})
+        target = int(goal.get("target", 0) or 0)
+        if target:
+            start = _period_start(kind, now).isoformat()
+            with _db() as con:
+                count = con.execute("SELECT COUNT(*) FROM kaito_partnerships WHERE guild_id=? AND created_at>=?", (str(guild.id), start)).fetchone()[0]
+            checks.append((label, count, target, goal.get("reward", "")))
+    user_goal = goals.get("users", {}).get(str(member.id), {})
+    user_target = int(user_goal.get("target", 0) or 0)
+    if user_target:
+        start = _period_start(user_goal.get("period", "monthly"), now).isoformat()
+        with _db() as con:
+            count = con.execute("SELECT COUNT(*) FROM kaito_partnerships WHERE guild_id=? AND user_id=? AND created_at>=?", (str(guild.id), str(member.id), start)).fetchone()[0]
+        checks.append((f"individual de {member.display_name}", count, user_target, user_goal.get("reward", "")))
+    for label, count, target, reward in checks:
+        if count == target:
+            message = f"🎯 **Meta {label} alcançada!** {member.mention if label.startswith('individual') else ''} Progresso: **{count}/{target}**."
+            if reward:
+                message += f"\n🎁 Recompensa configurada: **{discord.utils.escape_markdown(str(reward)[:180])}**"
+            await target_channel.send(message, allowed_mentions=discord.AllowedMentions(users=label.startswith("individual"), roles=False, everyone=False))
+
+
 async def _publish(guild, member, server_name, body, source, channel_id=None):
     cfg = _cfg(guild.id)
     target = guild.get_channel(int(cfg.get("channel_id", 0) or 0))
@@ -64,6 +103,7 @@ async def _publish(guild, member, server_name, body, source, channel_id=None):
     if body.strip():
         embed.add_field(name="Divulgação", value=body[:1024], inline=False)
     await target.send(embed=embed, allowed_mentions=discord.AllowedMentions(users=True, roles=False, everyone=False))
+    await _check_goal_announcements(guild, member)
     log_id = int(cfg.get("log_channel_id", 0) or 0)
     log = guild.get_channel(log_id) if log_id else None
     if isinstance(log, discord.TextChannel) and log.id != target.id:
@@ -157,31 +197,63 @@ async def ranking(interaction: discord.Interaction):
     await interaction.response.send_message(embed=discord.Embed(title="🏆 Ranking de parcerias", description=text, color=discord.Color.from_str("#FFFFFF")))
 
 
-@group.command(name="meta", description="Define uma meta mensal de parcerias")
-@app_commands.describe(quantidade="Quantidade de parcerias para a meta mensal")
-async def meta(interaction: discord.Interaction, quantidade: app_commands.Range[int,1,10000]):
+
+@group.command(name="meta", description="Define metas semanais, mensais ou individuais")
+@app_commands.describe(quantidade="Quantidade de parcerias", periodo="Período da meta", membro="Defina uma meta individual", recompensa="Recompensa anunciada quando a meta for alcançada")
+@app_commands.choices(periodo=[app_commands.Choice(name="Semanal", value="weekly"), app_commands.Choice(name="Mensal", value="monthly")])
+async def meta(interaction: discord.Interaction, quantidade: app_commands.Range[int,1,10000],
+               periodo: app_commands.Choice[str] = None, membro: discord.Member = None,
+               recompensa: app_commands.Range[str,1,180] = None):
     if not interaction.guild or not (interaction.user.id == interaction.guild.owner_id or interaction.user.guild_permissions.manage_guild):
         await interaction.response.send_message("Somente o dono ou quem tem Gerenciar servidor pode definir metas.", ephemeral=True)
         return
     cfg = _cfg(interaction.guild.id)
-    cfg["monthly_goal"] = quantidade
+    goals = cfg.get("goals", {})
+    kind = periodo.value if periodo else "monthly"
+    if membro:
+        users = goals.setdefault("users", {})
+        users[str(membro.id)] = {"target": quantidade, "period": kind, "reward": recompensa or ""}
+        label = f"individual de {membro.display_name}"
+    else:
+        goals[kind] = {"target": quantidade, "reward": recompensa or ""}
+        label = "semanal" if kind == "weekly" else "mensal"
+    cfg["goals"] = goals
     set_guild_config(interaction.guild.id, "kaito_partnerships", cfg)
-    await interaction.response.send_message(f"✅ Meta mensal definida: **{quantidade}** parcerias.", ephemeral=True)
+    await interaction.response.send_message(f"✅ Meta {label} definida: **{quantidade}** parceria(s). Recompensa: **{recompensa or 'não configurada'}**.", ephemeral=True)
+
 
 
 @group.command(name="estatisticas", description="Mostra as estatísticas gerais de parcerias")
 async def estatisticas(interaction: discord.Interaction):
+    now = datetime.now(timezone.utc)
+    week_start = _period_start("weekly", now)
+    previous_week_start = week_start - timedelta(days=7)
+    month_start = _period_start("monthly", now)
     with _db() as con:
         total = con.execute("SELECT COUNT(*) FROM kaito_partnerships WHERE guild_id=?", (str(interaction.guild.id),)).fetchone()[0]
         promoters = con.execute("SELECT COUNT(DISTINCT user_id) FROM kaito_partnerships WHERE guild_id=?", (str(interaction.guild.id),)).fetchone()[0]
-        month = con.execute("SELECT COUNT(*) FROM kaito_partnerships WHERE guild_id=? AND created_at>=?", (str(interaction.guild.id), datetime.now(timezone.utc).replace(day=1,hour=0,minute=0,second=0,microsecond=0).isoformat())).fetchone()[0]
-    goal = _cfg(interaction.guild.id).get("monthly_goal", 0)
-    embed = discord.Embed(title="📊 Kaito Partnerships", color=discord.Color.from_str("#FFFFFF"))
+        week = con.execute("SELECT COUNT(*) FROM kaito_partnerships WHERE guild_id=? AND created_at>=?", (str(interaction.guild.id), week_start.isoformat())).fetchone()[0]
+        previous_week = con.execute("SELECT COUNT(*) FROM kaito_partnerships WHERE guild_id=? AND created_at>=? AND created_at<?", (str(interaction.guild.id), previous_week_start.isoformat(), week_start.isoformat())).fetchone()[0]
+        month = con.execute("SELECT COUNT(*) FROM kaito_partnerships WHERE guild_id=? AND created_at>=?", (str(interaction.guild.id), month_start.isoformat())).fetchone()[0]
+        partners = con.execute("SELECT COUNT(DISTINCT lower(trim(server_name))) FROM kaito_partnerships WHERE guild_id=?", (str(interaction.guild.id),)).fetchone()[0]
+    goals = _cfg(interaction.guild.id).get("goals", {})
+    weekly_goal = int(goals.get("weekly", {}).get("target", 0) or 0)
+    monthly_goal = int(goals.get("monthly", {}).get("target", 0) or 0)
+    growth = "—"
+    if previous_week:
+        delta = ((week - previous_week) / previous_week) * 100
+        growth = f"{delta:+.1f}%"
+    elif week:
+        growth = "Nova atividade"
+    embed = discord.Embed(title="📊 Kaito Partnerships • Estatísticas", color=discord.Color.from_str("#FFFFFF"))
     embed.add_field(name="Total de parcerias", value=str(total), inline=True)
+    embed.add_field(name="Servidores parceiros", value=str(partners), inline=True)
     embed.add_field(name="Promotores", value=str(promoters), inline=True)
-    embed.add_field(name="Este mês", value=str(month), inline=True)
-    embed.add_field(name="Meta mensal", value=f"{month}/{goal}" if goal else "Não configurada", inline=False)
+    embed.add_field(name="Esta semana", value=f"{week}/{weekly_goal}" if weekly_goal else str(week), inline=True)
+    embed.add_field(name="Este mês", value=f"{month}/{monthly_goal}" if monthly_goal else str(month), inline=True)
+    embed.add_field(name="Crescimento semanal", value=growth, inline=True)
     await interaction.response.send_message(embed=embed, ephemeral=True)
+
 
 
 def partnership_ticket_view(guild_id, channel_id, category_label):
