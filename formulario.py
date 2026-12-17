@@ -88,8 +88,19 @@ async def atualizar_painel(guild, aberto):
         return False
 
 
+async def obter_canal_logs(guild):
+    canal_id = get_config('form_logs', guild) or str(CANAL_RESPOSTAS)
+    canal = guild.get_channel(int(canal_id))
+    if canal is None:
+        try:
+            canal = await guild.fetch_channel(int(canal_id))
+        except discord.HTTPException:
+            return None
+    return canal
+
+
 async def avisar_respostas(guild, texto):
-    canal = guild.get_channel(CANAL_RESPOSTAS)
+    canal = await obter_canal_logs(guild)
     if canal is not None:
         try:
             await canal.send(texto, allowed_mentions=discord.AllowedMentions.none())
@@ -157,9 +168,9 @@ async def finalizar(interaction, respostas2):
     if not formulario_aberto(interaction.guild):
         await interaction.followup.send('🔒 O formulário foi fechado enquanto você respondia.', ephemeral=True)
         return
-    canal = interaction.guild.get_channel(CANAL_RESPOSTAS)
+    canal = await obter_canal_logs(interaction.guild)
     if canal is None:
-        await interaction.followup.send('❌ Não consegui enviar suas respostas. Avise a equipe.', ephemeral=True)
+        await interaction.followup.send('❌ Não consegui encontrar o canal de logs configurado. Avise a equipe.', ephemeral=True)
         return
 
     respostas = respostas1 + respostas2
@@ -322,43 +333,41 @@ class RevisaoView(discord.ui.View):
 # ============================================================
 # Comandos
 # ============================================================
-@app_commands.group(name='formulario', description='Configura e publica o formulário staff', invoke_without_command=True)
-@app_commands.describe(imagem='Imagem Seja Staff que aparece embaixo do formulário')
-async def formulario(interaction: discord.Interaction, imagem: Optional[discord.Attachment] = None):
-    if not eh_superior(interaction.user):
-        await interaction.response.send_message(NEGADO, ephemeral=True)
-        return
-    canal_id = get_config('form_canal', interaction.guild)
-    canal = interaction.guild.get_channel(int(canal_id)) if canal_id else None
-    if canal is None and canal_id:
-        try:
-            canal = await interaction.guild.fetch_channel(int(canal_id))
-        except discord.HTTPException:
-            canal = None
-    if canal is None:
-        await interaction.response.send_message(
-            '⚠️ Canal ainda não configurado. Use **/formulario canal** e selecione onde devo publicar o painel.',
-            ephemeral=True,
-        )
-        return
-    await publicar_formulario(interaction, canal, imagem)
-
-
-@formulario.command(name='canal', description='Escolhe o canal e publica nele o painel do formulário')
-@app_commands.describe(canal='Canal de texto onde o painel será publicado', imagem='Imagem opcional do formulário')
-async def formulario_canal(
+@app_commands.command(name='formulario', description='Publica o formulário e configura o canal de logs')
+@app_commands.describe(
+    canal='Canal onde o painel para responder será publicado',
+    logs='Canal privado onde as candidaturas respondidas serão enviadas',
+    imagem='Imagem Seja Staff que aparece no formulário',
+)
+async def formulario(
     interaction: discord.Interaction,
     canal: discord.TextChannel,
+    logs: Optional[discord.TextChannel] = None,
     imagem: Optional[discord.Attachment] = None,
 ):
     if not eh_superior(interaction.user):
         await interaction.response.send_message(NEGADO, ephemeral=True)
         return
-    await publicar_formulario(interaction, canal, imagem)
+    await publicar_formulario(interaction, canal, logs, imagem)
 
 
-async def publicar_formulario(interaction: discord.Interaction, canal: discord.TextChannel, imagem=None):
+async def publicar_formulario(
+    interaction: discord.Interaction,
+    canal: discord.TextChannel,
+    logs: Optional[discord.TextChannel] = None,
+    imagem=None,
+):
     await interaction.response.defer(ephemeral=True)
+    canal_logs = logs or interaction.guild.get_channel(CANAL_RESPOSTAS)
+    if canal_logs is None:
+        try:
+            canal_logs = await interaction.guild.fetch_channel(CANAL_RESPOSTAS)
+        except discord.HTTPException:
+            await interaction.followup.send(
+                '❌ Selecione a opção **logs**: o canal padrão de candidaturas não foi encontrado.',
+                ephemeral=True,
+            )
+            return
     embed = discord.Embed(description=texto_painel(), color=COR_FORM)
     embed.set_footer(text=RODAPE)
     arquivo = None
@@ -383,9 +392,10 @@ async def publicar_formulario(interaction: discord.Interaction, canal: discord.T
         return
     set_config('form_canal', str(canal.id), interaction.guild)
     set_config('form_msg', str(msg.id), interaction.guild)
+    set_config('form_logs', str(canal_logs.id), interaction.guild)
     set_config('form_aberto', '1', interaction.guild)
     await interaction.followup.send(
-        f'✅ Canal configurado: {canal.mention}. O painel foi publicado e está aberto para respostas.',
+        f'✅ Formulário publicado em {canal.mention}. As candidaturas serão enviadas para {canal_logs.mention}.',
         ephemeral=True,
     )
 
