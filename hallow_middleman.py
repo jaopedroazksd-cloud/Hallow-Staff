@@ -447,7 +447,10 @@ async def create_middleman_ticket(interaction, category_name):
             "-# <:infogenesiss:1580638083148292197> Por favor, aguarde enquanto um membro da nossa equipe venha lhe atender."
         ), color=discord.Color.red())
         icon_url = guild.icon.url if guild.icon else None
-        greeting.set_footer(text=f"{guild.name} | Hoje às {datetime.now().strftime('%H:%M')}", icon_url=icon_url or discord.Embed.Empty)
+        if icon_url:
+            greeting.set_footer(text=f"{guild.name} | Hoje às {datetime.now().strftime('%H:%M')}", icon_url=icon_url)
+        else:
+            greeting.set_footer(text=f"{guild.name} | Hoje às {datetime.now().strftime('%H:%M')}")
         await channel.send(embed=greeting, allowed_mentions=discord.AllowedMentions(users=True))
         await interaction.followup.send(f"✅ Seu ticket foi criado: {channel.mention}", ephemeral=True)
     except (discord.Forbidden, discord.HTTPException, sqlite3.Error) as error:
