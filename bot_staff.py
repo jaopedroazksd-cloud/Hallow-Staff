@@ -1081,6 +1081,13 @@ class Bot(discord.Client):
         await on_feature_message(message)
         if await process_ping_limiter(message):
             return
+        # Tickets da categoria Parcerias são operacionais: nunca iniciar
+        # conversa normal do Kaito nesses canais.
+        category = getattr(message.channel, "category", None)
+        is_partnership_ticket = bool(category and "parcer" in category.name.casefold())
+        if is_partnership_ticket:
+            await process_manual_partnership_message(message, self.user)
+            return
         if await process_manual_partnership_message(message, self.user):
             return
         await processar_inteligencia_ameacas(message)
