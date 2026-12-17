@@ -120,9 +120,15 @@ async def _publish(client, guild, member, server_name, body, source, channel_id=
         missing.append("Enviar mensagens")
     if not permissions.embed_links:
         missing.append("Incorporar links")
+    external_emoji_ids = (1568402646044508195, 1552184537902088214, 1582971142639980564)
+    has_external_emoji = any(guild.get_emoji(emoji_id) is None for emoji_id in external_emoji_ids)
+    if has_external_emoji and not permissions.use_external_emojis:
+        missing.append("Usar emojis externos")
     if missing:
         raise ValueError("Faltam permissões no canal configurado: " + ", ".join(missing) + ".")
 
+    if len(body) > 4500:
+        raise ValueError("A divulgação passou de 4.500 caracteres. Reduza um pouco o texto para caber no embed do Discord.")
     invite = _extract_invite(body)
     if not invite:
         raise ValueError("A divulgação precisa conter um convite válido do Discord (discord.gg ou discord.com/invite).")
@@ -215,6 +221,10 @@ async def registrar(interaction: discord.Interaction, servidor: str, divulgacao:
         return
     if not isinstance(interaction.user, discord.Member) or not _is_staff(interaction.user):
         await interaction.response.send_message("❌ Somente a staff configurada pode registrar parcerias.", ephemeral=True)
+        return
+    category = getattr(interaction.channel, "category", None)
+    if not category or "parcer" not in category.name.casefold():
+        await interaction.response.send_message("❌ Use este comando dentro de um ticket da categoria Parcerias.", ephemeral=True)
         return
     cfg = _cfg(interaction.guild.id)
     if not cfg.get("channel_id"):
