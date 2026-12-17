@@ -27,7 +27,8 @@ def _init():
             con.execute("ALTER TABLE kaito_partnerships ADD COLUMN cancelled_at TEXT")
         con.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_kaito_partners_server ON kaito_partnerships(guild_id,partner_guild_id) WHERE partner_guild_id IS NOT NULL AND status='active'")
         con.execute("CREATE INDEX IF NOT EXISTS idx_kaito_partners_user ON kaito_partnerships(guild_id,user_id,created_at)")
-        con.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_kaito_partners_invite ON kaito_partnerships(guild_id,invite) WHERE invite <> ''")
+        con.execute("DROP INDEX IF EXISTS idx_kaito_partners_invite")
+        con.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_kaito_partners_invite ON kaito_partnerships(guild_id,invite) WHERE invite <> '' AND status='active'")
 
 
 def _cfg(guild_id):
@@ -76,7 +77,7 @@ async def _check_goal_announcements(guild, member):
     if user_target:
         start = _period_start(user_goal.get("period", "monthly"), now).isoformat()
         with _db() as con:
-            count = con.execute("SELECT COUNT(*) FROM kaito_partnerships WHERE guild_id=? AND user_id=? AND created_at>=?", (str(guild.id), str(member.id), start)).fetchone()[0]
+            count = con.execute("SELECT COUNT(*) FROM kaito_partnerships WHERE guild_id=? AND user_id=? AND status='active' AND created_at>=?", (str(guild.id), str(member.id), start)).fetchone()[0]
         checks.append((f"individual de {member.display_name}", count, user_target, user_goal.get("reward", "")))
     for label, count, target, reward in checks:
         if count == target:
@@ -265,7 +266,7 @@ async def estatisticas(interaction: discord.Interaction):
         total = con.execute("SELECT COUNT(*) FROM kaito_partnerships WHERE guild_id=? AND status='active'", (str(interaction.guild.id),)).fetchone()[0]
         cancelled = con.execute("SELECT COUNT(*) FROM kaito_partnerships WHERE guild_id=? AND status='cancelled'", (str(interaction.guild.id),)).fetchone()[0]
         promoters = con.execute("SELECT COUNT(DISTINCT user_id) FROM kaito_partnerships WHERE guild_id=? AND status='active'", (str(interaction.guild.id),)).fetchone()[0]
-        week = con.execute("SELECT COUNT(*) FROM kaito_partnerships WHERE guild_id=? AND created_at>=?", (str(interaction.guild.id), week_start.isoformat())).fetchone()[0]
+        week = con.execute("SELECT COUNT(*) FROM kaito_partnerships WHERE guild_id=? AND status='active' AND created_at>=?", (str(interaction.guild.id), week_start.isoformat())).fetchone()[0]
         previous_week = con.execute("SELECT COUNT(*) FROM kaito_partnerships WHERE guild_id=? AND status='active' AND created_at>=? AND created_at<?", (str(interaction.guild.id), previous_week_start.isoformat(), week_start.isoformat())).fetchone()[0]
         month = con.execute("SELECT COUNT(*) FROM kaito_partnerships WHERE guild_id=? AND created_at>=?", (str(interaction.guild.id), month_start.isoformat())).fetchone()[0]
         partners = con.execute("SELECT COUNT(DISTINCT COALESCE(partner_guild_id, lower(trim(server_name)))) FROM kaito_partnerships WHERE guild_id=? AND status='active'", (str(interaction.guild.id),)).fetchone()[0]
@@ -341,7 +342,7 @@ async def process_manual_partnership_message(message, bot_user):
         return True
     server_name = ""
     try:
-        fetched = await message.guild._state._get_client().fetch_invite(invite)
+        fetched = await message.guild.fetch_invite(invite)
         if fetched.guild:
             server_name = fetched.guild.name
     except Exception:
