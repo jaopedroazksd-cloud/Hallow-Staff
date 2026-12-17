@@ -278,8 +278,8 @@ class MiddlemanTicketView(discord.ui.LayoutView):
 class MiddlemanOpenSelect(discord.ui.Select):
     def __init__(self):
         super().__init__(placeholder="➡️ Clique aqui para ver as opções", custom_id="hallow:middleman:open_category", min_values=1, max_values=1, options=[
-            discord.SelectOption(label="Vendas", value="Vendas", emoji="💸"),
-            discord.SelectOption(label="Trocas", value="Trocas", emoji=discord.PartialEmoji(name="emoji_196", id=1583246892366700608)),
+            discord.SelectOption(label="Vendas", value="Vendas", description="Preciso de um middleman para vendas", emoji="💸"),
+            discord.SelectOption(label="Trocas", value="Trocas", description="Use middleman para trocas", emoji=discord.PartialEmoji(name="emoji_196", id=1583246892366700608)),
         ])
     async def callback(self, interaction):
         await create_middleman_ticket(interaction, self.values[0])
@@ -428,6 +428,9 @@ async def create_middleman_ticket(interaction, category_name):
                         (str(guild.id), str(channel.id), str(interaction.user.id), datetime.now(timezone.utc).isoformat()))
         opening = discord.ui.LayoutView(timeout=None)
         box = discord.ui.Container(accent_colour=COR)
+        box.add_item(discord.ui.TextDisplay(
+            f"{interaction.user.mention} <@&1545214373029613608> <@&1549551673133899857>"
+        ))
         box.add_item(discord.ui.TextDisplay("## Trades"))
         box.add_item(discord.ui.Separator(visible=True, spacing=discord.SeparatorSpacing.small))
         box.add_item(discord.ui.TextDisplay("Aguarde um middleman atender você e iniciar sua mediação!"))
@@ -440,8 +443,7 @@ async def create_middleman_ticket(interaction, category_name):
         row2.add_item(MiddlemanPanelSelect())
         box.add_item(row2)
         opening.add_item(box)
-        await channel.send(content=f"{interaction.user.mention} <@&1545214373029613608> <@&1549551673133899857>",
-                           view=opening, allowed_mentions=discord.AllowedMentions(users=True, roles=True))
+        await channel.send(view=opening, allowed_mentions=discord.AllowedMentions(users=True, roles=True))
         greeting = discord.Embed(description=(
             f"✌ Olá, {interaction.user.mention}. Em que podemos ajudar?\n"
             "-# <:infogenesiss:1580638083148292197> Por favor, aguarde enquanto um membro da nossa equipe venha lhe atender."
