@@ -75,7 +75,7 @@ def _has_middleman_role(member, role_id):
 
 class MiddlemanAssumeButton(discord.ui.Button):
     def __init__(self, emoji=None):
-        super().__init__(label="Assumir", emoji=discord.PartialEmoji(name="genesisTicket", id=1580638096490364938),
+        super().__init__(label="Assumir", emoji=discord.PartialEmoji(name="genesisticket", id=1583243870064345260),
                          style=discord.ButtonStyle.primary, custom_id="hallow:middleman:assume")
 
     async def callback(self, interaction: discord.Interaction):
@@ -107,11 +107,11 @@ class MiddlemanAssumedNotice(discord.ui.LayoutView):
     def __init__(self, staff, channel_name):
         super().__init__(timeout=None)
         box = discord.ui.Container(accent_colour=0xFFFFFF)
-        box.add_item(discord.ui.TextDisplay("### <:yesgenesiss:1580638085291712626> Ticket assumido"))
+        box.add_item(discord.ui.TextDisplay("### <:yesgenesiss:1583250387647856752> Ticket assumido"))
         box.add_item(discord.ui.Separator(visible=True, spacing=discord.SeparatorSpacing.small))
         box.add_item(discord.ui.TextDisplay(
-            f"<:genesisPrancheta:1580638099543822407> **Atendente:** {staff.mention}\n"
-            f"<:genesisTicket:1580638096490364938> **Ticket:** `{channel_name}`\n"
+            f"<:genesisprancheta:1583244041368371332> **Atendente:** {staff.mention}\n"
+            f"<:genesisticket:1583243870064345260> **Ticket:** `{channel_name}`\n"
             f"<:infogenesiss:1580638083148292197> O atendimento agora está em andamento."
         ))
         self.add_item(box)
@@ -289,7 +289,7 @@ class MiddlemanTranscriptLink(discord.ui.View):
     def __init__(self, url):
         super().__init__(timeout=None)
         self.add_item(discord.ui.Button(label="Ver transcript", style=discord.ButtonStyle.link, url=url,
-                                        emoji=discord.PartialEmoji.from_str("<:genesisPrancheta:1580638099543822407>")))
+                                        emoji=discord.PartialEmoji.from_str("<:genesisprancheta:1583244041368371332>")))
 
 
 class MiddlemanCloseButton(discord.ui.Button):
@@ -337,14 +337,14 @@ class MiddlemanCloseButton(discord.ui.Button):
                 opener_name = opener.name if opener else f"ID {row[0]}"
                 stamp = int(datetime.now(timezone.utc).timestamp())
                 desc = (
-                    "### <:genesisTicket:1580638096490364938> Ticket encerrado\n"
+                    "### <:genesisticket:1583243870064345260> Ticket encerrado\n"
                     "-# Logs › Tickets\n"
-                    f"<a:setaAnimada:1580638090119086170> **Canal:** <:channelGenesis:1580638127112978525> `{channel.name}・{channel.id}`\n"
-                    f"<a:setaAnimada:1580638090119086170> **Aberto por:** <@{row[0]}> (`{opener_name}`)\n"
-                    f"<a:setaAnimada:1580638090119086170> **Assumido por:** {assigned.mention if assigned else 'Não assumido'}\n"
-                    f"<a:setaAnimada:1580638090119086170> **Fechado por:** {interaction.user.mention}\n"
-                    f"<a:setaAnimada:1580638090119086170> **Categoria:** `Middleman`\n"
-                    "-# <:genesisPrancheta:1580638099543822407> O registro completo da conversa está no botão abaixo.\n"
+                    f"<a:setabranca:1550059933582499913> **Canal:** <:channelgenesis:1583255194068852758> `{channel.name}・{channel.id}`\n"
+                    f"<a:setabranca:1550059933582499913> **Aberto por:** <@{row[0]}> (`{opener_name}`)\n"
+                    f"<a:setabranca:1550059933582499913> **Assumido por:** {assigned.mention if assigned else 'Não assumido'}\n"
+                    f"<a:setabranca:1550059933582499913> **Fechado por:** {interaction.user.mention}\n"
+                    f"<a:setabranca:1550059933582499913> **Categoria:** `Middleman`\n"
+                    "-# <:genesisprancheta:1583244041368371332> O registro completo da conversa está no botão abaixo.\n"
                     f"-# <:emoji_197:1583252108876976159> {interaction.guild.name} • <t:{stamp}:f>"
                 )
                 log_embed = discord.Embed(description=desc[:4000], color=0xFFFFFF)
