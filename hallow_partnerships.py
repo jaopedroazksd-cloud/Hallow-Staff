@@ -16,9 +16,9 @@ def _init():
         con.execute("""CREATE TABLE IF NOT EXISTS kaito_partnerships (
             id INTEGER PRIMARY KEY AUTOINCREMENT, guild_id TEXT NOT NULL,
             user_id TEXT NOT NULL, server_name TEXT NOT NULL, invite TEXT NOT NULL DEFAULT '',
-            source TEXT NOT NULL, channel_id TEXT, created_at TEXT NOT NULL,
-            UNIQUE(guild_id, invite))""")
+            source TEXT NOT NULL, channel_id TEXT, created_at TEXT NOT NULL)""")
         con.execute("CREATE INDEX IF NOT EXISTS idx_kaito_partners_user ON kaito_partnerships(guild_id,user_id,created_at)")
+        con.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_kaito_partners_invite ON kaito_partnerships(guild_id,invite) WHERE invite <> ''")
 
 
 def _cfg(guild_id):
