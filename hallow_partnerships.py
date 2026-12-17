@@ -87,9 +87,8 @@ class PartnershipModal(discord.ui.Modal, title="Enviar divulgação da parceria"
 
 
 class PartnershipTicketView(discord.ui.View):
-    def __init__(self, channel_id):
+    def __init__(self):
         super().__init__(timeout=None)
-        self.channel_id = channel_id
 
     @discord.ui.button(label="Enviar parceria", style=discord.ButtonStyle.success, emoji="🤝", custom_id="kaito:partnership:submit")
     async def submit(self, interaction, button):
@@ -97,7 +96,7 @@ class PartnershipTicketView(discord.ui.View):
         if cfg.get("mode", "automatic") != "automatic":
             await interaction.response.send_message("O registro automático está desativado neste servidor.", ephemeral=True)
             return
-        await interaction.response.send_modal(PartnershipModal(self.channel_id))
+        await interaction.response.send_modal(PartnershipModal(interaction.channel_id))
 
 
 group = app_commands.Group(name="parceiros", description="Sistema de registro e gerenciamento de parcerias")
@@ -189,7 +188,49 @@ def partnership_ticket_view(guild_id, channel_id, category_label):
         return None
     if "parcer" not in (category_label or "").casefold():
         return None
-    return PartnershipTicketView(channel_id)
+    return PartnershipTicketView()
+
+
+
+async def process_manual_partnership_message(message, bot_user):
+    if not message.guild or message.author.bot or bot_user is None or bot_user not in message.mentions:
+        return False
+    cfg = _cfg(message.guild.id)
+    if cfg.get("mode") != "manual":
+        return False
+    category = getattr(message.channel, "category", None)
+    if not category or "parcer" not in category.name.casefold():
+        return False
+    if not isinstance(message.author, discord.Member) or not _is_staff(message.author):
+        await message.reply("❌ Somente a staff configurada pode registrar parcerias neste ticket.", mention_author=False)
+        return True
+    import re
+    body = re.sub(r"<@!?" + str(bot_user.id) + r">", "", message.content or "").strip()
+    invite = _extract_invite(body)
+    if not invite:
+        await message.reply("Envie junto da menção ao Kaito o convite do servidor parceiro e o texto da divulgação.", mention_author=False)
+        return True
+    server_name = ""
+    try:
+        fetched = await message.guild._state._get_client().fetch_invite(invite)
+        if fetched.guild:
+            server_name = fetched.guild.name
+    except Exception:
+        pass
+    if not server_name:
+        server_name = next((line.strip()[:100] for line in body.splitlines() if line.strip()), "Servidor parceiro")
+    try:
+        total, rank = await _publish(message.guild, message.author, server_name, body, "manual", message.channel.id)
+    except (ValueError, sqlite3.IntegrityError) as exc:
+        await message.reply(f"❌ {exc}", mention_author=False)
+        return True
+    await message.reply(f"✅ Parceria publicada! {message.author.mention} recebeu o crédito. Total: **{total}** • Ranking: **#{rank}**.", mention_author=False)
+    return True
+
+
+def register_partnership_views(bot):
+    _init()
+    bot.add_view(PartnershipTicketView())
 
 
 def partnership_commands():
