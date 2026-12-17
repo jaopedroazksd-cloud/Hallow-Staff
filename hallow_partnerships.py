@@ -304,10 +304,6 @@ async def process_manual_partnership_message(message, bot_user):
     return True
 
 
-def register_partnership_views(bot):
-    _init()
-    bot.add_view(PartnershipTicketView())
-
 
 def partnership_commands():
     _init()
