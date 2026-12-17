@@ -23,6 +23,7 @@ from hallow_ping_limiter import ping_limiter_commands, process_ping_limiter
 from hallow_moderation import moderation_commands, process_moderation_prefix
 from hallow_server_config import DEFAULT_BENEFITS, server_config_commands
 from automsg import automsg_commands, run_automsg_scheduler
+from hallow_analytics import analytics_commands, iniciar_analytics_db, registrar_evento, run_analytics_scheduler
 from util import get_guild_config, cargos_staff_ids, cargos_superiores_ids
 
 TOKEN = os.getenv('DISCORD_TOKEN')  # o token vem de variável de ambiente
@@ -1027,7 +1028,7 @@ async def config_resetar(interaction: discord.Interaction):
 
 
 
-COMANDOS = [config, *server_config_commands(), staff, aviso, avisos, remover_aviso, zerar_avisos, demitir, help_hallow] + COMANDOS_EXTRAS + feature_commands() + ticket_builder_commands() + partnership_commands() + ping_limiter_commands() + moderation_commands() + automsg_commands()
+COMANDOS = [config, *server_config_commands(), staff, aviso, avisos, remover_aviso, zerar_avisos, demitir, help_hallow] + COMANDOS_EXTRAS + feature_commands() + ticket_builder_commands() + partnership_commands() + ping_limiter_commands() + moderation_commands() + automsg_commands() + analytics_commands()
 
 
 # ============================================================
@@ -1046,6 +1047,8 @@ class Bot(discord.Client):
         self._control_api_runner = await iniciar_api(self)
         self._giveaway_scheduler_task = asyncio.create_task(run_giveaway_scheduler(self))
         self._automsg_scheduler_task = asyncio.create_task(run_automsg_scheduler(self))
+        iniciar_analytics_db()
+        self._analytics_scheduler_task = asyncio.create_task(run_analytics_scheduler(self))
         self.add_view(CentralView())
         self.add_view(TopicoView())
         self.add_view(TopicoView(modo='tags'))
@@ -1098,9 +1101,13 @@ class Bot(discord.Client):
             await responder_hallow(message, self.user)
 
     async def on_member_join(self, member: discord.Member):
+        registrar_evento(member, 'join')
         await registrar_entrada_ameaca(member)
         await on_feature_member_join(member)
         await enviar_boas_vindas(member)
+
+    async def on_member_remove(self, member: discord.Member):
+        registrar_evento(member, 'leave')
 
     async def on_guild_join(self, guild: discord.Guild):
         await self.sincronizar_servidor(guild)
