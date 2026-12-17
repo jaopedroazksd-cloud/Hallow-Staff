@@ -18,7 +18,7 @@ from control_api import iniciar_api, executar_comando_personalizado
 from hallow_features import feature_commands, feature_views, run_giveaway_scheduler, on_feature_member_join, on_feature_message
 from hallow_community import community_commands
 from hallow_ticket_builder import ticket_builder_commands, register_ticket_views
-from hallow_partnerships import partnership_commands, process_manual_partnership_message
+from hallow_partnerships import partnership_commands
 from hallow_ping_limiter import ping_limiter_commands, process_ping_limiter
 from hallow_moderation import moderation_commands, process_moderation_prefix
 from hallow_server_config import DEFAULT_BENEFITS, server_config_commands
@@ -1086,9 +1086,8 @@ class Bot(discord.Client):
         category = getattr(message.channel, "category", None)
         is_partnership_ticket = bool(category and "parcer" in category.name.casefold())
         if is_partnership_ticket:
-            await process_manual_partnership_message(message, self.user)
-            return
-        if await process_manual_partnership_message(message, self.user):
+            # Neste canal o Kaito não entra em conversa comum.
+            # O registro é feito pelo slash command /parceiros registrar.
             return
         await processar_inteligencia_ameacas(message)
         if await process_moderation_prefix(message):
