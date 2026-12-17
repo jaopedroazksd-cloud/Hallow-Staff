@@ -35,7 +35,7 @@ def _is_staff(member):
 
 def _extract_invite(text):
     import re
-    match = re.search(r"(?:https?://)?(?:www\\.)?(?:discord\\.gg|discord\\.com/invite)/([A-Za-z0-9-]+)", text or "", re.I)
+    match = re.search(r"(?:https?://)?(?:www\.)?(?:discord\.gg|discord\.com/invite)/([A-Za-z0-9-]+)", text or "", re.I)
     return ("https://discord.gg/" + match.group(1)) if match else ""
 
 
