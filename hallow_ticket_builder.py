@@ -1546,8 +1546,6 @@ async def ticket_importar(interaction: discord.Interaction, arquivo: discord.Att
         await interaction.response.send_message(f'Não foi possível importar: {str(error)[:220]}', ephemeral=True)
         return
     init_ticket_builder()
-    with db() as con:
-        con.execute('''INSERT INTO hallow_ticket_drafts VALUES(?,?,?,?) ON CONFLICT(guild_id,user_id) DO UPDATE SET config_json=excluded.config_json,updated_at=excluded.updated_at''', (str(interaction.guild.id), str(interaction.user.id), json.dumps(config, ensure_ascii=False), datetime.now(timezone.utc).isoformat()))
     lifecycle = payload.get('lifecycle')
     if not isinstance(lifecycle, dict):
         lifecycle = {}
@@ -1565,6 +1563,8 @@ async def ticket_importar(interaction: discord.Interaction, arquivo: discord.Att
     # fonte externa para que os emojis ainda possam ser usados com a permissão adequada.
     if failed and payload.get('source_guild_id'):
         config['emoji_source_guild_id'] = str(payload['source_guild_id'])
+    else:
+        config['emoji_source_guild_id'] = str(interaction.guild.id)
     with db() as con:
         con.execute('''INSERT INTO hallow_ticket_drafts VALUES(?,?,?,?) ON CONFLICT(guild_id,user_id) DO UPDATE SET config_json=excluded.config_json,updated_at=excluded.updated_at''', (str(interaction.guild.id), str(interaction.user.id), json.dumps(config, ensure_ascii=False), datetime.now(timezone.utc).isoformat()))
     view = TicketEditor(interaction.user.id, interaction.guild, config, interaction.client)
