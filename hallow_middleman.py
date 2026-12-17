@@ -362,108 +362,7 @@ async def middleman_logs(interaction: discord.Interaction, canal: discord.TextCh
     await interaction.response.send_message(f"✅ Canal de logs configurado: {canal.mention}", ephemeral=True)
 
 
-class MiddlemanEmojiSelect(discord.ui.Select):
-    def __init__(self, view):
-        start = view.page * view.page_size
-        emojis = view.emojis[start:start + view.page_size]
-        options = [
-            discord.SelectOption(
-                label=(emoji.name or "emoji")[:100],
-                value=str(emoji.id),
-                emoji=emoji,
-                description=f"Selecionar :{emoji.name}:"[:100],
-            )
-            for emoji in emojis
-        ]
-        super().__init__(
-            placeholder=f"Escolha um emoji — página {view.page + 1}/{view.total_pages}",
-            min_values=1,
-            max_values=1,
-            options=options,
-        )
 
-    async def callback(self, interaction: discord.Interaction):
-        if not interaction.guild:
-            await interaction.response.send_message("Este seletor só funciona no servidor.", ephemeral=True)
-            return
-        try:
-            emoji = interaction.guild.get_emoji(int(self.values[0]))
-        except (ValueError, TypeError):
-            emoji = None
-        if emoji is None:
-            await interaction.response.send_message("❌ Não encontrei mais esse emoji no servidor. Abra o comando novamente.", ephemeral=True)
-            return
-        init_middleman_db()
-        with _db() as con:
-            con.execute(
-                "UPDATE hallow_middleman_settings SET button_emoji=?,updated_at=? WHERE guild_id=?",
-                (str(emoji), datetime.now(timezone.utc).isoformat(), str(interaction.guild.id))
-            )
-        await interaction.response.edit_message(
-            content=f"✅ Emoji do botão **Assumir Middleman** atualizado para {emoji}. Tickets já abertos não mudam.",
-            view=None,
-        )
-
-
-class MiddlemanEmojiView(discord.ui.View):
-    def __init__(self, guild: discord.Guild, page: int = 0):
-        super().__init__(timeout=300)
-        self.emojis = list(guild.emojis)
-        self.page_size = 25
-        self.total_pages = max(1, (len(self.emojis) + self.page_size - 1) // self.page_size)
-        self.page = max(0, min(page, self.total_pages - 1))
-        self.add_item(MiddlemanEmojiSelect(self))
-        previous = discord.ui.Button(
-            label="Anterior", emoji="⬅️", style=discord.ButtonStyle.secondary,
-            disabled=self.page == 0, row=1
-        )
-        next_page = discord.ui.Button(
-            label="Próxima", emoji="➡️", style=discord.ButtonStyle.secondary,
-            disabled=self.page >= self.total_pages - 1, row=1
-        )
-        previous.callback = self.go_previous
-        next_page.callback = self.go_next
-        self.add_item(previous)
-        self.add_item(next_page)
-
-    async def go_previous(self, interaction: discord.Interaction):
-        view = MiddlemanEmojiView(interaction.guild, self.page - 1)
-        await interaction.response.edit_message(
-            content=f"🎨 **Selecione o emoji do botão Assumir Middleman** — página {view.page + 1}/{view.total_pages}",
-            view=view,
-        )
-
-    async def go_next(self, interaction: discord.Interaction):
-        view = MiddlemanEmojiView(interaction.guild, self.page + 1)
-        await interaction.response.edit_message(
-            content=f"🎨 **Selecione o emoji do botão Assumir Middleman** — página {view.page + 1}/{view.total_pages}",
-            view=view,
-        )
-
-
-@app_commands.command(name="middleman_emoji", description="Escolhe um emoji do servidor para o botão Assumir Middleman")
-@app_commands.default_permissions(manage_guild=True)
-async def middleman_emoji(interaction: discord.Interaction):
-    if not interaction.guild or not (
-        interaction.user.id == interaction.guild.owner_id
-        or interaction.user.guild_permissions.manage_guild
-        or interaction.user.guild_permissions.administrator
-    ):
-        await interaction.response.send_message("❌ Você precisa de Gerenciar servidor para configurar o emoji.", ephemeral=True)
-        return
-    emojis = list(interaction.guild.emojis)
-    if not emojis:
-        await interaction.response.send_message(
-            "⚠️ Este servidor não possui emojis personalizados disponíveis para selecionar.",
-            ephemeral=True,
-        )
-        return
-    view = MiddlemanEmojiView(interaction.guild)
-    await interaction.response.send_message(
-        f"🎨 **Selecione o emoji do botão Assumir Middleman** — página 1/{view.total_pages}",
-        view=view,
-        ephemeral=True,
-    )
 
 @app_commands.command(name="ticket_middleman", description="Publica o painel de abertura de tickets Middleman")
 @app_commands.default_permissions(manage_guild=True)
@@ -495,7 +394,7 @@ async def ticket_middleman(interaction: discord.Interaction):
 
 def middleman_commands():
     init_middleman_db()
-    return [middleman_cargo, middleman_logs, middleman_emoji, ticket_middleman]
+    return [middleman_cargo, middleman_logs, ticket_middleman]
 
 
 def register_middleman_views(bot):
