@@ -214,7 +214,7 @@ class MiddlemanMemberActionSelect(discord.ui.Select):
 
 class MiddlemanPanelSelect(discord.ui.Select):
     def __init__(self):
-        super().__init__(placeholder="📋 Selecione um painel de opções abaixo!", min_values=1, max_values=1, options=[
+        super().__init__(placeholder="📋 Selecione um painel de opções abaixo!", custom_id="hallow:middleman:panels", min_values=1, max_values=1, options=[
             discord.SelectOption(label="Painel Staff", description="Ferramentas exclusivas para a equipe", value="staff"),
             discord.SelectOption(label="Painel Membro", description="Opções disponíveis pra você", value="member"),
         ])
@@ -277,7 +277,7 @@ class MiddlemanTicketView(discord.ui.LayoutView):
 
 class MiddlemanOpenSelect(discord.ui.Select):
     def __init__(self):
-        super().__init__(placeholder="➡️ Clique aqui para ver as opções", min_values=1, max_values=1, options=[
+        super().__init__(placeholder="➡️ Clique aqui para ver as opções", custom_id="hallow:middleman:open_category", min_values=1, max_values=1, options=[
             discord.SelectOption(label="Vendas", value="Vendas", emoji="💸"),
             discord.SelectOption(label="Trocas", value="Trocas", emoji=discord.PartialEmoji(name="emoji_196", id=1583246892366700608)),
         ])
@@ -446,6 +446,17 @@ async def create_middleman_ticket(interaction, category_name):
             try: await channel.delete(reason="Falha ao configurar ticket Middleman")
             except discord.HTTPException: pass
         await interaction.followup.send(f"❌ Não foi possível criar o ticket: {str(error)[:180]}", ephemeral=True)
+
+
+class MiddlemanCloseView(discord.ui.LayoutView):
+    def __init__(self):
+        super().__init__(timeout=None)
+        box = discord.ui.Container(accent_colour=COR)
+        row = discord.ui.ActionRow()
+        row.add_item(MiddlemanAssumeButton())
+        row.add_item(MiddlemanCloseButton())
+        box.add_item(row)
+        self.add_item(box)
 
 
 @app_commands.command(name="middleman_cargo", description="Define o cargo autorizado a atender tickets Middleman")
