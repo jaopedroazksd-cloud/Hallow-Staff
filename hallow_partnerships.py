@@ -203,10 +203,12 @@ async def ranking(interaction: discord.Interaction):
 @app_commands.choices(periodo=[app_commands.Choice(name="Semanal", value="weekly"), app_commands.Choice(name="Mensal", value="monthly")])
 async def meta(interaction: discord.Interaction, quantidade: app_commands.Range[int,1,10000],
                periodo: app_commands.Choice[str] = None, membro: discord.Member = None,
-               recompensa: app_commands.Range[str,1,180] = None):
+               recompensa: str = None):
     if not interaction.guild or not (interaction.user.id == interaction.guild.owner_id or interaction.user.guild_permissions.manage_guild):
         await interaction.response.send_message("Somente o dono ou quem tem Gerenciar servidor pode definir metas.", ephemeral=True)
         return
+    if recompensa is not None:
+        recompensa = recompensa[:180]
     cfg = _cfg(interaction.guild.id)
     goals = cfg.get("goals", {})
     kind = periodo.value if periodo else "monthly"
