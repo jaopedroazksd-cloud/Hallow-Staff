@@ -77,7 +77,7 @@ async def _check_goal_announcements(guild, member):
     if user_target:
         start = _period_start(user_goal.get("period", "monthly"), now).isoformat()
         with _db() as con:
-            count = con.execute("SELECT COUNT(*) FROM kaito_partnerships WHERE guild_id=? AND user_id=? AND status='active' AND created_at>=?", (str(guild.id), str(member.id), start)).fetchone()[0]
+            count = con.execute("SELECT COUNT(*) FROM kaito_partnerships WHERE guild_id=? AND user_id=? AND status='active' AND status='active' AND created_at>=?", (str(guild.id), str(member.id), start)).fetchone()[0]
         checks.append((f"individual de {member.display_name}", count, user_target, user_goal.get("reward", "")))
     for label, count, target, reward in checks:
         if count == target:
@@ -182,10 +182,12 @@ async def configurar(interaction: discord.Interaction, canal: discord.TextChanne
     if not interaction.guild or not (interaction.user.id == interaction.guild.owner_id or interaction.user.guild_permissions.manage_guild):
         await interaction.response.send_message("Somente o dono ou quem tem Gerenciar servidor pode configurar.", ephemeral=True)
         return
-    set_guild_config(interaction.guild.id, "kaito_partnerships", {
+    cfg = _cfg(interaction.guild.id)
+    cfg.update({
         "channel_id": str(canal.id), "log_channel_id": str(canal_logs.id) if canal_logs else "",
         "mode": modo.value
     })
+    set_guild_config(interaction.guild.id, "kaito_partnerships", cfg)
     await interaction.response.send_message(f"✅ Kaito Partnerships configurado. Publicações: {canal.mention}. Modo: **{modo.name}**.", ephemeral=True)
 
 
@@ -213,7 +215,7 @@ async def perfil(interaction: discord.Interaction, membro: discord.Member = None
     with _db() as con:
         total = con.execute("SELECT COUNT(*) FROM kaito_partnerships WHERE guild_id=? AND user_id=?", (str(interaction.guild.id), str(membro.id))).fetchone()[0]
         rows = con.execute("SELECT COUNT(*) FROM kaito_partnerships WHERE guild_id=? AND user_id=? AND created_at>=?", (str(interaction.guild.id), str(membro.id), (datetime.now(timezone.utc)-timedelta(days=30)).isoformat())).fetchone()[0]
-        rank = con.execute("SELECT COUNT(*)+1 FROM (SELECT user_id,COUNT(*) n FROM kaito_partnerships WHERE guild_id=? GROUP BY user_id HAVING n>?)", (str(interaction.guild.id), total)).fetchone()[0]
+        rank = con.execute("SELECT COUNT(*)+1 FROM (SELECT user_id,COUNT(*) n FROM kaito_partnerships WHERE guild_id=? AND status='active' GROUP BY user_id HAVING n>?)", (str(interaction.guild.id), total)).fetchone()[0]
     await interaction.response.send_message(f"🤝 **Parcerias de {membro.mention}**\nTotal: **{total}**\nÚltimos 30 dias: **{rows}**\nRanking: **#{rank}**", ephemeral=True)
 
 
@@ -268,7 +270,7 @@ async def estatisticas(interaction: discord.Interaction):
         promoters = con.execute("SELECT COUNT(DISTINCT user_id) FROM kaito_partnerships WHERE guild_id=? AND status='active'", (str(interaction.guild.id),)).fetchone()[0]
         week = con.execute("SELECT COUNT(*) FROM kaito_partnerships WHERE guild_id=? AND status='active' AND created_at>=?", (str(interaction.guild.id), week_start.isoformat())).fetchone()[0]
         previous_week = con.execute("SELECT COUNT(*) FROM kaito_partnerships WHERE guild_id=? AND status='active' AND created_at>=? AND created_at<?", (str(interaction.guild.id), previous_week_start.isoformat(), week_start.isoformat())).fetchone()[0]
-        month = con.execute("SELECT COUNT(*) FROM kaito_partnerships WHERE guild_id=? AND created_at>=?", (str(interaction.guild.id), month_start.isoformat())).fetchone()[0]
+        month = con.execute("SELECT COUNT(*) FROM kaito_partnerships WHERE guild_id=? AND status='active' AND created_at>=?", (str(interaction.guild.id), month_start.isoformat())).fetchone()[0]
         partners = con.execute("SELECT COUNT(DISTINCT COALESCE(partner_guild_id, lower(trim(server_name)))) FROM kaito_partnerships WHERE guild_id=? AND status='active'", (str(interaction.guild.id),)).fetchone()[0]
     goals = _cfg(interaction.guild.id).get("goals", {})
     weekly_goal = int(goals.get("weekly", {}).get("target", 0) or 0)
