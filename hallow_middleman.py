@@ -19,7 +19,9 @@ def init_middleman_db():
             CREATE TABLE IF NOT EXISTS hallow_middleman_settings (
                 guild_id TEXT PRIMARY KEY,
                 role_id TEXT NOT NULL,
-                updated_at TEXT NOT NULL
+                updated_at TEXT NOT NULL,
+                log_channel_id TEXT,
+                button_emoji TEXT NOT NULL DEFAULT '🤝'
             )
         """)
         con.execute("""
@@ -31,6 +33,14 @@ def init_middleman_db():
                 created_at TEXT NOT NULL
             )
         """)
+        settings_cols = {r[1] for r in con.execute("PRAGMA table_info(hallow_middleman_settings)")}
+        if "log_channel_id" not in settings_cols:
+            con.execute("ALTER TABLE hallow_middleman_settings ADD COLUMN log_channel_id TEXT")
+        if "button_emoji" not in settings_cols:
+            con.execute("ALTER TABLE hallow_middleman_settings ADD COLUMN button_emoji TEXT NOT NULL DEFAULT '🤝'")
+        ticket_cols = {r[1] for r in con.execute("PRAGMA table_info(hallow_middleman_tickets)")}
+        if "assumed_by" not in ticket_cols:
+            con.execute("ALTER TABLE hallow_middleman_tickets ADD COLUMN assumed_by TEXT")
         con.execute("CREATE INDEX IF NOT EXISTS idx_hallow_middleman_user ON hallow_middleman_tickets(guild_id,user_id,status)")
 
 
@@ -44,12 +54,60 @@ def get_middleman_role(guild_id):
     return int(row[0]) if row and str(row[0]).isdigit() else None
 
 
-def _is_middleman(member, role_id):
-    return bool(
-        member.guild_permissions.administrator
-        or member.guild_permissions.manage_channels
-        or (role_id and any(role.id == role_id for role in getattr(member, "roles", [])))
-    )
+def get_middleman_settings(guild_id):
+    init_middleman_db()
+    with _db() as con:
+        row = con.execute(
+            "SELECT role_id,log_channel_id,button_emoji FROM hallow_middleman_settings WHERE guild_id=?",
+            (str(guild_id),)
+        ).fetchone()
+    return {
+        "role_id": int(row[0]) if row and str(row[0]).isdigit() else None,
+        "log_channel_id": int(row[1]) if row and str(row[1]).isdigit() else None,
+        "button_emoji": row[2] if row and row[2] else "🤝",
+    }
+
+
+def _has_middleman_role(member, role_id):
+    return bool(role_id and any(role.id == role_id for role in getattr(member, "roles", [])))
+
+
+class MiddlemanAssumeButton(discord.ui.Button):
+    def __init__(self, emoji="🤝"):
+        try:
+            parsed_emoji = discord.PartialEmoji.from_str(emoji) if emoji else "🤝"
+        except (ValueError, TypeError):
+            parsed_emoji = "🤝"
+        super().__init__(label="Assumir Middleman", emoji=parsed_emoji,
+                         style=discord.ButtonStyle.primary, custom_id="hallow:middleman:assume")
+
+    async def callback(self, interaction: discord.Interaction):
+        if not interaction.guild or not isinstance(interaction.channel, discord.TextChannel):
+            await interaction.response.send_message("Este botão só funciona dentro de um ticket Middleman.", ephemeral=True)
+            return
+        settings = get_middleman_settings(interaction.guild.id)
+        if not _has_middleman_role(interaction.user, settings["role_id"]):
+            await interaction.response.send_message("❌ Somente membros com o cargo Middleman configurado podem assumir este atendimento.", ephemeral=True)
+            return
+        with _db() as con:
+            row = con.execute(
+                "SELECT status,assumed_by FROM hallow_middleman_tickets WHERE guild_id=? AND channel_id=?",
+                (str(interaction.guild.id), str(interaction.channel.id))
+            ).fetchone()
+            if not row or row[0] != "open":
+                await interaction.response.send_message("Este ticket não está aberto.", ephemeral=True)
+                return
+            if row[1]:
+                await interaction.response.send_message(f"Este atendimento já foi assumido por <@{row[1]}>.", ephemeral=True)
+                return
+            con.execute(
+                "UPDATE hallow_middleman_tickets SET assumed_by=? WHERE guild_id=? AND channel_id=? AND status='open' AND assumed_by IS NULL",
+                (str(interaction.user.id), str(interaction.guild.id), str(interaction.channel.id))
+            )
+        await interaction.response.send_message(f"✅ {interaction.user.mention} assumiu este atendimento Middleman.")
+        await interaction.channel.send(f"🤝 Atendimento assumido por {interaction.user.mention}")
+
+
 
 
 class MiddlemanCloseButton(discord.ui.Button):
@@ -69,14 +127,15 @@ class MiddlemanCloseButton(discord.ui.Button):
         init_middleman_db()
         with _db() as con:
             row = con.execute(
-                "SELECT user_id,status FROM hallow_middleman_tickets WHERE guild_id=? AND channel_id=?",
+                "SELECT user_id,status,assumed_by,created_at FROM hallow_middleman_tickets WHERE guild_id=? AND channel_id=?",
                 (str(interaction.guild.id), str(channel.id))
             ).fetchone()
         if not row or row[1] != "open":
             await interaction.response.send_message("Este ticket já foi encerrado ou não foi encontrado.", ephemeral=True)
             return
-        role_id = get_middleman_role(interaction.guild.id)
-        if str(interaction.user.id) != str(row[0]) and not _is_middleman(interaction.user, role_id):
+        settings = get_middleman_settings(interaction.guild.id)
+        role_id = settings["role_id"]
+        if str(interaction.user.id) != str(row[0]) and not _has_middleman_role(interaction.user, role_id):
             await interaction.response.send_message("Somente quem abriu o ticket ou a equipe Middleman pode encerrá-lo.", ephemeral=True)
             return
         try:
@@ -88,14 +147,26 @@ class MiddlemanCloseButton(discord.ui.Button):
                     "UPDATE hallow_middleman_tickets SET status='closed' WHERE guild_id=? AND channel_id=?",
                     (str(interaction.guild.id), str(channel.id))
                 )
-            layout = discord.ui.LayoutView(timeout=None)
-            box = discord.ui.Container(accent_colour=COR)
-            box.add_item(discord.ui.TextDisplay("## 🔒 Ticket Middleman encerrado"))
-            box.add_item(discord.ui.Separator(visible=True, spacing=discord.SeparatorSpacing.small))
-            box.add_item(discord.ui.TextDisplay(f"Atendimento encerrado por {interaction.user.mention}. O canal foi mantido apenas para consulta."))
-            layout.add_item(box)
-            await interaction.response.send_message(view=layout)
-            await channel.send(f"🔒 Atendimento encerrado por {interaction.user.mention}.")
+            await interaction.response.send_message("🔒 Atendimento encerrado. O canal será excluído em instantes.", ephemeral=True)
+            log_channel = interaction.guild.get_channel(settings["log_channel_id"]) if settings["log_channel_id"] else None
+            if isinstance(log_channel, discord.TextChannel):
+                log_embed = discord.Embed(
+                    title="🤝 Ticket Middleman encerrado",
+                    color=COR,
+                    timestamp=datetime.now(timezone.utc),
+                    description=(
+                        f"**Cliente:** <@{row[0]}> (ID: {row[0]})\n"
+                        + (f"**Assumido por:** <@{row[2]}>\n" if row[2] else "**Assumido por:** Não assumido\n")
+                        + f"**Encerrado por:** {interaction.user.mention}\n"
+                        + f"**Canal:** #{channel.name} (ID: {channel.id})"
+                    )
+                )
+                log_embed.add_field(name="Aberto em", value=str(row[3])[:100] if row[3] else "—", inline=False)
+                try:
+                    await log_channel.send(embed=log_embed)
+                except discord.HTTPException:
+                    pass
+            await channel.delete(reason=f"Ticket Middleman encerrado por {interaction.user} ({interaction.user.id})")
         except discord.Forbidden:
             await interaction.response.send_message("Não tenho permissão para atualizar as permissões deste canal.", ephemeral=True)
         except discord.HTTPException as error:
@@ -193,6 +264,7 @@ class MiddlemanOpenButton(discord.ui.Button):
                 "Não compartilhe senhas, códigos de autenticação ou dados sensíveis."
             ))
             row = discord.ui.ActionRow()
+            row.add_item(MiddlemanAssumeButton(get_middleman_settings(guild.id)["button_emoji"]))
             row.add_item(MiddlemanCloseButton())
             box.add_item(row)
             layout.add_item(box)
@@ -245,6 +317,58 @@ async def middleman_cargo(interaction: discord.Interaction, cargo: discord.Role)
     )
 
 
+@app_commands.command(name="middleman_logs", description="Configura o canal de logs dos tickets Middleman")
+@app_commands.describe(canal="Canal que receberá os registros de encerramento")
+@app_commands.default_permissions(manage_guild=True)
+async def middleman_logs(interaction: discord.Interaction, canal: discord.TextChannel):
+    if not interaction.guild or not (
+        interaction.user.id == interaction.guild.owner_id
+        or interaction.user.guild_permissions.manage_guild
+        or interaction.user.guild_permissions.administrator
+    ):
+        await interaction.response.send_message("❌ Você precisa de Gerenciar servidor para configurar os logs.", ephemeral=True)
+        return
+    init_middleman_db()
+    with _db() as con:
+        con.execute(
+            "UPDATE hallow_middleman_settings SET log_channel_id=?,updated_at=? WHERE guild_id=?",
+            (str(canal.id), datetime.now(timezone.utc).isoformat(), str(interaction.guild.id))
+        )
+    await interaction.response.send_message(f"✅ Canal de logs configurado: {canal.mention}", ephemeral=True)
+
+
+@app_commands.command(name="middleman_emoji", description="Configura o emoji do botão Assumir Middleman")
+@app_commands.describe(emoji="Emoji padrão ou personalizado do servidor")
+@app_commands.default_permissions(manage_guild=True)
+async def middleman_emoji(interaction: discord.Interaction, emoji: str):
+    if not interaction.guild or not (
+        interaction.user.id == interaction.guild.owner_id
+        or interaction.user.guild_permissions.manage_guild
+        or interaction.user.guild_permissions.administrator
+    ):
+        await interaction.response.send_message("❌ Você precisa de Gerenciar servidor para configurar o emoji.", ephemeral=True)
+        return
+    raw = emoji.strip()
+    if not raw or len(raw) > 100:
+        await interaction.response.send_message("❌ Informe um emoji válido.", ephemeral=True)
+        return
+    try:
+        parsed = discord.PartialEmoji.from_str(raw)
+        if parsed.id and not interaction.guild.get_emoji(parsed.id):
+            await interaction.response.send_message("❌ Emoji personalizado não encontrado neste servidor.", ephemeral=True)
+            return
+        saved = str(parsed)
+    except (ValueError, TypeError):
+        saved = raw
+    init_middleman_db()
+    with _db() as con:
+        con.execute(
+            "UPDATE hallow_middleman_settings SET button_emoji=?,updated_at=? WHERE guild_id=?",
+            (saved, datetime.now(timezone.utc).isoformat(), str(interaction.guild.id))
+        )
+    await interaction.response.send_message(f"✅ Emoji do botão atualizado: {saved}. Tickets já abertos não mudam.", ephemeral=True)
+
+
 @app_commands.command(name="ticket_middleman", description="Publica o painel de abertura de tickets Middleman")
 @app_commands.default_permissions(manage_guild=True)
 async def ticket_middleman(interaction: discord.Interaction):
@@ -275,7 +399,7 @@ async def ticket_middleman(interaction: discord.Interaction):
 
 def middleman_commands():
     init_middleman_db()
-    return [middleman_cargo, ticket_middleman]
+    return [middleman_cargo, middleman_logs, middleman_emoji, ticket_middleman]
 
 
 def register_middleman_views(bot):
