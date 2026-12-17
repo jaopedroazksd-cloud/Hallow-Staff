@@ -160,7 +160,32 @@ async def configurar(interaction: discord.Interaction, canal: discord.TextChanne
     cfg = _cfg(interaction.guild.id)
     cfg.update({"channel_id": str(canal.id), "log_channel_id": str(canal_logs.id) if canal_logs else "", "mode": "manual"})
     set_guild_config(interaction.guild.id, "kaito_partnerships", cfg)
-    await interaction.response.send_message(f"✅ Kaito Partnerships configurado. Publicações manuais serão enviadas em {canal.mention}.\n\nA staff só precisa mencionar o Kaito no ticket de parcerias e enviar o texto com o convite.", ephemeral=True)
+    await interaction.response.send_message(f"✅ Kaito Partnerships configurado. Publicações manuais serão enviadas em {canal.mention}.\n\nA staff usa `/parceiros registrar` dentro do ticket e informa o servidor e a divulgação com convite.", ephemeral=True)
+
+@group.command(name="registrar", description="Registra e publica uma parceria no canal configurado")
+@app_commands.describe(servidor="Nome do servidor parceiro", divulgacao="Texto da divulgação com o convite do Discord")
+async def registrar(interaction: discord.Interaction, servidor: str, divulgacao: str):
+    if not interaction.guild:
+        await interaction.response.send_message("Este comando só pode ser usado dentro de um servidor.", ephemeral=True)
+        return
+    if not isinstance(interaction.user, discord.Member) or not _is_staff(interaction.user):
+        await interaction.response.send_message("❌ Somente a staff configurada pode registrar parcerias.", ephemeral=True)
+        return
+    cfg = _cfg(interaction.guild.id)
+    if not cfg.get("channel_id"):
+        await interaction.response.send_message("❌ O canal de parcerias ainda não foi configurado. Use `/parceiros configurar`.", ephemeral=True)
+        return
+    await interaction.response.defer(ephemeral=True, thinking=True)
+    try:
+        total, rank = await _publish(interaction.guild, interaction.user, servidor, divulgacao, "manual", interaction.channel_id)
+    except ValueError as exc:
+        await interaction.followup.send(f"❌ {exc}", ephemeral=True)
+        return
+    except Exception as exc:
+        print(f"[Kaito Partnerships] Falha no comando registrar: {type(exc).__name__}: {exc}")
+        await interaction.followup.send("❌ Não consegui publicar. Verifique as permissões do Kaito no canal configurado (Enviar mensagens e Incorporar links).", ephemeral=True)
+        return
+    await interaction.followup.send(f"✅ Parceria publicada! Você tem **{total}** parceria(s) ativa(s) e está no ranking **#{rank}**.", ephemeral=True)
 
 @group.command(name="perfil", description="Consulta as parcerias de um membro")
 @app_commands.describe(membro="Membro para consultar")
