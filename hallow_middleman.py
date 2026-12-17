@@ -549,7 +549,7 @@ class MiddlemanArrowEmojiSelect(discord.ui.Select):
 
 class MiddlemanArrowPageButton(discord.ui.Button):
     def __init__(self, page, current):
-        super().__init__(label=str(page + 1), style=discord.ButtonStyle.primary if page == current else discord.ButtonStyle.secondary, row=1)
+        super().__init__(label=str(page + 1), style=discord.ButtonStyle.primary if page == current else discord.ButtonStyle.secondary, row=1 if page < 4 else 2)
         self.page = page
 
     async def callback(self, interaction):
@@ -558,7 +558,7 @@ class MiddlemanArrowPageButton(discord.ui.Button):
 
 class MiddlemanArrowNavButton(discord.ui.Button):
     def __init__(self, forward):
-        super().__init__(label="Próxima ▶" if forward else "◀ Anterior", style=discord.ButtonStyle.secondary, row=2)
+        super().__init__(label="Próxima ▶" if forward else "◀ Anterior", style=discord.ButtonStyle.secondary, row=3)
         self.forward = forward
 
     async def callback(self, interaction):
