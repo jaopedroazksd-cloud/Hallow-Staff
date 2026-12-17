@@ -130,7 +130,9 @@ async def _publish(guild, member, server_name, body, source, channel_id=None):
         color=discord.Color.from_str("#FFFFFF")
     )
     if body.strip():
-        embed.add_field(name="📣 Divulgação", value=body[:1024], inline=False)
+        chunks = [body[i:i + 1024] for i in range(0, len(body), 1024)]
+        for index, chunk in enumerate(chunks):
+            embed.add_field(name="📣 Divulgação" if index == 0 else f"Divulgação • continuação {index + 1}", value=chunk, inline=False)
     embed.set_image(url="https://i.imgur.com/wzPdYBZ.png")
     try:
         await target.send(content=f"🆔 Registro: `{record_id}`", embed=embed, allowed_mentions=discord.AllowedMentions(users=True, roles=False, everyone=False))
