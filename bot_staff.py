@@ -1053,7 +1053,6 @@ class Bot(discord.Client):
         for criar in VIEWS_EXTRAS:
             self.add_view(criar())
         register_ticket_views(self)
-        register_partnership_views(self)
 
     async def sincronizar_servidor(self, guild: discord.Guild):
         # registra os comandos direto no servidor (aparecem na hora)
