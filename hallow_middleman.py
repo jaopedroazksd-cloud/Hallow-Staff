@@ -74,12 +74,8 @@ def _has_middleman_role(member, role_id):
 
 
 class MiddlemanAssumeButton(discord.ui.Button):
-    def __init__(self, emoji="🤝"):
-        try:
-            parsed_emoji = discord.PartialEmoji.from_str(emoji) if emoji else "🤝"
-        except (ValueError, TypeError):
-            parsed_emoji = "🤝"
-        super().__init__(label="Assumir Middleman", emoji=parsed_emoji,
+    def __init__(self, emoji=None):
+        super().__init__(label="Assumir", emoji=discord.PartialEmoji(name="genesisTicket", id=1580638096490364938),
                          style=discord.ButtonStyle.primary, custom_id="hallow:middleman:assume")
 
     async def callback(self, interaction: discord.Interaction):
@@ -88,27 +84,205 @@ class MiddlemanAssumeButton(discord.ui.Button):
             return
         settings = get_middleman_settings(interaction.guild.id)
         if not _has_middleman_role(interaction.user, settings["role_id"]):
-            await interaction.response.send_message("❌ Somente membros com o cargo Middleman configurado podem assumir este atendimento.", ephemeral=True)
+            await interaction.response.send_message("❌ Somente a equipe Middleman pode assumir este atendimento.", ephemeral=True)
             return
         with _db() as con:
-            row = con.execute(
-                "SELECT status,assumed_by FROM hallow_middleman_tickets WHERE guild_id=? AND channel_id=?",
-                (str(interaction.guild.id), str(interaction.channel.id))
-            ).fetchone()
+            row = con.execute("SELECT status,assumed_by FROM hallow_middleman_tickets WHERE guild_id=? AND channel_id=?",
+                              (str(interaction.guild.id), str(interaction.channel.id))).fetchone()
             if not row or row[0] != "open":
                 await interaction.response.send_message("Este ticket não está aberto.", ephemeral=True)
                 return
             if row[1]:
                 await interaction.response.send_message(f"Este atendimento já foi assumido por <@{row[1]}>.", ephemeral=True)
                 return
-            con.execute(
-                "UPDATE hallow_middleman_tickets SET assumed_by=? WHERE guild_id=? AND channel_id=? AND status='open' AND assumed_by IS NULL",
-                (str(interaction.user.id), str(interaction.guild.id), str(interaction.channel.id))
+            con.execute("UPDATE hallow_middleman_tickets SET assumed_by=? WHERE guild_id=? AND channel_id=? AND status='open' AND assumed_by IS NULL",
+                        (str(interaction.user.id), str(interaction.guild.id), str(interaction.channel.id)))
+        await interaction.response.send_message(
+            view=MiddlemanAssumedNotice(interaction.user, interaction.channel.name),
+            allowed_mentions=discord.AllowedMentions(users=True)
+        )
+
+
+class MiddlemanAssumedNotice(discord.ui.LayoutView):
+    def __init__(self, staff, channel_name):
+        super().__init__(timeout=None)
+        box = discord.ui.Container(accent_colour=0xFFFFFF)
+        box.add_item(discord.ui.TextDisplay("### <:yesgenesiss:1580638085291712626> Ticket assumido"))
+        box.add_item(discord.ui.Separator(visible=True, spacing=discord.SeparatorSpacing.small))
+        box.add_item(discord.ui.TextDisplay(
+            f"<:genesisPrancheta:1580638099543822407> **Atendente:** {staff.mention}\n"
+            f"<:genesisTicket:1580638096490364938> **Ticket:** `{channel_name}`\n"
+            f"<:infogenesiss:1580638083148292197> O atendimento agora está em andamento."
+        ))
+        self.add_item(box)
+
+
+class MiddlemanRenameModal(discord.ui.Modal, title="Renomear ticket"):
+    nome = discord.ui.TextInput(label="Novo nome do ticket", max_length=90, placeholder="middleman-cliente")
+    async def on_submit(self, interaction):
+        if not isinstance(interaction.channel, discord.TextChannel):
+            return await interaction.response.send_message("Canal inválido.", ephemeral=True)
+        name = "".join(c.lower() if c.isalnum() or c in "-_" else "-" for c in str(self.nome)).strip("-")[:90]
+        await interaction.channel.edit(name=name or interaction.channel.name)
+        await interaction.response.send_message("✅ Ticket renomeado.", ephemeral=True)
+
+
+class MiddlemanPriorityModal(discord.ui.Modal, title="Definir prioridade e assunto"):
+    prioridade = discord.ui.TextInput(label="Prioridade", placeholder="Baixa, normal, alta ou urgente", max_length=20)
+    assunto = discord.ui.TextInput(label="Assunto", placeholder="Descreva o assunto do atendimento", max_length=150)
+    async def on_submit(self, interaction):
+        if not isinstance(interaction.channel, discord.TextChannel):
+            return await interaction.response.send_message("Canal inválido.", ephemeral=True)
+        await interaction.channel.edit(topic=f"Prioridade: {self.prioridade.value} | {self.assunto.value}")
+        await interaction.response.send_message("✅ Prioridade e assunto atualizados.", ephemeral=True)
+
+
+class MiddlemanAddUserSelect(discord.ui.UserSelect):
+    def __init__(self):
+        super().__init__(placeholder="Pesquise e selecione um membro", min_values=1, max_values=1)
+    async def callback(self, interaction):
+        member = self.values[0]
+        if isinstance(interaction.channel, discord.TextChannel):
+            await interaction.channel.set_permissions(member, view_channel=True, send_messages=True,
+                                                       read_message_history=True, attach_files=True, embed_links=True)
+        await interaction.response.send_message(f"✅ {member.mention} foi adicionado ao ticket.", ephemeral=True)
+
+
+class MiddlemanAddUserView(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=120)
+        self.add_item(MiddlemanAddUserSelect())
+
+
+class MiddlemanStaffActionSelect(discord.ui.Select):
+    def __init__(self):
+        options = [
+            discord.SelectOption(label="Adicionar Membro", value="add", description="Adicione um usuário ao ticket", emoji="👤"),
+            discord.SelectOption(label="Criar Call", value="call", description="Crie um canal de voz para o atendimento", emoji="🔊"),
+            discord.SelectOption(label="Pedir Gank", value="gank", description="Solicite ajuda de outros staffs", emoji="🆘"),
+            discord.SelectOption(label="Renomear Ticket", value="rename", description="Altere o nome do ticket", emoji="✏️"),
+            discord.SelectOption(label="Definir Prioridade", value="priority", description="Defina a prioridade e o assunto", emoji="🚦"),
+        ]
+        super().__init__(placeholder="Selecione uma ação para gerenciar o ticket", min_values=1, max_values=1, options=options)
+    async def callback(self, interaction):
+        action = self.values[0]
+        if action == "add":
+            return await interaction.response.send_message("Selecione o membro que deseja adicionar:", view=MiddlemanAddUserView(), ephemeral=True)
+        if action == "call":
+            channel = interaction.channel
+            if not interaction.guild or not isinstance(channel, discord.TextChannel):
+                return await interaction.response.send_message("Canal inválido.", ephemeral=True)
+            voice = await interaction.guild.create_voice_channel(
+                name=f"call-{channel.name[:80]}",
+                overwrites=channel.overwrites,
+                category=channel.category,
+                reason=f"Call Middleman criada por {interaction.user}"
             )
-        await interaction.response.send_message(f"✅ {interaction.user.mention} assumiu este atendimento Middleman.")
-        await interaction.channel.send(f"🤝 Atendimento assumido por {interaction.user.mention}")
+            return await interaction.response.send_message(f"🔊 Call criada: {voice.mention}", ephemeral=True)
+        if action == "gank":
+            settings = get_middleman_settings(interaction.guild.id)
+            role = interaction.guild.get_role(settings["role_id"]) if settings["role_id"] else None
+            return await interaction.response.send_message(
+                f"🆘 Ajuda solicitada por {interaction.user.mention}. {role.mention if role else ''}",
+                allowed_mentions=discord.AllowedMentions(users=True, roles=True)
+            )
+        if action == "rename":
+            return await interaction.response.send_modal(MiddlemanRenameModal())
+        if action == "priority":
+            return await interaction.response.send_modal(MiddlemanPriorityModal())
 
 
+class MiddlemanMemberActionSelect(discord.ui.Select):
+    def __init__(self):
+        super().__init__(placeholder="Selecione uma opção", min_values=1, max_values=1, options=[
+            discord.SelectOption(label="Adicionar Participante", value="add", description="Convide alguém para o ticket", emoji="➕"),
+            discord.SelectOption(label="Chamar Atendente", value="notify", description="Notifique o staff que assumiu seu ticket", emoji="📢"),
+        ])
+    async def callback(self, interaction):
+        if self.values[0] == "add":
+            return await interaction.response.send_message("Escolha quem deseja adicionar:", view=MiddlemanAddUserView(), ephemeral=True)
+        with _db() as con:
+            row = con.execute("SELECT assumed_by FROM hallow_middleman_tickets WHERE guild_id=? AND channel_id=?",
+                              (str(interaction.guild.id), str(interaction.channel.id))).fetchone()
+        staff = interaction.guild.get_member(int(row[0])) if row and row[0] else None
+        if staff:
+            await interaction.response.send_message(f"📢 {staff.mention}, o cliente está solicitando seu atendimento.",
+                                                    allowed_mentions=discord.AllowedMentions(users=True))
+        else:
+            await interaction.response.send_message("Ainda não há um atendente definido. Aguarde a equipe assumir.", ephemeral=True)
+
+
+class MiddlemanPanelSelect(discord.ui.Select):
+    def __init__(self):
+        super().__init__(placeholder="📋 Selecione um painel de opções abaixo!", min_values=1, max_values=1, options=[
+            discord.SelectOption(label="Painel Staff", description="Ferramentas exclusivas para a equipe", value="staff"),
+            discord.SelectOption(label="Painel Membro", description="Opções disponíveis pra você", value="member"),
+        ])
+    async def callback(self, interaction):
+        if self.values[0] == "staff":
+            settings = get_middleman_settings(interaction.guild.id)
+            if not _has_middleman_role(interaction.user, settings["role_id"]):
+                return await interaction.response.send_message("Este painel é exclusivo para a equipe Middleman.", ephemeral=True)
+            return await interaction.response.send_message("Selecione uma ação abaixo para gerenciar o ticket:",
+                                                            view=MiddlemanStaffPanelView(), ephemeral=True)
+        return await interaction.response.send_message("Selecione uma ação abaixo:",
+                                                        view=MiddlemanMemberPanelView(), ephemeral=True)
+
+
+class MiddlemanStaffPanelView(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=900)
+        self.add_item(MiddlemanStaffActionSelect())
+    @discord.ui.button(label="Notificar", style=discord.ButtonStyle.secondary, row=1)
+    async def notify(self, interaction, button):
+        with _db() as con:
+            row = con.execute("SELECT user_id FROM hallow_middleman_tickets WHERE guild_id=? AND channel_id=?",
+                              (str(interaction.guild.id), str(interaction.channel.id))).fetchone()
+        await interaction.response.send_message(f"<@{row[0]}> a equipe está acompanhando seu atendimento.",
+                                                allowed_mentions=discord.AllowedMentions(users=True))
+    @discord.ui.button(label="Deletar e Salvar", style=discord.ButtonStyle.danger, row=1)
+    async def close(self, interaction, button):
+        await MiddlemanCloseButton().callback(interaction)
+
+
+class MiddlemanMemberPanelView(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=900)
+        self.add_item(MiddlemanMemberActionSelect())
+
+
+class MiddlemanTicketView(discord.ui.LayoutView):
+    def __init__(self):
+        super().__init__(timeout=None)
+        box = discord.ui.Container(accent_colour=COR)
+        box.add_item(discord.ui.TextDisplay("## 📋 TABELA DE PREÇOS DOS MIDDLEMANS"))
+        box.add_item(discord.ui.Separator(visible=True, spacing=discord.SeparatorSpacing.small))
+        box.add_item(discord.ui.TextDisplay(
+            "**VENDAS**\n"
+            "R$ 2,00 — valores de até R$ 9,99.\n"
+            "R$ 4,00 — valores acima de R$ 9,99.\n"
+            "R$ 5,00 — valores acima de R$ 34,99.\n"
+            "10% — valores acima de R$ 49,99.\n"
+            "12% — valores acima de R$ 99,99.\n"
+            "14% — valores acima de R$ 199,99.\n\n"
+            "**TROCAS**\n"
+            "R$ 7,50 — trocas normais (TTK, Roblox etc.).\n"
+            "R$ 15,00 — trocas difíceis (FF, Brawl Stars etc.)."
+        ))
+        row = discord.ui.ActionRow()
+        row.add_item(MiddlemanOpenSelect())
+        box.add_item(row)
+        self.add_item(box)
+
+
+class MiddlemanOpenSelect(discord.ui.Select):
+    def __init__(self):
+        super().__init__(placeholder="➡️ Clique aqui para ver as opções", min_values=1, max_values=1, options=[
+            discord.SelectOption(label="Vendas", value="Vendas", emoji="💸"),
+            discord.SelectOption(label="Trocas", value="Trocas", emoji=discord.PartialEmoji(name="emoji_196", id=1583246892366700608)),
+        ])
+    async def callback(self, interaction):
+        await create_middleman_ticket(interaction, self.values[0])
 
 
 class MiddlemanTranscriptLink(discord.ui.View):
@@ -213,121 +387,65 @@ class MiddlemanCloseButton(discord.ui.Button):
                 await interaction.response.send_message(message, ephemeral=True)
 
 
-class MiddlemanTicketView(discord.ui.LayoutView):
-    def __init__(self):
-        super().__init__(timeout=None)
-        box = discord.ui.Container(accent_colour=COR)
-        box.add_item(discord.ui.TextDisplay("## 🤝 Atendimento Middleman"))
-        box.add_item(discord.ui.Separator(visible=True, spacing=discord.SeparatorSpacing.small))
-        box.add_item(discord.ui.TextDisplay(
-            "Precisa de um intermediador para realizar uma negociação com segurança?\n"
-            "Abra um ticket privado para que a equipe Middleman possa acompanhar a negociação."
-        ))
-        row = discord.ui.ActionRow()
-        row.add_item(MiddlemanOpenButton())
-        box.add_item(row)
-        self.add_item(box)
-
-
-class MiddlemanOpenButton(discord.ui.Button):
-    def __init__(self):
-        super().__init__(
-            label="Abrir ticket Middleman",
-            emoji="🤝",
-            style=discord.ButtonStyle.success,
-            custom_id="hallow:middleman:open",
-        )
-
-    async def callback(self, interaction: discord.Interaction):
-        guild = interaction.guild
-        if guild is None:
-            await interaction.response.send_message("Use este painel dentro de um servidor.", ephemeral=True)
-            return
-        init_middleman_db()
-        role_id = get_middleman_role(guild.id)
-        role = guild.get_role(role_id) if role_id else None
-        if role is None:
-            await interaction.response.send_message(
-                "⚠️ O cargo Middleman ainda não foi configurado. Um administrador deve usar **/middleman_cargo**.",
-                ephemeral=True
-            )
-            return
+async def create_middleman_ticket(interaction, category_name):
+    guild = interaction.guild
+    if guild is None:
+        return await interaction.response.send_message("Use este painel dentro de um servidor.", ephemeral=True)
+    init_middleman_db()
+    settings = get_middleman_settings(guild.id)
+    role = guild.get_role(settings["role_id"]) if settings["role_id"] else None
+    if role is None:
+        return await interaction.response.send_message("⚠️ Configure o cargo com /middleman_cargo antes.", ephemeral=True)
+    with _db() as con:
+        old = con.execute("SELECT channel_id FROM hallow_middleman_tickets WHERE guild_id=? AND user_id=? AND status='open'",
+                          (str(guild.id), str(interaction.user.id))).fetchone()
+    if old and guild.get_channel(int(old[0])):
+        return await interaction.response.send_message(f"Você já possui um atendimento aberto: {guild.get_channel(int(old[0])).mention}", ephemeral=True)
+    await interaction.response.defer(ephemeral=True, thinking=True)
+    channel = None
+    try:
+        bot_member = guild.me
+        overwrites = {
+            guild.default_role: discord.PermissionOverwrite(view_channel=False),
+            interaction.user: discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True, attach_files=True, embed_links=True),
+            role: discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True, attach_files=True, embed_links=True),
+        }
+        if bot_member:
+            overwrites[bot_member] = discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True,
+                                                                  manage_channels=True, manage_messages=True, attach_files=True, embed_links=True)
+        base = "".join(c.lower() if c.isalnum() else "-" for c in interaction.user.name).strip("-")[:18] or "membro"
+        channel = await guild.create_text_channel(name=f"{category_name.lower()}-{base}-{str(interaction.user.id)[-4:]}",
+                                                  overwrites=overwrites, reason=f"Ticket Middleman aberto por {interaction.user}")
         with _db() as con:
-            old = con.execute(
-                "SELECT channel_id FROM hallow_middleman_tickets WHERE guild_id=? AND user_id=? AND status='open'",
-                (str(guild.id), str(interaction.user.id))
-            ).fetchone()
-        if old:
-            old_channel = guild.get_channel(int(old[0]))
-            if old_channel:
-                await interaction.response.send_message(f"Você já possui um atendimento aberto: {old_channel.mention}", ephemeral=True)
-                return
-        await interaction.response.defer(ephemeral=True, thinking=True)
-        channel = None
-        try:
-            bot_member = guild.me
-            overwrites = {
-                guild.default_role: discord.PermissionOverwrite(view_channel=False),
-                interaction.user: discord.PermissionOverwrite(
-                    view_channel=True, send_messages=True, read_message_history=True,
-                    attach_files=True, embed_links=True
-                ),
-                role: discord.PermissionOverwrite(
-                    view_channel=True, send_messages=True, read_message_history=True,
-                    attach_files=True, embed_links=True
-                ),
-            }
-            if bot_member:
-                overwrites[bot_member] = discord.PermissionOverwrite(
-                    view_channel=True, send_messages=True, read_message_history=True,
-                    manage_channels=True, manage_messages=True, attach_files=True, embed_links=True
-                )
-            base = "".join(c.lower() if c.isalnum() else "-" for c in interaction.user.name).strip("-")[:18] or "membro"
-            channel = await guild.create_text_channel(
-                name=f"middleman-{base}-{str(interaction.user.id)[-4:]}",
-                overwrites=overwrites,
-                reason=f"Ticket Middleman aberto por {interaction.user} ({interaction.user.id})"
-            )
-            with _db() as con:
-                con.execute(
-                    "INSERT INTO hallow_middleman_tickets(guild_id,channel_id,user_id,status,created_at) VALUES(?,?,?,'open',?)",
-                    (str(guild.id), str(channel.id), str(interaction.user.id), datetime.now(timezone.utc).isoformat())
-                )
-            layout = discord.ui.LayoutView(timeout=None)
-            box = discord.ui.Container(accent_colour=COR)
-            box.add_item(discord.ui.TextDisplay("## 🤝 Novo atendimento Middleman"))
-            box.add_item(discord.ui.Separator(visible=True, spacing=discord.SeparatorSpacing.small))
-            box.add_item(discord.ui.TextDisplay(
-                f"**Cliente:** {interaction.user.mention}\n"
-                f"**Equipe responsável:** {role.mention}\n\n"
-                "Descreva a negociação e aguarde um Middleman assumir o atendimento. "
-                "Não compartilhe senhas, códigos de autenticação ou dados sensíveis."
-            ))
-            row = discord.ui.ActionRow()
-            row.add_item(MiddlemanAssumeButton(get_middleman_settings(guild.id)["button_emoji"]))
-            row.add_item(MiddlemanCloseButton())
-            box.add_item(row)
-            layout.add_item(box)
-            await channel.send(view=layout, allowed_mentions=discord.AllowedMentions(roles=True, users=True))
-            await interaction.followup.send(f"✅ Seu ticket Middleman foi criado: {channel.mention}", ephemeral=True)
-        except (discord.Forbidden, discord.HTTPException, sqlite3.Error) as error:
-            if channel:
-                try:
-                    await channel.delete(reason="Falha ao configurar ticket Middleman")
-                except discord.HTTPException:
-                    pass
-            await interaction.followup.send(f"❌ Não foi possível criar o ticket: {str(error)[:180]}", ephemeral=True)
-
-
-class MiddlemanCloseView(discord.ui.LayoutView):
-    def __init__(self):
-        super().__init__(timeout=None)
+            con.execute("INSERT INTO hallow_middleman_tickets(guild_id,channel_id,user_id,status,created_at) VALUES(?,?,?,'open',?)",
+                        (str(guild.id), str(channel.id), str(interaction.user.id), datetime.now(timezone.utc).isoformat()))
+        opening = discord.ui.LayoutView(timeout=None)
         box = discord.ui.Container(accent_colour=COR)
+        box.add_item(discord.ui.TextDisplay("## Trades"))
+        box.add_item(discord.ui.Separator(visible=True, spacing=discord.SeparatorSpacing.small))
+        box.add_item(discord.ui.TextDisplay("Aguarde um middleman atender você e iniciar sua mediação!"))
+        box.add_item(discord.ui.TextDisplay(f"-# {guild.name} | Hoje às {datetime.now().strftime('%H:%M')}"))
         row = discord.ui.ActionRow()
         row.add_item(MiddlemanAssumeButton())
         row.add_item(MiddlemanCloseButton())
         box.add_item(row)
-        self.add_item(box)
+        row2 = discord.ui.ActionRow()
+        row2.add_item(MiddlemanPanelSelect())
+        box.add_item(row2)
+        opening.add_item(box)
+        await channel.send(content=f"{interaction.user.mention} <@&1545214373029613608> <@&1549551673133899857>",
+                           view=opening, allowed_mentions=discord.AllowedMentions(users=True, roles=True))
+        greeting = discord.Embed(description=(
+            f"✌ Olá, {interaction.user.mention}. Em que podemos ajudar?\n"
+            "-# <:infogenesiss:1580638083148292197> Por favor, aguarde enquanto um membro da nossa equipe venha lhe atender."
+        ), color=discord.Color.red())
+        await channel.send(embed=greeting, allowed_mentions=discord.AllowedMentions(users=True))
+        await interaction.followup.send(f"✅ Seu ticket foi criado: {channel.mention}", ephemeral=True)
+    except (discord.Forbidden, discord.HTTPException, sqlite3.Error) as error:
+        if channel:
+            try: await channel.delete(reason="Falha ao configurar ticket Middleman")
+            except discord.HTTPException: pass
+        await interaction.followup.send(f"❌ Não foi possível criar o ticket: {str(error)[:180]}", ephemeral=True)
 
 
 @app_commands.command(name="middleman_cargo", description="Define o cargo autorizado a atender tickets Middleman")
