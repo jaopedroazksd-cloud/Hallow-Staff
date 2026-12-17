@@ -410,6 +410,13 @@ async def create_middleman_ticket(interaction, category_name):
             interaction.user: discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True, attach_files=True, embed_links=True),
             role: discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True, attach_files=True, embed_links=True),
         }
+        for extra_role_id in (1545214373029613608, 1549551673133899857):
+            extra_role = guild.get_role(extra_role_id)
+            if extra_role:
+                overwrites[extra_role] = discord.PermissionOverwrite(
+                    view_channel=True, send_messages=True, read_message_history=True,
+                    attach_files=True, embed_links=True
+                )
         if bot_member:
             overwrites[bot_member] = discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True,
                                                                   manage_channels=True, manage_messages=True, attach_files=True, embed_links=True)
@@ -439,6 +446,8 @@ async def create_middleman_ticket(interaction, category_name):
             f"✌ Olá, {interaction.user.mention}. Em que podemos ajudar?\n"
             "-# <:infogenesiss:1580638083148292197> Por favor, aguarde enquanto um membro da nossa equipe venha lhe atender."
         ), color=discord.Color.red())
+        icon_url = guild.icon.url if guild.icon else None
+        greeting.set_footer(text=f"{guild.name} | Hoje às {datetime.now().strftime('%H:%M')}", icon_url=icon_url or discord.Embed.Empty)
         await channel.send(embed=greeting, allowed_mentions=discord.AllowedMentions(users=True))
         await interaction.followup.send(f"✅ Seu ticket foi criado: {channel.mention}", ephemeral=True)
     except (discord.Forbidden, discord.HTTPException, sqlite3.Error) as error:
