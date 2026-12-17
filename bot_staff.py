@@ -18,6 +18,7 @@ from control_api import iniciar_api, executar_comando_personalizado
 from hallow_features import feature_commands, feature_views, run_giveaway_scheduler, on_feature_member_join, on_feature_message
 from hallow_community import community_commands
 from hallow_ticket_builder import ticket_builder_commands, register_ticket_views
+from hallow_middleman import middleman_commands, register_middleman_views
 from hallow_partnerships import partnership_commands
 from hallow_ping_limiter import ping_limiter_commands, process_ping_limiter
 from hallow_moderation import moderation_commands, process_moderation_prefix
@@ -1028,7 +1029,7 @@ async def config_resetar(interaction: discord.Interaction):
 
 
 
-COMANDOS = [config, *server_config_commands(), staff, aviso, avisos, remover_aviso, zerar_avisos, demitir, help_hallow] + COMANDOS_EXTRAS + feature_commands() + ticket_builder_commands() + partnership_commands() + ping_limiter_commands() + moderation_commands() + automsg_commands() + analytics_commands()
+COMANDOS = [config, *server_config_commands(), staff, aviso, avisos, remover_aviso, zerar_avisos, demitir, help_hallow] + COMANDOS_EXTRAS + feature_commands() + ticket_builder_commands() + middleman_commands() + partnership_commands() + ping_limiter_commands() + moderation_commands() + automsg_commands() + analytics_commands()
 
 
 # ============================================================
@@ -1056,6 +1057,7 @@ class Bot(discord.Client):
         for criar in VIEWS_EXTRAS:
             self.add_view(criar())
         register_ticket_views(self)
+        register_middleman_views(self)
 
     async def sincronizar_servidor(self, guild: discord.Guild):
         # registra os comandos direto no servidor (aparecem na hora)
