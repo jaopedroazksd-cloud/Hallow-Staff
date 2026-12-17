@@ -39,6 +39,8 @@ def init_middleman_db():
             con.execute("ALTER TABLE hallow_middleman_settings ADD COLUMN log_channel_id TEXT")
         if "button_emoji" not in settings_cols:
             con.execute("ALTER TABLE hallow_middleman_settings ADD COLUMN button_emoji TEXT NOT NULL DEFAULT '🤝'")
+        if "arrow_emoji" not in settings_cols:
+            con.execute("ALTER TABLE hallow_middleman_settings ADD COLUMN arrow_emoji TEXT NOT NULL DEFAULT '➡️'")
         ticket_cols = {r[1] for r in con.execute("PRAGMA table_info(hallow_middleman_tickets)")}
         if "assumed_by" not in ticket_cols:
             con.execute("ALTER TABLE hallow_middleman_tickets ADD COLUMN assumed_by TEXT")
@@ -59,13 +61,14 @@ def get_middleman_settings(guild_id):
     init_middleman_db()
     with _db() as con:
         row = con.execute(
-            "SELECT role_id,log_channel_id,button_emoji FROM hallow_middleman_settings WHERE guild_id=?",
+            "SELECT role_id,log_channel_id,button_emoji,arrow_emoji FROM hallow_middleman_settings WHERE guild_id=?",
             (str(guild_id),)
         ).fetchone()
     return {
         "role_id": int(row[0]) if row and str(row[0]).isdigit() else None,
         "log_channel_id": int(row[1]) if row and str(row[1]).isdigit() else None,
         "button_emoji": row[2] if row and row[2] else "🤝",
+        "arrow_emoji": row[3] if row and row[3] else "➡️",
     }
 
 
@@ -87,7 +90,7 @@ class MiddlemanAssumeButton(discord.ui.Button):
             await interaction.response.send_message("❌ Somente a equipe Middleman pode assumir este atendimento.", ephemeral=True)
             return
         with _db() as con:
-            row = con.execute("SELECT status,assumed_by FROM hallow_middleman_tickets WHERE guild_id=? AND channel_id=?",
+            row = con.execute("SELECT status,assumed_by,user_id FROM hallow_middleman_tickets WHERE guild_id=? AND channel_id=?",
                               (str(interaction.guild.id), str(interaction.channel.id))).fetchone()
             if not row or row[0] != "open":
                 await interaction.response.send_message("Este ticket não está aberto.", ephemeral=True)
@@ -98,18 +101,19 @@ class MiddlemanAssumeButton(discord.ui.Button):
             con.execute("UPDATE hallow_middleman_tickets SET assumed_by=? WHERE guild_id=? AND channel_id=? AND status='open' AND assumed_by IS NULL",
                         (str(interaction.user.id), str(interaction.guild.id), str(interaction.channel.id)))
         await interaction.response.send_message(
-            view=MiddlemanAssumedNotice(interaction.user, interaction.channel.name),
+            view=MiddlemanAssumedNotice(interaction.user, interaction.channel.name, row[2]),
             allowed_mentions=discord.AllowedMentions(users=True)
         )
 
 
 class MiddlemanAssumedNotice(discord.ui.LayoutView):
-    def __init__(self, staff, channel_name):
+    def __init__(self, staff, channel_name, opener_id):
         super().__init__(timeout=None)
         box = discord.ui.Container(accent_colour=0xFFFFFF)
         box.add_item(discord.ui.TextDisplay("### <:yesgenesiss:1583250387647856752> Ticket assumido"))
         box.add_item(discord.ui.Separator(visible=True, spacing=discord.SeparatorSpacing.small))
         box.add_item(discord.ui.TextDisplay(
+            f"<@{opener_id}>\n"
             f"<:genesisprancheta:1583244041368371332> **Atendente:** {staff.mention}\n"
             f"<:genesisticket:1583243870064345260> **Ticket:** `{channel_name}`\n"
             f"<:infogenesiss:1583245774211256490> O atendimento agora está em andamento."
@@ -339,11 +343,11 @@ class MiddlemanCloseButton(discord.ui.Button):
                 desc = (
                     "### <:genesisticket:1583243870064345260> Ticket encerrado\n"
                     "-# Logs › Tickets\n"
-                    f"<a:setabranca:1550059933582499913> **Canal:** <:channelgenesis:1583255194068852758> `{channel.name}・{channel.id}`\n"
-                    f"<a:setabranca:1550059933582499913> **Aberto por:** <@{row[0]}> (`{opener_name}`)\n"
-                    f"<a:setabranca:1550059933582499913> **Assumido por:** {assigned.mention if assigned else 'Não assumido'}\n"
-                    f"<a:setabranca:1550059933582499913> **Fechado por:** {interaction.user.mention}\n"
-                    f"<a:setabranca:1550059933582499913> **Categoria:** `Middleman`\n"
+                    f"{settings['arrow_emoji']} **Canal:** <:channelgenesis:1583255194068852758> `{channel.name}・{channel.id}`\n"
+                    f"{settings['arrow_emoji']} **Aberto por:** <@{row[0]}> (`{opener_name}`)\n"
+                    f"{settings['arrow_emoji']} **Assumido por:** {assigned.mention if assigned else 'Não assumido'}\n"
+                    f"{settings['arrow_emoji']} **Fechado por:** {interaction.user.mention}\n"
+                    f"{settings['arrow_emoji']} **Categoria:** `Middleman`\n"
                     "-# <:genesisprancheta:1583244041368371332> O registro completo da conversa está no botão abaixo.\n"
                     f"-# <:emoji_197:1583252108876976159> {interaction.guild.name} • <t:{stamp}:f>"
                 )
