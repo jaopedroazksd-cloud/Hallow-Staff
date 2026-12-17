@@ -87,26 +87,63 @@ async def _check_goal_announcements(guild, member):
             await target_channel.send(message, allowed_mentions=discord.AllowedMentions(users=label.startswith("individual"), roles=False, everyone=False))
 
 
-async def _publish(guild, member, server_name, body, source, channel_id=None):
+async def _publish(client, guild, member, server_name, body, source, channel_id=None):
     cfg = _cfg(guild.id)
-    target = guild.get_channel(int(cfg.get("channel_id", 0) or 0))
-    if not isinstance(target, discord.TextChannel):
-        raise ValueError("O canal de parcerias ainda não foi configurado.")
-    invite = _extract_invite(body)
-    partner_guild_id = None
-    if invite:
+    try:
+        target_id = int(cfg.get("channel_id", 0) or 0)
+    except (TypeError, ValueError):
+        target_id = 0
+    target = guild.get_channel(target_id) if target_id else None
+    if target is None and target_id:
         try:
-            resolved = await guild.fetch_invite(invite, with_counts=False)
-            if resolved.guild:
-                partner_guild_id = str(resolved.guild.id)
-                server_name = resolved.guild.name or server_name
+            target = await client.fetch_channel(target_id)
+        except discord.NotFound:
+            target = None
+        except discord.Forbidden as exc:
+            raise ValueError("O Kaito não tem acesso ao canal configurado. Confira Ver canal.") from exc
+    if not isinstance(target, discord.TextChannel):
+        raise ValueError("O canal de publicação não foi configurado ou não é um canal de texto. Execute /parceiros configurar novamente.")
+
+    bot_member = guild.me
+    if bot_member is None:
+        try:
+            bot_member = await guild.fetch_member(client.user.id)
         except discord.HTTPException:
-            pass
-        with _db() as con:
-            exists = con.execute("SELECT id FROM kaito_partnerships WHERE guild_id=? AND status='active' AND (invite=? OR (? IS NOT NULL AND partner_guild_id=?))",
-                                 (str(guild.id), invite, partner_guild_id, partner_guild_id)).fetchone()
-        if exists:
-            raise ValueError("Esse servidor ou convite já possui uma parceria ativa. Convites diferentes do mesmo servidor também são reconhecidos.")
+            bot_member = None
+    if bot_member is None:
+        raise ValueError("Não consegui identificar o Kaito dentro deste servidor.")
+    permissions = target.permissions_for(bot_member)
+    missing = []
+    if not permissions.view_channel:
+        missing.append("Ver canal")
+    if not permissions.send_messages:
+        missing.append("Enviar mensagens")
+    if not permissions.embed_links:
+        missing.append("Incorporar links")
+    if missing:
+        raise ValueError("Faltam permissões no canal configurado: " + ", ".join(missing) + ".")
+
+    invite = _extract_invite(body)
+    if not invite:
+        raise ValueError("A divulgação precisa conter um convite válido do Discord (discord.gg ou discord.com/invite).")
+    partner_guild_id = None
+    try:
+        resolved = await client.fetch_invite(invite, with_counts=False)
+        if resolved.guild:
+            partner_guild_id = str(resolved.guild.id)
+            server_name = resolved.guild.name or server_name
+    except discord.NotFound as exc:
+        raise ValueError("O convite informado é inválido ou expirou. Gere um novo convite e tente novamente.") from exc
+    except discord.Forbidden as exc:
+        raise ValueError("O Discord negou a consulta desse convite. Confira se o link é público e válido.") from exc
+    except discord.HTTPException as exc:
+        raise RuntimeError(f"Discord API GET /invites falhou (HTTP {exc.status}, código {exc.code}): {exc.text}") from exc
+
+    with _db() as con:
+        exists = con.execute("SELECT id FROM kaito_partnerships WHERE guild_id=? AND status='active' AND (invite=? OR (? IS NOT NULL AND partner_guild_id=?))",
+                             (str(guild.id), invite, partner_guild_id, partner_guild_id)).fetchone()
+    if exists:
+        raise ValueError("Esse servidor ou convite já possui uma parceria ativa. Convites diferentes do mesmo servidor também são reconhecidos.")
     stored_invite = invite or ("no-invite:" + uuid.uuid4().hex)
     try:
         with _db() as con:
@@ -136,15 +173,23 @@ async def _publish(guild, member, server_name, body, source, channel_id=None):
     embed.set_image(url="https://i.imgur.com/wzPdYBZ.png")
     try:
         await target.send(content=f"🆔 Registro: `{record_id}`", embed=embed, allowed_mentions=discord.AllowedMentions(users=True, roles=False, everyone=False))
-    except Exception:
+    except discord.HTTPException as exc:
         with _db() as con:
             con.execute("DELETE FROM kaito_partnerships WHERE id=? AND guild_id=?", (record_id, str(guild.id)))
-        raise
-    await _check_goal_announcements(guild, member)
+        raise RuntimeError(f"Discord API POST /channels/{target.id}/messages falhou (HTTP {exc.status}, código {exc.code}): {exc.text}") from exc
+    # A publicação principal já foi concluída. Falhas secundárias de metas/logs
+    # não podem fazer o comando reportar falsamente que a parceria não foi enviada.
+    try:
+        await _check_goal_announcements(guild, member)
+    except Exception as exc:
+        print(f"[Kaito Partnerships] Aviso de meta não enviado: {type(exc).__name__}: {exc}")
     log_id = int(cfg.get("log_channel_id", 0) or 0)
     log = guild.get_channel(log_id) if log_id else None
     if isinstance(log, discord.TextChannel) and log.id != target.id:
-        await log.send(f"🤝 Parceria registrada: {member.mention} • **{server_name}** • Origem: {source}")
+        try:
+            await log.send(f"🤝 Parceria registrada: {member.mention} • **{server_name}** • Origem: {source}")
+        except discord.HTTPException as exc:
+            print(f"[Kaito Partnerships] Log secundário não enviado (HTTP {exc.status}, código {exc.code}): {exc.text}")
     return total, ranking
 
 
@@ -177,13 +222,14 @@ async def registrar(interaction: discord.Interaction, servidor: str, divulgacao:
         return
     await interaction.response.defer(ephemeral=True, thinking=True)
     try:
-        total, rank = await _publish(interaction.guild, interaction.user, servidor, divulgacao, "manual", interaction.channel_id)
+        total, rank = await _publish(interaction.client, interaction.guild, interaction.user, servidor, divulgacao, "manual", interaction.channel_id)
     except ValueError as exc:
         await interaction.followup.send(f"❌ {exc}", ephemeral=True)
         return
     except Exception as exc:
         print(f"[Kaito Partnerships] Falha no comando registrar: {type(exc).__name__}: {exc}")
-        await interaction.followup.send("❌ Não consegui publicar. Verifique as permissões do Kaito no canal configurado (Enviar mensagens e Incorporar links).", ephemeral=True)
+        detail = str(exc)[:700]
+        await interaction.followup.send(f"❌ Falha ao publicar: {discord.utils.escape_markdown(detail)}", ephemeral=True)
         return
     await interaction.followup.send(f"✅ Parceria publicada! Você tem **{total}** parceria(s) ativa(s) e está no ranking **#{rank}**.", ephemeral=True)
 
