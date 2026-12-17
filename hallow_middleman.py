@@ -113,10 +113,9 @@ class MiddlemanAssumedNotice(discord.ui.LayoutView):
         box.add_item(discord.ui.TextDisplay("### <:yesgenesiss:1583250387647856752> Ticket assumido"))
         box.add_item(discord.ui.Separator(visible=True, spacing=discord.SeparatorSpacing.small))
         box.add_item(discord.ui.TextDisplay(
-            f"<@{opener_id}>\n"
             f"<:genesisprancheta:1583244041368371332> **Atendente:** {staff.mention}\n"
             f"<:genesisticket:1583243870064345260> **Ticket:** `{channel_name}`\n"
-            f"<:infogenesiss:1583245774211256490> O atendimento agora está em andamento."
+            f"<:infogenesiss:1583245774211256490> <@{opener_id}> O atendimento agora está em andamento."
         ))
         self.add_item(box)
 
