@@ -233,6 +233,18 @@ class FormularioView(discord.ui.View):
 # ============================================================
 # Análise: aprovar / reprovar
 # ============================================================
+def cargos_aprovacao(guild):
+    configurados = get_config('form_cargos_aprovacao', guild)
+    if configurados:
+        try:
+            ids = [int(item) for item in configurados.split(',') if item.strip()]
+        except ValueError:
+            return []
+    else:
+        ids = CARGOS_APROVADO
+    return [guild.get_role(rid) for rid in ids]
+
+
 def buscar_candidatura(msg_id):
     rows = q('SELECT user_id, status FROM candidaturas WHERE msg_id = ?', (msg_id,), fetch=True)
     return rows[0] if rows else None
@@ -265,13 +277,25 @@ class BotaoAprovar(discord.ui.Button):
         if membro is None:
             await interaction.followup.send('❌ Não encontrei essa pessoa no servidor (ela pode ter saído).', ephemeral=True)
             return
-        cargos = [interaction.guild.get_role(rid) for rid in CARGOS_APROVADO]
-        cargos = [c for c in cargos if c is not None]
+        cargos = cargos_aprovacao(interaction.guild)
+        if not cargos or any(cargo is None for cargo in cargos):
+            await interaction.followup.send(
+                '❌ Os cargos de aprovação não estão configurados corretamente. Use **/formulario_cargos** para selecionar os cargos que serão entregues.',
+                ephemeral=True,
+            )
+            return
+        bot_member = interaction.guild.me
+        if not bot_member.guild_permissions.manage_roles or any(cargo >= bot_member.top_role for cargo in cargos):
+            await interaction.followup.send(
+                '❌ Não consigo entregar esses cargos. Confira se tenho **Gerenciar Cargos** e se meu cargo está acima de todos os cargos configurados.',
+                ephemeral=True,
+            )
+            return
         try:
             await membro.add_roles(*cargos, reason='Formulário staff aprovado')
-        except discord.HTTPException:
+        except (discord.Forbidden, discord.HTTPException) as error:
             await interaction.followup.send(
-                '❌ Não consegui dar os cargos. Confira se tenho **Gerenciar Cargos** e se o meu cargo está acima dos cargos da staff.',
+                f'❌ O Discord não permitiu entregar os cargos ({str(error)[:180]}). Confira minhas permissões e a hierarquia dos cargos.',
                 ephemeral=True,
             )
             return
@@ -398,6 +422,45 @@ async def publicar_formulario(
         f'✅ Formulário publicado em {canal.mention}. As candidaturas serão enviadas para {canal_logs.mention}.',
         ephemeral=True,
     )
+
+@app_commands.command(name='formulario_cargos', description='Configura os cargos entregues quando uma candidatura é aprovada')
+@app_commands.describe(
+    cargo1='Primeiro cargo que será entregue',
+    cargo2='Segundo cargo (opcional)',
+    cargo3='Terceiro cargo (opcional)',
+    cargo4='Quarto cargo (opcional)',
+    cargo5='Quinto cargo (opcional)',
+)
+async def formulario_cargos(
+    interaction: discord.Interaction,
+    cargo1: discord.Role,
+    cargo2: Optional[discord.Role] = None,
+    cargo3: Optional[discord.Role] = None,
+    cargo4: Optional[discord.Role] = None,
+    cargo5: Optional[discord.Role] = None,
+):
+    if not eh_superior(interaction.user):
+        await interaction.response.send_message(NEGADO, ephemeral=True)
+        return
+    cargos = list(dict.fromkeys(cargo.id for cargo in (cargo1, cargo2, cargo3, cargo4, cargo5) if cargo is not None))
+    bot_member = interaction.guild.me
+    if not bot_member.guild_permissions.manage_roles:
+        await interaction.response.send_message('❌ Preciso da permissão **Gerenciar Cargos** para entregar os cargos.', ephemeral=True)
+        return
+    invalidos = [interaction.guild.get_role(rid) for rid in cargos]
+    if any(cargo is None or cargo >= bot_member.top_role for cargo in invalidos):
+        await interaction.response.send_message(
+            '❌ Um ou mais cargos estão acima (ou no mesmo nível) do meu cargo. Mova meu cargo para cima deles e tente novamente.',
+            ephemeral=True,
+        )
+        return
+    set_config('form_cargos_aprovacao', ','.join(map(str, cargos)), interaction.guild)
+    lista = '\\n'.join(f'• {interaction.guild.get_role(rid).mention}' for rid in cargos)
+    await interaction.response.send_message(
+        f'✅ Cargos de aprovação configurados para este servidor:\\n{lista}\\n\\nEsses cargos serão entregues automaticamente quando uma candidatura for aprovada.',
+        ephemeral=True,
+    )
+
 
 @app_commands.command(name='formulario_abrir', description='Abre o formulário staff para receber respostas')
 async def formulario_abrir(interaction: discord.Interaction):
