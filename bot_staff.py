@@ -18,7 +18,7 @@ from control_api import iniciar_api, executar_comando_personalizado
 from hallow_features import feature_commands, feature_views, run_giveaway_scheduler, on_feature_member_join, on_feature_message
 from hallow_community import community_commands
 from hallow_ticket_builder import ticket_builder_commands, register_ticket_views
-from hallow_partnerships import partnership_commands
+from hallow_partnerships import partnership_commands, process_manual_partnership_message, register_partnership_views
 from hallow_moderation import moderation_commands, process_moderation_prefix
 from hallow_server_config import DEFAULT_BENEFITS, server_config_commands
 from automsg import automsg_commands, run_automsg_scheduler
@@ -1052,6 +1052,7 @@ class Bot(discord.Client):
         for criar in VIEWS_EXTRAS:
             self.add_view(criar())
         register_ticket_views(self)
+        register_partnership_views(self)
 
     async def sincronizar_servidor(self, guild: discord.Guild):
         # registra os comandos direto no servidor (aparecem na hora)
@@ -1078,6 +1079,8 @@ class Bot(discord.Client):
         if message.author.bot:
             return
         await on_feature_message(message)
+        if await process_manual_partnership_message(message, self.user):
+            return
         await processar_inteligencia_ameacas(message)
         if await process_moderation_prefix(message):
             return
