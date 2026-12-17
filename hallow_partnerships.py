@@ -1,4 +1,5 @@
 import sqlite3
+import uuid
 from datetime import datetime, timezone, timedelta
 
 import discord
@@ -50,8 +51,9 @@ async def _publish(guild, member, server_name, body, source, channel_id=None):
         if exists:
             raise ValueError("Esse convite já foi registrado como parceria neste servidor.")
     with _db() as con:
+        stored_invite = invite or ("no-invite:" + uuid.uuid4().hex)
         con.execute("INSERT INTO kaito_partnerships(guild_id,user_id,server_name,invite,source,channel_id,created_at) VALUES(?,?,?,?,?,?,?)",
-                    (str(guild.id), str(member.id), server_name[:100], invite, source, str(channel_id or ""), datetime.now(timezone.utc).isoformat()))
+                    (str(guild.id), str(member.id), server_name[:100], stored_invite, source, str(channel_id or ""), datetime.now(timezone.utc).isoformat()))
         total = con.execute("SELECT COUNT(*) FROM kaito_partnerships WHERE guild_id=? AND user_id=?", (str(guild.id), str(member.id))).fetchone()[0]
         ranking = con.execute("SELECT COUNT(*)+1 FROM (SELECT user_id,COUNT(*) n FROM kaito_partnerships WHERE guild_id=? GROUP BY user_id HAVING n>?)",
                               (str(guild.id), total)).fetchone()[0]
