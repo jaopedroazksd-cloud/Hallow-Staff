@@ -90,9 +90,10 @@ async def _clone_portable_emojis(bot, target_guild, source_guild_id, config, lif
     emoji_ids = _custom_emoji_ids(config, lifecycle)
     if not emoji_ids:
         return 0, 0
-    source_guild = bot.get_guild(int(source_guild_id)) if str(source_guild_id or '').isdigit() else None
-    if source_guild is None:
-        return 0, len(emoji_ids)
+    preferred_guild = bot.get_guild(int(source_guild_id)) if str(source_guild_id or '').isdigit() else None
+    source_guilds = ([preferred_guild] if preferred_guild else []) + [
+        guild for guild in getattr(bot, 'guilds', []) if guild != preferred_guild
+    ]
     me = target_guild.me
     if not me or not me.guild_permissions.manage_emojis_and_stickers:
         return 0, len(emoji_ids)
@@ -100,7 +101,8 @@ async def _clone_portable_emojis(bot, target_guild, source_guild_id, config, lif
     copied = 0
     failed = 0
     for emoji_id in emoji_ids:
-        source_emoji = source_guild.get_emoji(emoji_id)
+        source_emoji = next((guild.get_emoji(emoji_id) for guild in source_guilds
+                             if guild.get_emoji(emoji_id) is not None), None)
         if source_emoji is None:
             failed += 1
             continue
@@ -157,7 +159,7 @@ def _build_ticket_export(guild, editor_config):
         try: config = clean(json.loads(row[0]))
         except (TypeError, ValueError): source = 'rascunho_atual'
     else: source = 'rascunho_atual'
-    return {'format':'hallow_ticket_template','version':PORTABLE_TICKET_VERSION,'exported_at':datetime.now(timezone.utc).isoformat(),'source_server':guild.name,'source_guild_id':str(guild.id),'source':source,'ticket':_portable_ticket_config(config),'lifecycle':_ticket_lifecycle_export(guild.id),'notes':{'server_specific_ids_removed':True,'custom_emojis_preserved':True,'reconfigure_after_import':['canal de atendimentos','pastas/categorias de destino','cargos de atendimento','canal de logs','categoria de arquivamento']}}
+    return {'format':'hallow_ticket_template','version':PORTABLE_TICKET_VERSION,'exported_at':datetime.now(timezone.utc).isoformat(),'source_server':guild.name,'source_guild_id':str(config.get('emoji_source_guild_id') or guild.id),'source':source,'ticket':_portable_ticket_config(config),'lifecycle':_ticket_lifecycle_export(guild.id),'notes':{'server_specific_ids_removed':True,'custom_emojis_preserved':True,'reconfigure_after_import':['canal de atendimentos','pastas/categorias de destino','cargos de atendimento','canal de logs','categoria de arquivamento']}}
 
 def clean(config):
     result = json.loads(json.dumps(DEFAULT))
