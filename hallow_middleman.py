@@ -284,6 +284,7 @@ class MiddlemanCloseView(discord.ui.LayoutView):
         super().__init__(timeout=None)
         box = discord.ui.Container(accent_colour=COR)
         row = discord.ui.ActionRow()
+        row.add_item(MiddlemanAssumeButton())
         row.add_item(MiddlemanCloseButton())
         box.add_item(row)
         self.add_item(box)
