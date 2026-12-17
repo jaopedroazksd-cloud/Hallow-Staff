@@ -363,8 +363,9 @@ async def middleman_logs(interaction: discord.Interaction, canal: discord.TextCh
 
 
 class MiddlemanEmojiSelect(discord.ui.Select):
-    def __init__(self, guild: discord.Guild):
-        emojis = list(guild.emojis)[:25]
+    def __init__(self, view):
+        start = view.page * view.page_size
+        emojis = view.emojis[start:start + view.page_size]
         options = [
             discord.SelectOption(
                 label=(emoji.name or "emoji")[:100],
@@ -375,11 +376,10 @@ class MiddlemanEmojiSelect(discord.ui.Select):
             for emoji in emojis
         ]
         super().__init__(
-            placeholder="Escolha um emoji deste servidor...",
+            placeholder=f"Escolha um emoji — página {view.page + 1}/{view.total_pages}",
             min_values=1,
             max_values=1,
             options=options,
-            custom_id="hallow:middleman:emoji_select",
         )
 
     async def callback(self, interaction: discord.Interaction):
@@ -406,9 +406,39 @@ class MiddlemanEmojiSelect(discord.ui.Select):
 
 
 class MiddlemanEmojiView(discord.ui.View):
-    def __init__(self, guild: discord.Guild):
-        super().__init__(timeout=180)
-        self.add_item(MiddlemanEmojiSelect(guild))
+    def __init__(self, guild: discord.Guild, page: int = 0):
+        super().__init__(timeout=300)
+        self.emojis = list(guild.emojis)
+        self.page_size = 25
+        self.total_pages = max(1, (len(self.emojis) + self.page_size - 1) // self.page_size)
+        self.page = max(0, min(page, self.total_pages - 1))
+        self.add_item(MiddlemanEmojiSelect(self))
+        previous = discord.ui.Button(
+            label="Anterior", emoji="⬅️", style=discord.ButtonStyle.secondary,
+            disabled=self.page == 0, row=1
+        )
+        next_page = discord.ui.Button(
+            label="Próxima", emoji="➡️", style=discord.ButtonStyle.secondary,
+            disabled=self.page >= self.total_pages - 1, row=1
+        )
+        previous.callback = self.go_previous
+        next_page.callback = self.go_next
+        self.add_item(previous)
+        self.add_item(next_page)
+
+    async def go_previous(self, interaction: discord.Interaction):
+        view = MiddlemanEmojiView(interaction.guild, self.page - 1)
+        await interaction.response.edit_message(
+            content=f"🎨 **Selecione o emoji do botão Assumir Middleman** — página {view.page + 1}/{view.total_pages}",
+            view=view,
+        )
+
+    async def go_next(self, interaction: discord.Interaction):
+        view = MiddlemanEmojiView(interaction.guild, self.page + 1)
+        await interaction.response.edit_message(
+            content=f"🎨 **Selecione o emoji do botão Assumir Middleman** — página {view.page + 1}/{view.total_pages}",
+            view=view,
+        )
 
 
 @app_commands.command(name="middleman_emoji", description="Escolhe um emoji do servidor para o botão Assumir Middleman")
@@ -430,7 +460,7 @@ async def middleman_emoji(interaction: discord.Interaction):
         return
     view = MiddlemanEmojiView(interaction.guild)
     await interaction.response.send_message(
-        "🎨 **Selecione abaixo o emoji do botão Assumir Middleman:**",
+        f"🎨 **Selecione o emoji do botão Assumir Middleman** — página 1/{view.total_pages}",
         view=view,
         ephemeral=True,
     )
