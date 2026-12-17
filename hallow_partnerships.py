@@ -17,7 +17,15 @@ def _init():
         con.execute("""CREATE TABLE IF NOT EXISTS kaito_partnerships (
             id INTEGER PRIMARY KEY AUTOINCREMENT, guild_id TEXT NOT NULL,
             user_id TEXT NOT NULL, server_name TEXT NOT NULL, invite TEXT NOT NULL DEFAULT '',
-            source TEXT NOT NULL, channel_id TEXT, created_at TEXT NOT NULL)""")
+            source TEXT NOT NULL, channel_id TEXT, created_at TEXT NOT NULL, partner_guild_id TEXT, status TEXT NOT NULL DEFAULT 'active', cancelled_at TEXT)""")
+        columns = {row[1] for row in con.execute("PRAGMA table_info(kaito_partnerships)")}
+        if "partner_guild_id" not in columns:
+            con.execute("ALTER TABLE kaito_partnerships ADD COLUMN partner_guild_id TEXT")
+        if "status" not in columns:
+            con.execute("ALTER TABLE kaito_partnerships ADD COLUMN status TEXT NOT NULL DEFAULT 'active'")
+        if "cancelled_at" not in columns:
+            con.execute("ALTER TABLE kaito_partnerships ADD COLUMN cancelled_at TEXT")
+        con.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_kaito_partners_server ON kaito_partnerships(guild_id,partner_guild_id) WHERE partner_guild_id IS NOT NULL AND status='active'")
         con.execute("CREATE INDEX IF NOT EXISTS idx_kaito_partners_user ON kaito_partnerships(guild_id,user_id,created_at)")
         con.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_kaito_partners_invite ON kaito_partnerships(guild_id,invite) WHERE invite <> ''")
 
@@ -61,7 +69,7 @@ async def _check_goal_announcements(guild, member):
         if target:
             start = _period_start(kind, now).isoformat()
             with _db() as con:
-                count = con.execute("SELECT COUNT(*) FROM kaito_partnerships WHERE guild_id=? AND created_at>=?", (str(guild.id), start)).fetchone()[0]
+                count = con.execute("SELECT COUNT(*) FROM kaito_partnerships WHERE guild_id=? AND status='active' AND created_at>=?", (str(guild.id), start)).fetchone()[0]
             checks.append((label, count, target, goal.get("reward", "")))
     user_goal = goals.get("users", {}).get(str(member.id), {})
     user_target = int(user_goal.get("target", 0) or 0)
@@ -84,25 +92,38 @@ async def _publish(guild, member, server_name, body, source, channel_id=None):
     if not isinstance(target, discord.TextChannel):
         raise ValueError("O canal de parcerias ainda não foi configurado.")
     invite = _extract_invite(body)
+    partner_guild_id = None
     if invite:
+        try:
+            resolved = await guild.fetch_invite(invite, with_counts=False)
+            if resolved.guild:
+                partner_guild_id = str(resolved.guild.id)
+                server_name = resolved.guild.name or server_name
+        except discord.HTTPException:
+            pass
         with _db() as con:
-            exists = con.execute("SELECT id FROM kaito_partnerships WHERE guild_id=? AND invite=?", (str(guild.id), invite)).fetchone()
+            exists = con.execute("SELECT id FROM kaito_partnerships WHERE guild_id=? AND status='active' AND (invite=? OR (? IS NOT NULL AND partner_guild_id=?))",
+                                 (str(guild.id), invite, partner_guild_id, partner_guild_id)).fetchone()
         if exists:
-            raise ValueError("Esse convite já foi registrado como parceria neste servidor.")
-    with _db() as con:
-        stored_invite = invite or ("no-invite:" + uuid.uuid4().hex)
-        con.execute("INSERT INTO kaito_partnerships(guild_id,user_id,server_name,invite,source,channel_id,created_at) VALUES(?,?,?,?,?,?,?)",
-                    (str(guild.id), str(member.id), server_name[:100], stored_invite, source, str(channel_id or ""), datetime.now(timezone.utc).isoformat()))
-        total = con.execute("SELECT COUNT(*) FROM kaito_partnerships WHERE guild_id=? AND user_id=?", (str(guild.id), str(member.id))).fetchone()[0]
-        ranking = con.execute("SELECT COUNT(*)+1 FROM (SELECT user_id,COUNT(*) n FROM kaito_partnerships WHERE guild_id=? GROUP BY user_id HAVING n>?)",
-                              (str(guild.id), total)).fetchone()[0]
+            raise ValueError("Esse servidor ou convite já possui uma parceria ativa. Convites diferentes do mesmo servidor também são reconhecidos.")
+    stored_invite = invite or ("no-invite:" + uuid.uuid4().hex)
+    try:
+        with _db() as con:
+            cur = con.execute("INSERT INTO kaito_partnerships(guild_id,user_id,server_name,invite,source,channel_id,created_at,partner_guild_id,status) VALUES(?,?,?,?,?,?,?,?, 'active')",
+                        (str(guild.id), str(member.id), server_name[:100], stored_invite, source, str(channel_id or ""), datetime.now(timezone.utc).isoformat(), partner_guild_id))
+            record_id = cur.lastrowid
+            total = con.execute("SELECT COUNT(*) FROM kaito_partnerships WHERE guild_id=? AND user_id=? AND status='active'", (str(guild.id), str(member.id))).fetchone()[0]
+            ranking = con.execute("SELECT COUNT(*)+1 FROM (SELECT user_id,COUNT(*) n FROM kaito_partnerships WHERE guild_id=? AND status='active' GROUP BY user_id HAVING n>?)",
+                                  (str(guild.id), total)).fetchone()[0]
+    except sqlite3.IntegrityError:
+        raise ValueError("Esse servidor parceiro já está registrado como parceria ativa.")
     embed = discord.Embed(
         title="🤝 Nova parceria selada!",
         description=f"{member.mention} fechou uma parceria com **{discord.utils.escape_markdown(server_name[:100])}**.\n\n**📊 Status do Promotor**\n🤝 Parcerias: **{total}**\n🏆 Ranking: **#{ranking}**",
         color=discord.Color.from_str("#FFFFFF"))
     if body.strip():
         embed.add_field(name="Divulgação", value=body[:1024], inline=False)
-    await target.send(embed=embed, allowed_mentions=discord.AllowedMentions(users=True, roles=False, everyone=False))
+    await target.send(content=f"🆔 Registro: `{record_id}`", embed=embed, allowed_mentions=discord.AllowedMentions(users=True, roles=False, everyone=False))
     await _check_goal_announcements(guild, member)
     log_id = int(cfg.get("log_channel_id", 0) or 0)
     log = guild.get_channel(log_id) if log_id else None
@@ -128,17 +149,26 @@ class PartnershipModal(discord.ui.Modal, title="Enviar divulgação da parceria"
         await interaction.response.send_message(f"✅ Parceria publicada! Você agora tem **{total}** parceria(s) e está no ranking **#{rank}**.", ephemeral=True)
 
 
-class PartnershipTicketView(discord.ui.View):
+class PartnershipSubmitButton(discord.ui.Button):
     def __init__(self):
-        super().__init__(timeout=None)
+        super().__init__(label="Enviar parceria", style=discord.ButtonStyle.success, emoji="🤝", custom_id="kaito:partnership:submit")
 
-    @discord.ui.button(label="Enviar parceria", style=discord.ButtonStyle.success, emoji="🤝", custom_id="kaito:partnership:submit")
-    async def submit(self, interaction, button):
+    async def callback(self, interaction):
         cfg = _cfg(interaction.guild.id)
         if cfg.get("mode", "automatic") != "automatic":
             await interaction.response.send_message("O registro automático está desativado neste servidor.", ephemeral=True)
             return
         await interaction.response.send_modal(PartnershipModal(interaction.channel_id))
+
+
+class PartnershipTicketView(discord.ui.LayoutView):
+    def __init__(self):
+        super().__init__(timeout=None)
+        self.add_item(discord.ui.Container(
+            discord.ui.TextDisplay("## 🤝 Deseja fechar uma parceria?"),
+            discord.ui.TextDisplay("Envie o texto de divulgação e o convite do seu servidor pelo botão abaixo. O Kaito publicará no canal de parcerias configurado."),
+            discord.ui.ActionRow(PartnershipSubmitButton())
+        ))
 
 
 group = app_commands.Group(name="parceiros", description="Sistema de registro e gerenciamento de parcerias")
@@ -232,12 +262,13 @@ async def estatisticas(interaction: discord.Interaction):
     previous_week_start = week_start - timedelta(days=7)
     month_start = _period_start("monthly", now)
     with _db() as con:
-        total = con.execute("SELECT COUNT(*) FROM kaito_partnerships WHERE guild_id=?", (str(interaction.guild.id),)).fetchone()[0]
-        promoters = con.execute("SELECT COUNT(DISTINCT user_id) FROM kaito_partnerships WHERE guild_id=?", (str(interaction.guild.id),)).fetchone()[0]
+        total = con.execute("SELECT COUNT(*) FROM kaito_partnerships WHERE guild_id=? AND status='active'", (str(interaction.guild.id),)).fetchone()[0]
+        cancelled = con.execute("SELECT COUNT(*) FROM kaito_partnerships WHERE guild_id=? AND status='cancelled'", (str(interaction.guild.id),)).fetchone()[0]
+        promoters = con.execute("SELECT COUNT(DISTINCT user_id) FROM kaito_partnerships WHERE guild_id=? AND status='active'", (str(interaction.guild.id),)).fetchone()[0]
         week = con.execute("SELECT COUNT(*) FROM kaito_partnerships WHERE guild_id=? AND created_at>=?", (str(interaction.guild.id), week_start.isoformat())).fetchone()[0]
-        previous_week = con.execute("SELECT COUNT(*) FROM kaito_partnerships WHERE guild_id=? AND created_at>=? AND created_at<?", (str(interaction.guild.id), previous_week_start.isoformat(), week_start.isoformat())).fetchone()[0]
+        previous_week = con.execute("SELECT COUNT(*) FROM kaito_partnerships WHERE guild_id=? AND status='active' AND created_at>=? AND created_at<?", (str(interaction.guild.id), previous_week_start.isoformat(), week_start.isoformat())).fetchone()[0]
         month = con.execute("SELECT COUNT(*) FROM kaito_partnerships WHERE guild_id=? AND created_at>=?", (str(interaction.guild.id), month_start.isoformat())).fetchone()[0]
-        partners = con.execute("SELECT COUNT(DISTINCT lower(trim(server_name))) FROM kaito_partnerships WHERE guild_id=?", (str(interaction.guild.id),)).fetchone()[0]
+        partners = con.execute("SELECT COUNT(DISTINCT COALESCE(partner_guild_id, lower(trim(server_name)))) FROM kaito_partnerships WHERE guild_id=? AND status='active'", (str(interaction.guild.id),)).fetchone()[0]
     goals = _cfg(interaction.guild.id).get("goals", {})
     weekly_goal = int(goals.get("weekly", {}).get("target", 0) or 0)
     monthly_goal = int(goals.get("monthly", {}).get("target", 0) or 0)
@@ -251,11 +282,33 @@ async def estatisticas(interaction: discord.Interaction):
     embed.add_field(name="Total de parcerias", value=str(total), inline=True)
     embed.add_field(name="Servidores parceiros", value=str(partners), inline=True)
     embed.add_field(name="Promotores", value=str(promoters), inline=True)
+    embed.add_field(name="Canceladas/removidas", value=str(cancelled), inline=True)
     embed.add_field(name="Esta semana", value=f"{week}/{weekly_goal}" if weekly_goal else str(week), inline=True)
     embed.add_field(name="Este mês", value=f"{month}/{monthly_goal}" if monthly_goal else str(month), inline=True)
     embed.add_field(name="Crescimento semanal", value=growth, inline=True)
     await interaction.response.send_message(embed=embed, ephemeral=True)
 
+
+
+
+@group.command(name="cancelar", description="Cancela uma parceria registrada pelo ID")
+@app_commands.describe(registro="ID exibido na publicação", motivo="Motivo do cancelamento")
+async def cancelar(interaction: discord.Interaction, registro: app_commands.Range[int, 1, 2147483647], motivo: str = "Parceria encerrada"):
+    if not interaction.guild or not _is_staff(interaction.user):
+        await interaction.response.send_message("Somente a staff configurada pode cancelar parcerias.", ephemeral=True)
+        return
+    with _db() as con:
+        cur = con.execute("UPDATE kaito_partnerships SET status='cancelled',cancelled_at=? WHERE id=? AND guild_id=? AND status='active'",
+                          (datetime.now(timezone.utc).isoformat(), registro, str(interaction.guild.id)))
+        row = con.execute("SELECT server_name FROM kaito_partnerships WHERE id=?", (registro,)).fetchone() if cur.rowcount else None
+    if not row:
+        await interaction.response.send_message("Registro não encontrado ou já cancelado.", ephemeral=True)
+        return
+    cfg = _cfg(interaction.guild.id)
+    log = interaction.guild.get_channel(int(cfg.get("log_channel_id", 0) or 0))
+    if isinstance(log, discord.TextChannel):
+        await log.send(f"↩️ Parceria **{discord.utils.escape_markdown(row[0])}** (#{registro}) cancelada por {interaction.user.mention}. Motivo: {motivo[:300]}")
+    await interaction.response.send_message(f"✅ Parceria **{row[0]}** cancelada. O registro foi mantido no histórico e saiu dos totais ativos.", ephemeral=True)
 
 
 def partnership_ticket_view(guild_id, channel_id, category_label):
