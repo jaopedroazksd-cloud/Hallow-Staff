@@ -222,10 +222,6 @@ async def registrar(interaction: discord.Interaction, servidor: str, divulgacao:
     if not isinstance(interaction.user, discord.Member) or not _is_staff(interaction.user):
         await interaction.response.send_message("❌ Somente a staff configurada pode registrar parcerias.", ephemeral=True)
         return
-    category = getattr(interaction.channel, "category", None)
-    if not category or "parcer" not in category.name.casefold():
-        await interaction.response.send_message("❌ Use este comando dentro de um ticket da categoria Parcerias.", ephemeral=True)
-        return
     cfg = _cfg(interaction.guild.id)
     if not cfg.get("channel_id"):
         await interaction.response.send_message("❌ O canal de parcerias ainda não foi configurado. Use `/parceiros configurar`.", ephemeral=True)
