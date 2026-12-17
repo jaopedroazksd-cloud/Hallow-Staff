@@ -64,17 +64,75 @@ PORTABLE_TICKET_VERSION = 1
 
 def _portable_ticket_config(config):
     cfg = clean(config)
-    cfg['emoji_source_guild_id'] = ''
+    # Mantém os emojis personalizados no arquivo. O servidor de origem é
+    # identificado separadamente para que a importação possa cloná-los.
     cfg['ticket_parent_channel_id'] = ''
     for item in cfg['categories']:
         item['category_id'] = ''
         item['role_ids'] = ''
-        if re.fullmatch(r'<a?:[A-Za-z0-9_]+:[0-9]+>', item.get('emoji', '')):
-            item['emoji'] = ''
-    for key in ('title_emoji', 'description_emoji', 'footer_emoji', 'ticket_emoji_greeting', 'ticket_emoji_wait', 'ticket_emoji_claim_title', 'ticket_emoji_staff', 'ticket_emoji_category', 'ticket_emoji_user', 'ticket_button_notify_emoji', 'ticket_button_claim_emoji', 'ticket_button_close_emoji'):
-        if re.fullmatch(r'<a?:[A-Za-z0-9_]+:[0-9]+>', str(cfg.get(key, ''))):
-            cfg[key] = ''
     return cfg
+
+
+def _custom_emoji_ids(config, lifecycle=None):
+    found = set()
+    values = list(config.values())
+    for category in config.get('categories', []):
+        values.append(category.get('emoji', ''))
+    if isinstance(lifecycle, dict):
+        values.extend(lifecycle.values())
+    for value in values:
+        if isinstance(value, str):
+            found.update(int(match.group(1)) for match in re.finditer(r'<a?:[A-Za-z0-9_]+:([0-9]+)>', value))
+    return found
+
+
+async def _clone_portable_emojis(bot, target_guild, source_guild_id, config, lifecycle):
+    emoji_ids = _custom_emoji_ids(config, lifecycle)
+    if not emoji_ids:
+        return 0, 0
+    source_guild = bot.get_guild(int(source_guild_id)) if str(source_guild_id or '').isdigit() else None
+    if source_guild is None:
+        return 0, len(emoji_ids)
+    me = target_guild.me
+    if not me or not me.guild_permissions.manage_emojis_and_stickers:
+        return 0, len(emoji_ids)
+    replacements = {}
+    copied = 0
+    failed = 0
+    for emoji_id in emoji_ids:
+        source_emoji = source_guild.get_emoji(emoji_id)
+        if source_emoji is None:
+            failed += 1
+            continue
+        existing = discord.utils.get(target_guild.emojis, name=source_emoji.name)
+        if existing:
+            replacements[emoji_id] = str(existing)
+            continue
+        try:
+            image = await source_emoji.url.read()
+            cloned = await target_guild.create_custom_emoji(
+                name=source_emoji.name[:32], image=image,
+                reason='Importação de modelo Hallow Tickets')
+            replacements[emoji_id] = str(cloned)
+            copied += 1
+        except (discord.HTTPException, discord.Forbidden, discord.NotFound):
+            failed += 1
+
+    def replace(value):
+        if not isinstance(value, str):
+            return value
+        return re.sub(r'<a?:([A-Za-z0-9_]+):([0-9]+)>',
+                      lambda m: replacements.get(int(m.group(2)), m.group(0)), value)
+
+    for key, value in list(config.items()):
+        if isinstance(value, str):
+            config[key] = replace(value)
+    for category in config.get('categories', []):
+        category['emoji'] = replace(category.get('emoji', ''))
+    if isinstance(lifecycle, dict):
+        for key, value in list(lifecycle.items()):
+            lifecycle[key] = replace(value)
+    return copied, failed
 
 def _ticket_lifecycle_export(guild_id):
     defaults = {'log_title':'Ticket encerrado','log_description':'O atendimento foi encerrado e arquivado.','log_color':'#8B6CFF','transcript_button_label':'Ver transcript','log_emoji_ticket':'🎫','log_emoji_usuario':'👤','log_emoji_atendente':'🛠️','log_emoji_fechado_por':'🔒'}
@@ -99,7 +157,7 @@ def _build_ticket_export(guild, editor_config):
         try: config = clean(json.loads(row[0]))
         except (TypeError, ValueError): source = 'rascunho_atual'
     else: source = 'rascunho_atual'
-    return {'format':'hallow_ticket_template','version':PORTABLE_TICKET_VERSION,'exported_at':datetime.now(timezone.utc).isoformat(),'source_server':guild.name,'source':source,'ticket':_portable_ticket_config(config),'lifecycle':_ticket_lifecycle_export(guild.id),'notes':{'server_specific_ids_removed':True,'reconfigure_after_import':['canal de atendimentos','pastas/categorias de destino','cargos de atendimento','canal de logs','categoria de arquivamento','emojis personalizados do servidor']}}
+    return {'format':'hallow_ticket_template','version':PORTABLE_TICKET_VERSION,'exported_at':datetime.now(timezone.utc).isoformat(),'source_server':guild.name,'source_guild_id':str(guild.id),'source':source,'ticket':_portable_ticket_config(config),'lifecycle':_ticket_lifecycle_export(guild.id),'notes':{'server_specific_ids_removed':True,'custom_emojis_preserved':True,'reconfigure_after_import':['canal de atendimentos','pastas/categorias de destino','cargos de atendimento','canal de logs','categoria de arquivamento']}}
 
 def clean(config):
     result = json.loads(json.dumps(DEFAULT))
@@ -1491,11 +1549,29 @@ async def ticket_importar(interaction: discord.Interaction, arquivo: discord.Att
     with db() as con:
         con.execute('''INSERT INTO hallow_ticket_drafts VALUES(?,?,?,?) ON CONFLICT(guild_id,user_id) DO UPDATE SET config_json=excluded.config_json,updated_at=excluded.updated_at''', (str(interaction.guild.id), str(interaction.user.id), json.dumps(config, ensure_ascii=False), datetime.now(timezone.utc).isoformat()))
     lifecycle = payload.get('lifecycle')
-    if isinstance(lifecycle, dict):
-        try: _ticket_lifecycle_import(interaction.guild.id, lifecycle)
-        except sqlite3.Error as error: print(f'[Hallow Tickets] Falha ao importar ajustes de logs: {error}')
+    if not isinstance(lifecycle, dict):
+        lifecycle = {}
+    try:
+        copied, failed = await _clone_portable_emojis(
+            interaction.client, interaction.guild, payload.get('source_guild_id'), config, lifecycle)
+    except Exception as error:
+        print(f'[Hallow Tickets] Falha ao copiar emojis do modelo: {error}')
+        copied, failed = 0, len(_custom_emoji_ids(config, lifecycle))
+    try:
+        _ticket_lifecycle_import(interaction.guild.id, lifecycle)
+    except sqlite3.Error as error:
+        print(f'[Hallow Tickets] Falha ao importar ajustes de logs: {error}')
+    # Se os emojis não puderem ser clonados, mantém o servidor de origem como
+    # fonte externa para que os emojis ainda possam ser usados com a permissão adequada.
+    if failed and payload.get('source_guild_id'):
+        config['emoji_source_guild_id'] = str(payload['source_guild_id'])
+    with db() as con:
+        con.execute('''INSERT INTO hallow_ticket_drafts VALUES(?,?,?,?) ON CONFLICT(guild_id,user_id) DO UPDATE SET config_json=excluded.config_json,updated_at=excluded.updated_at''', (str(interaction.guild.id), str(interaction.user.id), json.dumps(config, ensure_ascii=False), datetime.now(timezone.utc).isoformat()))
     view = TicketEditor(interaction.user.id, interaction.guild, config, interaction.client)
-    await interaction.response.send_message(f'✅ **Modelo importado para {interaction.guild.name}!**\nO rascunho já está salvo e totalmente editável no editor /ticket. Os IDs do servidor antigo foram removidos: selecione o canal de atendimento, pastas, cargos, logs e emojis deste servidor antes de publicar.', embed=preview(config), view=view, ephemeral=True)
+    status = f'Emojis copiados: **{copied}**.'
+    if failed:
+        status += f' Não foi possível copiar **{failed}** emoji(s); confira a permissão Gerenciar Expressões e se o bot continua no servidor de origem.'
+    await interaction.response.send_message(f'✅ **Modelo importado para {interaction.guild.name}!**\n{status}\nO rascunho está salvo e editável. Canais, pastas e cargos precisam ser vinculados ao servidor novo.', embed=preview(config), view=view, ephemeral=True)
 
 
 def ticket_builder_commands():
