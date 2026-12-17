@@ -258,16 +258,16 @@ class MiddlemanTicketView(discord.ui.LayoutView):
         box.add_item(discord.ui.TextDisplay("## 📋 TABELA DE PREÇOS DOS MIDDLEMANS"))
         box.add_item(discord.ui.Separator(visible=True, spacing=discord.SeparatorSpacing.small))
         box.add_item(discord.ui.TextDisplay(
-            "**VENDAS**\n"
-            "R$ 2,00 — valores de até R$ 9,99.\n"
-            "R$ 4,00 — valores acima de R$ 9,99.\n"
-            "R$ 5,00 — valores acima de R$ 34,99.\n"
-            "10% — valores acima de R$ 49,99.\n"
-            "12% — valores acima de R$ 99,99.\n"
-            "14% — valores acima de R$ 199,99.\n\n"
-            "**TROCAS**\n"
-            "R$ 7,50 — trocas normais (TTK, Roblox etc.).\n"
-            "R$ 15,00 — trocas difíceis (FF, Brawl Stars etc.)."
+            "💰 • **VENDAS**\n"
+            "* R$ 2,00 — valores de até R$ 9,99.\n"
+            "* R$ 4,00 — valores acima de R$ 9,99.\n"
+            "* R$ 5,00 — valores acima de R$ 34,99.\n"
+            "* 10% — valores acima de R$ 49,99.\n"
+            "* 12% — valores acima de R$ 99,99.\n"
+            "* 14% — valores acima de R$ 199,99.\n\n"
+            "🔄 • **TROCAS**\n"
+            "* R$ 7,50 — trocas normais (TTK, Roblox etc.).\n\n"
+            "* R$ 15,00 — trocas difíceis (FF, Brawl Stars etc.)."
         ))
         row = discord.ui.ActionRow()
         row.add_item(MiddlemanOpenSelect())
