@@ -95,9 +95,7 @@ class MiddlemanCloseButton(discord.ui.Button):
             box.add_item(discord.ui.TextDisplay(f"Atendimento encerrado por {interaction.user.mention}. O canal foi mantido apenas para consulta."))
             layout.add_item(box)
             await interaction.response.send_message(view=layout)
-            for item in self.view.children:
-                item.disabled = True
-            await channel.send(view=self.view)
+            await channel.send(f"🔒 Atendimento encerrado por {interaction.user.mention}.")
         except discord.Forbidden:
             await interaction.response.send_message("Não tenho permissão para atualizar as permissões deste canal.", ephemeral=True)
         except discord.HTTPException as error:
