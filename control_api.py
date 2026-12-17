@@ -1248,7 +1248,7 @@ async def close_ticket_process(interaction, reason):
             f"<a:setaAnimada:1580638090119086170> **Fechado por:** {interaction.user.mention}\n"
             f"<a:setaAnimada:1580638090119086170> **Categoria:** `{ticket_category_name}`\n"
             "-# <:genesisPrancheta:1580638099543822407> O registro completo da conversa está no botão abaixo.\n"
-            f"-# {guild.name} • <t:{stamp}:f>"
+            f"-# <:emoji_197:1583252108876976159> {guild.name} • <t:{stamp}:f>"
         )
         embed = discord.Embed(description=desc[:4000], color=0xFFFFFF)
         try:
