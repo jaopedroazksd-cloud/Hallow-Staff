@@ -362,10 +362,58 @@ async def middleman_logs(interaction: discord.Interaction, canal: discord.TextCh
     await interaction.response.send_message(f"✅ Canal de logs configurado: {canal.mention}", ephemeral=True)
 
 
-@app_commands.command(name="middleman_emoji", description="Configura o emoji do botão Assumir Middleman")
-@app_commands.describe(emoji="Emoji padrão ou personalizado do servidor")
+class MiddlemanEmojiSelect(discord.ui.Select):
+    def __init__(self, guild: discord.Guild):
+        emojis = list(guild.emojis)[:25]
+        options = [
+            discord.SelectOption(
+                label=(emoji.name or "emoji")[:100],
+                value=str(emoji.id),
+                emoji=emoji,
+                description=f"Selecionar :{emoji.name}:"[:100],
+            )
+            for emoji in emojis
+        ]
+        super().__init__(
+            placeholder="Escolha um emoji deste servidor...",
+            min_values=1,
+            max_values=1,
+            options=options,
+            custom_id="hallow:middleman:emoji_select",
+        )
+
+    async def callback(self, interaction: discord.Interaction):
+        if not interaction.guild:
+            await interaction.response.send_message("Este seletor só funciona no servidor.", ephemeral=True)
+            return
+        try:
+            emoji = interaction.guild.get_emoji(int(self.values[0]))
+        except (ValueError, TypeError):
+            emoji = None
+        if emoji is None:
+            await interaction.response.send_message("❌ Não encontrei mais esse emoji no servidor. Abra o comando novamente.", ephemeral=True)
+            return
+        init_middleman_db()
+        with _db() as con:
+            con.execute(
+                "UPDATE hallow_middleman_settings SET button_emoji=?,updated_at=? WHERE guild_id=?",
+                (str(emoji), datetime.now(timezone.utc).isoformat(), str(interaction.guild.id))
+            )
+        await interaction.response.edit_message(
+            content=f"✅ Emoji do botão **Assumir Middleman** atualizado para {emoji}. Tickets já abertos não mudam.",
+            view=None,
+        )
+
+
+class MiddlemanEmojiView(discord.ui.View):
+    def __init__(self, guild: discord.Guild):
+        super().__init__(timeout=180)
+        self.add_item(MiddlemanEmojiSelect(guild))
+
+
+@app_commands.command(name="middleman_emoji", description="Escolhe um emoji do servidor para o botão Assumir Middleman")
 @app_commands.default_permissions(manage_guild=True)
-async def middleman_emoji(interaction: discord.Interaction, emoji: str):
+async def middleman_emoji(interaction: discord.Interaction):
     if not interaction.guild or not (
         interaction.user.id == interaction.guild.owner_id
         or interaction.user.guild_permissions.manage_guild
@@ -373,26 +421,19 @@ async def middleman_emoji(interaction: discord.Interaction, emoji: str):
     ):
         await interaction.response.send_message("❌ Você precisa de Gerenciar servidor para configurar o emoji.", ephemeral=True)
         return
-    raw = emoji.strip()
-    if not raw or len(raw) > 100:
-        await interaction.response.send_message("❌ Informe um emoji válido.", ephemeral=True)
-        return
-    try:
-        parsed = discord.PartialEmoji.from_str(raw)
-        if parsed.id and not interaction.guild.get_emoji(parsed.id):
-            await interaction.response.send_message("❌ Emoji personalizado não encontrado neste servidor.", ephemeral=True)
-            return
-        saved = str(parsed)
-    except (ValueError, TypeError):
-        saved = raw
-    init_middleman_db()
-    with _db() as con:
-        con.execute(
-            "UPDATE hallow_middleman_settings SET button_emoji=?,updated_at=? WHERE guild_id=?",
-            (saved, datetime.now(timezone.utc).isoformat(), str(interaction.guild.id))
+    emojis = list(interaction.guild.emojis)
+    if not emojis:
+        await interaction.response.send_message(
+            "⚠️ Este servidor não possui emojis personalizados disponíveis para selecionar.",
+            ephemeral=True,
         )
-    await interaction.response.send_message(f"✅ Emoji do botão atualizado: {saved}. Tickets já abertos não mudam.", ephemeral=True)
-
+        return
+    view = MiddlemanEmojiView(interaction.guild)
+    await interaction.response.send_message(
+        "🎨 **Selecione abaixo o emoji do botão Assumir Middleman:**",
+        view=view,
+        ephemeral=True,
+    )
 
 @app_commands.command(name="ticket_middleman", description="Publica o painel de abertura de tickets Middleman")
 @app_commands.default_permissions(manage_guild=True)
