@@ -48,8 +48,6 @@ def _config_key(guild, chave):
 def get_config(chave, guild=None):
     key = _config_key(guild, chave)
     rows = q('SELECT valor FROM config WHERE chave = ?', (key,), fetch=True)
-    if not rows and guild is not None:
-        rows = q('SELECT valor FROM config WHERE chave = ?', (chave,), fetch=True)
     return rows[0][0] if rows else None
 
 
