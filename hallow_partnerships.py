@@ -120,11 +120,19 @@ async def _publish(guild, member, server_name, body, source, channel_id=None):
         raise ValueError("Esse servidor parceiro já está registrado como parceria ativa.")
     embed = discord.Embed(
         title="🤝 Nova parceria selada!",
-        description=f"{member.mention} fechou uma parceria com **{discord.utils.escape_markdown(server_name[:100])}**.\n\n**📊 Status do Promotor**\n🤝 Parcerias: **{total}**\n🏆 Ranking: **#{ranking}**",
+        description=f"{member.mention} fechou uma parceria com **{discord.utils.escape_markdown(server_name[:100])}**.\\n\\n**📊 Status do Promotor**\\n🤝 Parcerias: **{total}**\\n🏆 Ranking: **#{ranking}**",
         color=discord.Color.from_str("#FFFFFF"))
-    if body.strip():
-        embed.add_field(name="Divulgação", value=body[:1024], inline=False)
-    await target.send(content=f"🆔 Registro: `{record_id}`", embed=embed, allowed_mentions=discord.AllowedMentions(users=True, roles=False, everyone=False))
+    # Cada campo de embed aceita até 1024 caracteres; divide a divulgação
+    # sem descartar o texto recebido pelo modal.
+    chunks = [body[i:i + 1024] for i in range(0, len(body), 1024)] if body.strip() else []
+    for index, chunk in enumerate(chunks):
+        embed.add_field(name="Divulgação" if index == 0 else f"Continuação {index + 1}", value=chunk, inline=False)
+    try:
+        await target.send(content=f"🆔 Registro: `{record_id}`", embed=embed, allowed_mentions=discord.AllowedMentions(users=True, roles=False, everyone=False))
+    except Exception:
+        with _db() as con:
+            con.execute("DELETE FROM kaito_partnerships WHERE id=? AND guild_id=?", (record_id, str(guild.id)))
+        raise
     await _check_goal_announcements(guild, member)
     log_id = int(cfg.get("log_channel_id", 0) or 0)
     log = guild.get_channel(log_id) if log_id else None
@@ -142,12 +150,17 @@ class PartnershipModal(discord.ui.Modal, title="Enviar divulgação da parceria"
         self.ticket_channel_id = ticket_channel_id
 
     async def on_submit(self, interaction):
+        await interaction.response.defer(ephemeral=True, thinking=True)
         try:
             total, rank = await _publish(interaction.guild, interaction.user, self.server.value, self.text.value, "automático", self.ticket_channel_id)
-        except (ValueError, sqlite3.IntegrityError) as exc:
-            await interaction.response.send_message(f"❌ {exc}", ephemeral=True)
+        except ValueError as exc:
+            await interaction.followup.send(f"❌ {exc}", ephemeral=True)
             return
-        await interaction.response.send_message(f"✅ Parceria publicada! Você agora tem **{total}** parceria(s) e está no ranking **#{rank}**.", ephemeral=True)
+        except Exception as exc:
+            print(f"[Kaito Partnerships] Falha no envio automático: {type(exc).__name__}: {exc}")
+            await interaction.followup.send("❌ Não consegui publicar. Confira as permissões de Enviar mensagens e Incorporar links no canal configurado. A tentativa não foi contabilizada.", ephemeral=True)
+            return
+        await interaction.followup.send(f"✅ Parceria publicada! Você agora tem **{total}** parceria(s) e está no ranking **#{rank}**.", ephemeral=True)
 
 
 class PartnershipSubmitButton(discord.ui.Button):
@@ -200,12 +213,17 @@ async def registrar(interaction: discord.Interaction, servidor: str, divulgacao:
     if _cfg(interaction.guild.id).get("mode", "automatic") != "manual":
         await interaction.response.send_message("O servidor está no modo automático. Altere o modo em /parceiros configurar para usar o registro manual.", ephemeral=True)
         return
+    await interaction.response.defer(ephemeral=True, thinking=True)
     try:
         total, rank = await _publish(interaction.guild, interaction.user, servidor, divulgacao, "manual")
-    except (ValueError, sqlite3.IntegrityError) as exc:
-        await interaction.response.send_message(f"❌ {exc}", ephemeral=True)
+    except ValueError as exc:
+        await interaction.followup.send(f"❌ {exc}", ephemeral=True)
         return
-    await interaction.response.send_message(f"✅ Publicado! Você tem **{total}** parceria(s), ranking **#{rank}**.", ephemeral=True)
+    except Exception as exc:
+        print(f"[Kaito Partnerships] Falha no registro manual: {type(exc).__name__}: {exc}")
+        await interaction.followup.send("❌ Não consegui publicar. Confira as permissões de Enviar mensagens e Incorporar links no canal configurado. A tentativa não foi contabilizada.", ephemeral=True)
+        return
+    await interaction.followup.send(f"✅ Publicado! Você tem **{total}** parceria(s), ranking **#{rank}**.", ephemeral=True)
 
 
 @group.command(name="perfil", description="Consulta as parcerias de um membro")
@@ -353,8 +371,12 @@ async def process_manual_partnership_message(message, bot_user):
         server_name = next((line.strip()[:100] for line in body.splitlines() if line.strip()), "Servidor parceiro")
     try:
         total, rank = await _publish(message.guild, message.author, server_name, body, "manual", message.channel.id)
-    except (ValueError, sqlite3.IntegrityError) as exc:
+    except ValueError as exc:
         await message.reply(f"❌ {exc}", mention_author=False)
+        return True
+    except Exception as exc:
+        print(f"[Kaito Partnerships] Falha na menção manual: {type(exc).__name__}: {exc}")
+        await message.reply("❌ Não consegui publicar. Confira as permissões do canal de parcerias (Enviar mensagens e Incorporar links). A tentativa não foi contabilizada.", mention_author=False)
         return True
     await message.reply(f"✅ Parceria publicada! {message.author.mention} recebeu o crédito. Total: **{total}** • Ranking: **#{rank}**.", mention_author=False)
     return True
