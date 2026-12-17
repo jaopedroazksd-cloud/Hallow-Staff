@@ -1,4 +1,5 @@
 import sqlite3
+import io
 from datetime import datetime, timezone
 
 import discord
@@ -163,14 +164,37 @@ class MiddlemanCloseButton(discord.ui.Button):
                 )
                 log_embed.add_field(name="Aberto em", value=str(row[3])[:100] if row[3] else "—", inline=False)
                 try:
-                    await log_channel.send(embed=log_embed)
+                    transcript_lines = []
+                    async for message in channel.history(limit=200, oldest_first=True):
+                        stamp = message.created_at.strftime("%d/%m/%Y %H:%M UTC")
+                        body = message.content or ""
+                        if message.attachments:
+                            body += " " + " ".join(item.url for item in message.attachments)
+                        if message.embeds:
+                            body += " [mensagem com embed]"
+                        transcript_lines.append(f"[{stamp}] {message.author} ({message.author.id}): {body}")
+                    transcript_text = "\n".join(transcript_lines) or "Nenhuma mensagem registrada."
+                    transcript_bytes = transcript_text.encode("utf-8")[:1500000]
+                    transcript_file = discord.File(io.BytesIO(transcript_bytes), filename=f"middleman-{channel.id}-transcript.txt")
+                    await log_channel.send(embed=log_embed, file=transcript_file)
                 except discord.HTTPException:
-                    pass
+                    try:
+                        await log_channel.send(embed=log_embed)
+                    except discord.HTTPException:
+                        pass
             await channel.delete(reason=f"Ticket Middleman encerrado por {interaction.user} ({interaction.user.id})")
         except discord.Forbidden:
-            await interaction.response.send_message("Não tenho permissão para atualizar as permissões deste canal.", ephemeral=True)
+            message = "Não tenho permissão para atualizar permissões ou excluir este canal."
+            if interaction.response.is_done():
+                await interaction.followup.send(message, ephemeral=True)
+            else:
+                await interaction.response.send_message(message, ephemeral=True)
         except discord.HTTPException as error:
-            await interaction.response.send_message(f"Falha ao encerrar: {str(error)[:160]}", ephemeral=True)
+            message = f"Falha ao encerrar: {str(error)[:160]}"
+            if interaction.response.is_done():
+                await interaction.followup.send(message, ephemeral=True)
+            else:
+                await interaction.response.send_message(message, ephemeral=True)
 
 
 class MiddlemanTicketView(discord.ui.LayoutView):
