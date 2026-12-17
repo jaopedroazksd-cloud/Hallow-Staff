@@ -19,6 +19,7 @@ from hallow_features import feature_commands, feature_views, run_giveaway_schedu
 from hallow_community import community_commands
 from hallow_ticket_builder import ticket_builder_commands, register_ticket_views
 from hallow_partnerships import partnership_commands, process_manual_partnership_message, register_partnership_views
+from hallow_ping_limiter import ping_limiter_commands, process_ping_limiter
 from hallow_moderation import moderation_commands, process_moderation_prefix
 from hallow_server_config import DEFAULT_BENEFITS, server_config_commands
 from automsg import automsg_commands, run_automsg_scheduler
@@ -1026,7 +1027,7 @@ async def config_resetar(interaction: discord.Interaction):
 
 
 
-COMANDOS = [config, *server_config_commands(), staff, aviso, avisos, remover_aviso, zerar_avisos, demitir, help_hallow] + COMANDOS_EXTRAS + feature_commands() + ticket_builder_commands() + partnership_commands() + moderation_commands() + automsg_commands()
+COMANDOS = [config, *server_config_commands(), staff, aviso, avisos, remover_aviso, zerar_avisos, demitir, help_hallow] + COMANDOS_EXTRAS + feature_commands() + ticket_builder_commands() + partnership_commands() + ping_limiter_commands() + moderation_commands() + automsg_commands()
 
 
 # ============================================================
@@ -1079,6 +1080,8 @@ class Bot(discord.Client):
         if message.author.bot:
             return
         await on_feature_message(message)
+        if await process_ping_limiter(message):
+            return
         if await process_manual_partnership_message(message, self.user):
             return
         await processar_inteligencia_ameacas(message)
