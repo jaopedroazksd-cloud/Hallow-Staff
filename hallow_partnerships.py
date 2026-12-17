@@ -1,0 +1,197 @@
+import sqlite3
+from datetime import datetime, timezone, timedelta
+
+import discord
+from discord import app_commands
+
+from util import DB_PATH, get_guild_config, set_guild_config, cargos_staff_ids
+
+
+def _db():
+    return sqlite3.connect(DB_PATH, timeout=10)
+
+
+def _init():
+    with _db() as con:
+        con.execute("""CREATE TABLE IF NOT EXISTS kaito_partnerships (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, guild_id TEXT NOT NULL,
+            user_id TEXT NOT NULL, server_name TEXT NOT NULL, invite TEXT NOT NULL DEFAULT '',
+            source TEXT NOT NULL, channel_id TEXT, created_at TEXT NOT NULL,
+            UNIQUE(guild_id, invite))""")
+        con.execute("CREATE INDEX IF NOT EXISTS idx_kaito_partners_user ON kaito_partnerships(guild_id,user_id,created_at)")
+
+
+def _cfg(guild_id):
+    return get_guild_config(guild_id).get("kaito_partnerships", {})
+
+
+def _is_staff(member):
+    if member.guild_permissions.administrator or member.guild.owner_id == member.id:
+        return True
+    ids = cargos_staff_ids(member.guild.id)
+    return any(role.id in ids for role in member.roles)
+
+
+def _extract_invite(text):
+    import re
+    match = re.search(r"(?:https?://)?(?:www\\.)?(?:discord\\.gg|discord\\.com/invite)/([A-Za-z0-9-]+)", text or "", re.I)
+    return ("https://discord.gg/" + match.group(1)) if match else ""
+
+
+async def _publish(guild, member, server_name, body, source, channel_id=None):
+    cfg = _cfg(guild.id)
+    target = guild.get_channel(int(cfg.get("channel_id", 0) or 0))
+    if not isinstance(target, discord.TextChannel):
+        raise ValueError("O canal de parcerias ainda não foi configurado.")
+    invite = _extract_invite(body)
+    if invite:
+        with _db() as con:
+            exists = con.execute("SELECT id FROM kaito_partnerships WHERE guild_id=? AND invite=?", (str(guild.id), invite)).fetchone()
+        if exists:
+            raise ValueError("Esse convite já foi registrado como parceria neste servidor.")
+    with _db() as con:
+        con.execute("INSERT INTO kaito_partnerships(guild_id,user_id,server_name,invite,source,channel_id,created_at) VALUES(?,?,?,?,?,?,?)",
+                    (str(guild.id), str(member.id), server_name[:100], invite, source, str(channel_id or ""), datetime.now(timezone.utc).isoformat()))
+        total = con.execute("SELECT COUNT(*) FROM kaito_partnerships WHERE guild_id=? AND user_id=?", (str(guild.id), str(member.id))).fetchone()[0]
+        ranking = con.execute("SELECT COUNT(*)+1 FROM (SELECT user_id,COUNT(*) n FROM kaito_partnerships WHERE guild_id=? GROUP BY user_id HAVING n>?)",
+                              (str(guild.id), total)).fetchone()[0]
+    embed = discord.Embed(
+        title="🤝 Nova parceria selada!",
+        description=f"{member.mention} fechou uma parceria com **{discord.utils.escape_markdown(server_name[:100])}**.\n\n**📊 Status do Promotor**\n🤝 Parcerias: **{total}**\n🏆 Ranking: **#{ranking}**",
+        color=discord.Color.from_str("#FFFFFF"))
+    if body.strip():
+        embed.add_field(name="Divulgação", value=body[:1024], inline=False)
+    await target.send(embed=embed, allowed_mentions=discord.AllowedMentions(users=True, roles=False, everyone=False))
+    log_id = int(cfg.get("log_channel_id", 0) or 0)
+    log = guild.get_channel(log_id) if log_id else None
+    if isinstance(log, discord.TextChannel) and log.id != target.id:
+        await log.send(f"🤝 Parceria registrada: {member.mention} • **{server_name}** • Origem: {source}")
+    return total, ranking
+
+
+class PartnershipModal(discord.ui.Modal, title="Enviar divulgação da parceria"):
+    server = discord.ui.TextInput(label="Nome do servidor parceiro", max_length=100)
+    text = discord.ui.TextInput(label="Texto da divulgação e convite", style=discord.TextStyle.paragraph, max_length=1800)
+
+    def __init__(self, ticket_channel_id):
+        super().__init__()
+        self.ticket_channel_id = ticket_channel_id
+
+    async def on_submit(self, interaction):
+        try:
+            total, rank = await _publish(interaction.guild, interaction.user, self.server.value, self.text.value, "automático", self.ticket_channel_id)
+        except (ValueError, sqlite3.IntegrityError) as exc:
+            await interaction.response.send_message(f"❌ {exc}", ephemeral=True)
+            return
+        await interaction.response.send_message(f"✅ Parceria publicada! Você agora tem **{total}** parceria(s) e está no ranking **#{rank}**.", ephemeral=True)
+
+
+class PartnershipTicketView(discord.ui.View):
+    def __init__(self, channel_id):
+        super().__init__(timeout=None)
+        self.channel_id = channel_id
+
+    @discord.ui.button(label="Enviar parceria", style=discord.ButtonStyle.success, emoji="🤝", custom_id="kaito:partnership:submit")
+    async def submit(self, interaction, button):
+        cfg = _cfg(interaction.guild.id)
+        if cfg.get("mode", "automatic") != "automatic":
+            await interaction.response.send_message("O registro automático está desativado neste servidor.", ephemeral=True)
+            return
+        await interaction.response.send_modal(PartnershipModal(self.channel_id))
+
+
+group = app_commands.Group(name="parceiros", description="Sistema de registro e gerenciamento de parcerias")
+
+
+@group.command(name="configurar", description="Configura o sistema de parcerias deste servidor")
+@app_commands.describe(canal="Canal onde as divulgações serão publicadas", modo="Automático pelos tickets ou manual pela staff", canal_logs="Canal opcional para registros")
+@app_commands.choices(modo=[app_commands.Choice(name="Automático", value="automatic"), app_commands.Choice(name="Manual", value="manual")])
+async def configurar(interaction: discord.Interaction, canal: discord.TextChannel, modo: app_commands.Choice[str], canal_logs: discord.TextChannel = None):
+    if not interaction.guild or not (interaction.user.id == interaction.guild.owner_id or interaction.user.guild_permissions.manage_guild):
+        await interaction.response.send_message("Somente o dono ou quem tem Gerenciar servidor pode configurar.", ephemeral=True)
+        return
+    set_guild_config(interaction.guild.id, "kaito_partnerships", {
+        "channel_id": str(canal.id), "log_channel_id": str(canal_logs.id) if canal_logs else "",
+        "mode": modo.value
+    })
+    await interaction.response.send_message(f"✅ Kaito Partnerships configurado. Publicações: {canal.mention}. Modo: **{modo.name}**.", ephemeral=True)
+
+
+@group.command(name="registrar", description="Registra e publica uma parceria (somente staff)")
+@app_commands.describe(servidor="Nome do servidor parceiro", divulgacao="Texto da divulgação com o convite")
+async def registrar(interaction: discord.Interaction, servidor: str, divulgacao: str):
+    if not interaction.guild or not _is_staff(interaction.user):
+        await interaction.response.send_message("❌ Somente os cargos staff configurados podem registrar parcerias manualmente.", ephemeral=True)
+        return
+    if _cfg(interaction.guild.id).get("mode", "automatic") != "manual":
+        await interaction.response.send_message("O servidor está no modo automático. Altere o modo em /parceiros configurar para usar o registro manual.", ephemeral=True)
+        return
+    try:
+        total, rank = await _publish(interaction.guild, interaction.user, servidor, divulgacao, "manual")
+    except (ValueError, sqlite3.IntegrityError) as exc:
+        await interaction.response.send_message(f"❌ {exc}", ephemeral=True)
+        return
+    await interaction.response.send_message(f"✅ Publicado! Você tem **{total}** parceria(s), ranking **#{rank}**.", ephemeral=True)
+
+
+@group.command(name="perfil", description="Consulta as parcerias de um membro")
+@app_commands.describe(membro="Membro para consultar")
+async def perfil(interaction: discord.Interaction, membro: discord.Member = None):
+    membro = membro or interaction.user
+    with _db() as con:
+        total = con.execute("SELECT COUNT(*) FROM kaito_partnerships WHERE guild_id=? AND user_id=?", (str(interaction.guild.id), str(membro.id))).fetchone()[0]
+        rows = con.execute("SELECT COUNT(*) FROM kaito_partnerships WHERE guild_id=? AND user_id=? AND created_at>=?", (str(interaction.guild.id), str(membro.id), (datetime.now(timezone.utc)-timedelta(days=30)).isoformat())).fetchone()[0]
+        rank = con.execute("SELECT COUNT(*)+1 FROM (SELECT user_id,COUNT(*) n FROM kaito_partnerships WHERE guild_id=? GROUP BY user_id HAVING n>?)", (str(interaction.guild.id), total)).fetchone()[0]
+    await interaction.response.send_message(f"🤝 **Parcerias de {membro.mention}**\nTotal: **{total}**\nÚltimos 30 dias: **{rows}**\nRanking: **#{rank}**", ephemeral=True)
+
+
+@group.command(name="ranking", description="Mostra o ranking de promotores")
+async def ranking(interaction: discord.Interaction):
+    with _db() as con:
+        rows = con.execute("SELECT user_id,COUNT(*) total FROM kaito_partnerships WHERE guild_id=? GROUP BY user_id ORDER BY total DESC LIMIT 10", (str(interaction.guild.id),)).fetchall()
+    if not rows:
+        await interaction.response.send_message("Ainda não existem parcerias registradas.", ephemeral=True)
+        return
+    text = "\n".join(f"**{i}.** <@{uid}> — **{total}** parceria(s)" for i,(uid,total) in enumerate(rows,1))
+    await interaction.response.send_message(embed=discord.Embed(title="🏆 Ranking de parcerias", description=text, color=discord.Color.from_str("#FFFFFF")))
+
+
+@group.command(name="meta", description="Define uma meta mensal de parcerias")
+@app_commands.describe(quantidade="Quantidade de parcerias para a meta mensal")
+async def meta(interaction: discord.Interaction, quantidade: app_commands.Range[int,1,10000]):
+    if not interaction.guild or not (interaction.user.id == interaction.guild.owner_id or interaction.user.guild_permissions.manage_guild):
+        await interaction.response.send_message("Somente o dono ou quem tem Gerenciar servidor pode definir metas.", ephemeral=True)
+        return
+    cfg = _cfg(interaction.guild.id)
+    cfg["monthly_goal"] = quantidade
+    set_guild_config(interaction.guild.id, "kaito_partnerships", cfg)
+    await interaction.response.send_message(f"✅ Meta mensal definida: **{quantidade}** parcerias.", ephemeral=True)
+
+
+@group.command(name="estatisticas", description="Mostra as estatísticas gerais de parcerias")
+async def estatisticas(interaction: discord.Interaction):
+    with _db() as con:
+        total = con.execute("SELECT COUNT(*) FROM kaito_partnerships WHERE guild_id=?", (str(interaction.guild.id),)).fetchone()[0]
+        promoters = con.execute("SELECT COUNT(DISTINCT user_id) FROM kaito_partnerships WHERE guild_id=?", (str(interaction.guild.id),)).fetchone()[0]
+        month = con.execute("SELECT COUNT(*) FROM kaito_partnerships WHERE guild_id=? AND created_at>=?", (str(interaction.guild.id), datetime.now(timezone.utc).replace(day=1,hour=0,minute=0,second=0,microsecond=0).isoformat())).fetchone()[0]
+    goal = _cfg(interaction.guild.id).get("monthly_goal", 0)
+    embed = discord.Embed(title="📊 Kaito Partnerships", color=discord.Color.from_str("#FFFFFF"))
+    embed.add_field(name="Total de parcerias", value=str(total), inline=True)
+    embed.add_field(name="Promotores", value=str(promoters), inline=True)
+    embed.add_field(name="Este mês", value=str(month), inline=True)
+    embed.add_field(name="Meta mensal", value=f"{month}/{goal}" if goal else "Não configurada", inline=False)
+    await interaction.response.send_message(embed=embed, ephemeral=True)
+
+
+def partnership_ticket_view(guild_id, channel_id, category_label):
+    cfg = _cfg(guild_id)
+    if cfg.get("mode", "automatic") != "automatic":
+        return None
+    if "parcer" not in (category_label or "").casefold():
+        return None
+    return PartnershipTicketView(channel_id)
+
+
+def partnership_commands():
+    _init()
+    return [group]
