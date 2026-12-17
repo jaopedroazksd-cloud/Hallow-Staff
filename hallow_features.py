@@ -559,7 +559,7 @@ async def auditoria_cargos(interaction: discord.Interaction):
 
 def feature_commands():
     init_features()
-    return [GiveawayGroup(), antiraid, antiraid_desativar, auditoria_cargos]
+    return [GiveawayGroup(), sugestoes, sugestao_revisar, antiraid, antiraid_desativar, auditoria_cargos]
 
 
 def feature_views():
