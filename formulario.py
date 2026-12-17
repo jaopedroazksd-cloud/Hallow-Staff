@@ -41,17 +41,24 @@ PARCIAIS: dict[int, list[str]] = {}
 # ============================================================
 # Estado do formulário (aberto/fechado) e painel
 # ============================================================
-def get_config(chave):
-    rows = q('SELECT valor FROM config WHERE chave = ?', (chave,), fetch=True)
+def _config_key(guild, chave):
+    return f"{guild.id}:{chave}" if guild is not None else chave
+
+
+def get_config(chave, guild=None):
+    key = _config_key(guild, chave)
+    rows = q('SELECT valor FROM config WHERE chave = ?', (key,), fetch=True)
+    if not rows and guild is not None:
+        rows = q('SELECT valor FROM config WHERE chave = ?', (chave,), fetch=True)
     return rows[0][0] if rows else None
 
 
-def set_config(chave, valor):
-    q('INSERT OR REPLACE INTO config (chave, valor) VALUES (?, ?)', (chave, valor))
+def set_config(chave, valor, guild=None):
+    q('INSERT OR REPLACE INTO config (chave, valor) VALUES (?, ?)', (_config_key(guild, chave), valor))
 
 
-def formulario_aberto():
-    return get_config('form_aberto') != '0'  # aberto por padrão
+def formulario_aberto(guild=None):
+    return get_config('form_aberto', guild) != '0'  # aberto por padrão
 
 
 def texto_painel():
@@ -65,13 +72,16 @@ def texto_painel():
 
 
 async def atualizar_painel(guild, aberto):
-    canal_id = get_config('form_canal')
-    msg_id = get_config('form_msg')
+    canal_id = get_config('form_canal', guild)
+    msg_id = get_config('form_msg', guild)
     if not canal_id or not msg_id:
         return False
     canal = guild.get_channel(int(canal_id))
     if canal is None:
-        return False
+        try:
+            canal = await guild.fetch_channel(int(canal_id))
+        except discord.HTTPException:
+            return False
     try:
         msg = await canal.fetch_message(int(msg_id))
         await msg.edit(view=FormularioView(aberto))
@@ -146,7 +156,7 @@ async def finalizar(interaction, respostas2):
             '⏳ Sua sessão expirou. Clique em **Responder formulário** e comece de novo.', ephemeral=True
         )
         return
-    if not formulario_aberto():
+    if not formulario_aberto(interaction.guild):
         await interaction.followup.send('🔒 O formulário foi fechado enquanto você respondia.', ephemeral=True)
         return
     canal = interaction.guild.get_channel(CANAL_RESPOSTAS)
@@ -187,7 +197,7 @@ class BotaoResponder(discord.ui.Button):
         )
 
     async def callback(self, interaction: discord.Interaction):
-        if not formulario_aberto():
+        if not formulario_aberto(interaction.guild):
             await interaction.response.send_message('🔒 O formulário está fechado no momento.', ephemeral=True)
             return
         tem_cargo_teste = any(role.id == CARGO_TESTE_FORMULARIO for role in getattr(interaction.user, 'roles', []))
@@ -314,17 +324,43 @@ class RevisaoView(discord.ui.View):
 # ============================================================
 # Comandos
 # ============================================================
-@app_commands.command(name='formulario', description='Envia o formulário staff no canal de formulário')
+@app_commands.group(name='formulario', description='Configura e publica o formulário staff', invoke_without_command=True)
 @app_commands.describe(imagem='Imagem Seja Staff que aparece embaixo do formulário')
 async def formulario(interaction: discord.Interaction, imagem: Optional[discord.Attachment] = None):
     if not eh_superior(interaction.user):
         await interaction.response.send_message(NEGADO, ephemeral=True)
         return
-    await interaction.response.defer(ephemeral=True)
-    canal = interaction.guild.get_channel(CANAL_FORMULARIO)
+    canal_id = get_config('form_canal', interaction.guild)
+    canal = interaction.guild.get_channel(int(canal_id)) if canal_id else None
+    if canal is None and canal_id:
+        try:
+            canal = await interaction.guild.fetch_channel(int(canal_id))
+        except discord.HTTPException:
+            canal = None
     if canal is None:
-        await interaction.followup.send('❌ Não encontrei o canal do formulário.', ephemeral=True)
+        await interaction.response.send_message(
+            '⚠️ Canal ainda não configurado. Use **/formulario canal** e selecione onde devo publicar o painel.',
+            ephemeral=True,
+        )
         return
+    await publicar_formulario(interaction, canal, imagem)
+
+
+@formulario.command(name='canal', description='Escolhe o canal e publica nele o painel do formulário')
+@app_commands.describe(canal='Canal de texto onde o painel será publicado', imagem='Imagem opcional do formulário')
+async def formulario_canal(
+    interaction: discord.Interaction,
+    canal: discord.TextChannel,
+    imagem: Optional[discord.Attachment] = None,
+):
+    if not eh_superior(interaction.user):
+        await interaction.response.send_message(NEGADO, ephemeral=True)
+        return
+    await publicar_formulario(interaction, canal, imagem)
+
+
+async def publicar_formulario(interaction: discord.Interaction, canal: discord.TextChannel, imagem=None):
+    await interaction.response.defer(ephemeral=True)
     embed = discord.Embed(description=texto_painel(), color=COR_FORM)
     embed.set_footer(text=RODAPE)
     arquivo = None
@@ -336,19 +372,24 @@ async def formulario(interaction: discord.Interaction, imagem: Optional[discord.
         nome = f'seja_staff.{extensao}'
         arquivo = await imagem.to_file(filename=nome)
         embed.set_image(url=f'attachment://{nome}')
-    set_config('form_aberto', '1')
     try:
         msg = await canal.send(embed=embed, file=arquivo, view=FormularioView(True))
-    except discord.HTTPException:
+    except discord.Forbidden:
         await interaction.followup.send(
-            '❌ Não consegui enviar. Confira se tenho permissão de ver o canal, enviar mensagens, anexar arquivos e inserir links/embeds nele.',
+            '❌ Não tenho permissão para publicar nesse canal. Libere **Ver canal**, **Enviar mensagens** e **Inserir links/embeds**.',
             ephemeral=True,
         )
         return
-    set_config('form_canal', str(canal.id))
-    set_config('form_msg', str(msg.id))
-    await interaction.followup.send(f'✅ Formulário enviado em {canal.mention} e aberto para respostas.', ephemeral=True)
-
+    except discord.HTTPException as error:
+        await interaction.followup.send(f'❌ O Discord recusou a publicação: {str(error)[:200]}', ephemeral=True)
+        return
+    set_config('form_canal', str(canal.id), interaction.guild)
+    set_config('form_msg', str(msg.id), interaction.guild)
+    set_config('form_aberto', '1', interaction.guild)
+    await interaction.followup.send(
+        f'✅ Canal configurado: {canal.mention}. O painel foi publicado e está aberto para respostas.',
+        ephemeral=True,
+    )
 
 @app_commands.command(name='formulario_abrir', description='Abre o formulário staff para receber respostas')
 async def formulario_abrir(interaction: discord.Interaction):
@@ -356,7 +397,7 @@ async def formulario_abrir(interaction: discord.Interaction):
         await interaction.response.send_message(NEGADO, ephemeral=True)
         return
     await interaction.response.defer(ephemeral=True)
-    set_config('form_aberto', '1')
+    set_config('form_aberto', '1', interaction.guild)
     atualizado = await atualizar_painel(interaction.guild, True)
     await avisar_respostas(interaction.guild, f'🔓 Formulário **aberto** por {interaction.user.mention}.')
     extra = '' if atualizado else ' (não achei o painel, envie-o com /formulario)'
@@ -369,7 +410,7 @@ async def formulario_fechar(interaction: discord.Interaction):
         await interaction.response.send_message(NEGADO, ephemeral=True)
         return
     await interaction.response.defer(ephemeral=True)
-    set_config('form_aberto', '0')
+    set_config('form_aberto', '0', interaction.guild)
     atualizado = await atualizar_painel(interaction.guild, False)
     await avisar_respostas(interaction.guild, f'🔒 Formulário **fechado** por {interaction.user.mention}.')
     extra = '' if atualizado else ' (não achei o painel, envie-o com /formulario)'
