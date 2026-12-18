@@ -79,14 +79,16 @@ async def seller_webhook(request):
   print("Mercado Pago webhook:",str(e)[:200]); return web.json_response({"ok":False},status=500)
  return web.json_response({"ok":True})
 
-class SellerEmailModal(discord.ui.Modal,title="Gerar PIX"):
- email=discord.ui.TextInput(label="E-mail do Mercado Pago",placeholder="voce@email.com",max_length=120)
- def __init__(self,oid): super().__init__(); self.oid=oid
- async def on_submit(self,i):
-  c=_db(); o=c.execute("SELECT * FROM seller_orders WHERE id=? AND user_id=?",(self.oid,str(i.user.id))).fetchone(); c.close()
-  if not o or o["status"]!="pending": return await i.response.send_message("Pedido indisponível.",ephemeral=True)
-  email=str(self.email.value).strip()
-  if "@" not in email or "." not in email.split("@")[-1]: return await i.response.send_message("Informe um e-mail válido.",ephemeral=True)
+class SellerCartView(discord.ui.View):
+ def __init__(self,oid): super().__init__(timeout=86400); self.oid=oid
+ @discord.ui.button(label="Gerar PIX",style=discord.ButtonStyle.success,emoji="💠")
+ async def gerar(self,i,b):
+  c=_db(); o=c.execute("SELECT user_id,status,plan_key,amount,channel_id FROM seller_orders WHERE id=?",(self.oid,)).fetchone(); c.close()
+  if not o or str(i.user.id)!=o["user_id"]: return await i.response.send_message("Este carrinho pertence a outra pessoa.",ephemeral=True)
+  if o["status"]!="pending": return await i.response.send_message("Pedido já processado.",ephemeral=True)
+  email=os.getenv("MERCADOPAGO_PAYER_EMAIL","").strip()
+  if "@" not in email or "." not in email.split("@")[-1]:
+   return await i.response.send_message("O PIX ainda não está configurado. O administrador precisa definir MERCADOPAGO_PAYER_EMAIL nas variáveis do Railway.",ephemeral=True)
   await i.response.defer(ephemeral=True)
   try:
    copy,qr=await _make_pix(self.oid,PLANS[o["plan_key"]],email)
@@ -100,16 +102,8 @@ class SellerEmailModal(discord.ui.Modal,title="Gerar PIX"):
    ch=i.guild.get_channel(int(o["channel_id"]))
    if ch: await ch.send(embed=em,files=files)
    await i.followup.send("PIX criado no seu carrinho privado.",ephemeral=True)
-  except Exception as e: await i.followup.send("Erro ao gerar PIX: "+str(e)[:200],ephemeral=True)
-
-class SellerCartView(discord.ui.View):
- def __init__(self,oid): super().__init__(timeout=86400); self.oid=oid
- @discord.ui.button(label="Gerar PIX",style=discord.ButtonStyle.success,emoji="💠")
- async def gerar(self,i,b):
-  c=_db(); o=c.execute("SELECT user_id,status FROM seller_orders WHERE id=?",(self.oid,)).fetchone(); c.close()
-  if not o or str(i.user.id)!=o["user_id"]: return await i.response.send_message("Este carrinho pertence a outra pessoa.",ephemeral=True)
-  if o["status"]!="pending": return await i.response.send_message("Pedido já processado.",ephemeral=True)
-  await i.response.send_modal(SellerEmailModal(self.oid))
+  except Exception as e:
+   await i.followup.send("Erro ao gerar PIX: "+str(e)[:200],ephemeral=True)
 
 class SellerPlanSelect(discord.ui.Select):
  def __init__(self):
@@ -127,7 +121,7 @@ class SellerPlanSelect(discord.ui.Select):
   try: ch=await i.guild.create_text_channel("carrinho-"+i.user.name.lower().replace(" ","-")[:18],category=i.channel.category if i.channel else None,overwrites=overwrites)
   except discord.HTTPException: return await i.response.send_message("Não consegui criar o carrinho. Verifique as permissões do bot.",ephemeral=True)
   c=_db(); c.execute("INSERT INTO seller_orders(id,guild_id,user_id,plan_key,amount,role_id,duration_days,channel_id,created_at) VALUES(?,?,?,?,?,?,?,?,?)",(oid,str(i.guild.id),str(i.user.id),key,plan["price"],str(plan["role"]),plan["days"],str(ch.id),_now().isoformat())); c.commit(); c.close()
-  em=discord.Embed(title="Seu carrinho Seller",description=f"Plano: **{plan['name']}**\nValor: **R$ {plan['price']:.2f}**\n\nClique em Gerar PIX e informe seu e-mail.\n\nNão há reembolso após a compra.",color=0x5865F2)
+  em=discord.Embed(title="Seu carrinho Seller",description=f"Plano: **{plan['name']}**\nValor: **R$ {plan['price']:.2f}**\n\nClique em **Gerar PIX** para receber o QR Code ou o código copia e cola.\n\nNão há reembolso após a compra.",color=0x5865F2)
   await ch.send(content=i.user.mention,embed=em,view=SellerCartView(oid))
   await i.response.send_message("Carrinho privado criado: "+ch.mention,ephemeral=True)
 
