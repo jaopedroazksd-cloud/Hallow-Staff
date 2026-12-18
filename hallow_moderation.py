@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 import discord
 from discord import app_commands
 
-from util import DB_PATH
+from util import DB_PATH, is_kaito_owner
 
 
 COR_MOD = 0xE83F59
@@ -356,7 +356,7 @@ async def modhistorico(interaction: discord.Interaction, usuario: discord.User):
     if not interaction.guild:
         await interaction.response.send_message("Este comando só pode ser usado em um servidor.", ephemeral=False)
         return
-    if not (interaction.user.guild_permissions.moderate_members or interaction.user.guild_permissions.ban_members or interaction.user.guild_permissions.kick_members or interaction.user.guild_permissions.administrator):
+    if not (is_kaito_owner(interaction.user) or interaction.user.guild_permissions.moderate_members or interaction.user.guild_permissions.ban_members or interaction.user.guild_permissions.kick_members or interaction.user.guild_permissions.administrator):
         await interaction.response.send_message(view=_v2("Acesso negado", "Você precisa de uma permissão de moderação para consultar dossiês.", COR_ERRO), ephemeral=False)
         return
     with sqlite3.connect(DB_PATH, timeout=10) as con:
@@ -399,7 +399,7 @@ async def ban_teste(interaction: discord.Interaction):
     if not interaction.guild:
         await interaction.response.send_message("Este comando só pode ser usado em um servidor.", ephemeral=False)
         return
-    if not (interaction.user.guild_permissions.ban_members or interaction.user.guild_permissions.administrator):
+    if not (is_kaito_owner(interaction.user) or interaction.user.guild_permissions.ban_members or interaction.user.guild_permissions.administrator):
         await interaction.response.send_message(
             view=_v2("Acesso negado", "Você precisa da permissão **Banir membros** para testar esta notificação.", COR_ERRO),
             ephemeral=False,
@@ -554,7 +554,7 @@ async def process_moderation_prefix(message: discord.Message) -> bool:
     if permission_for and not getattr(actor.guild_permissions, permission_for, False):
         await message.reply("❌ Você não possui a permissão necessária para essa ação.", mention_author=False)
         return True
-    if command == "modhistorico" and not (actor.guild_permissions.moderate_members or actor.guild_permissions.ban_members or actor.guild_permissions.kick_members or actor.guild_permissions.administrator):
+    if command == "modhistorico" and not (is_kaito_owner(actor) or actor.guild_permissions.moderate_members or actor.guild_permissions.ban_members or actor.guild_permissions.kick_members or actor.guild_permissions.administrator):
         await message.reply("❌ Você precisa de uma permissão de moderação para consultar dossiês.", mention_author=False)
         return True
 
