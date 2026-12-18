@@ -1247,10 +1247,13 @@ async def close_ticket_process(interaction, reason):
             f"<a:setaAnimada:1580638090119086170> **Assumido por:** {assigned.mention if assigned else 'Não assumido'}\n"
             f"<a:setaAnimada:1580638090119086170> **Fechado por:** {interaction.user.mention}\n"
             f"<a:setaAnimada:1580638090119086170> **Categoria:** `{ticket_category_name}`\n"
-            "-# <:genesisPrancheta:1580638099543822407> O registro completo da conversa está no botão abaixo.\n"
-            f"-# <:emoji_197:1583252108876976159> {guild.name} • <t:{stamp}:f>"
+            "-# <:genesisPrancheta:1580638099543822407> O registro completo da conversa está no botão abaixo."
         )
         embed = discord.Embed(description=desc[:4000], color=0xFFFFFF)
+        embed.set_footer(
+            text=f"{guild.name} • <t:{stamp}:f>",
+            icon_url=guild.icon.url if guild.icon else None
+        )
         try:
             opener_mention = f"<@{row[1]}>"
             sent = await log.send(content=opener_mention, embed=embed, file=transcript,
