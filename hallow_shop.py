@@ -81,15 +81,21 @@ async def loja(interaction: discord.Interaction):
         return
     tax = float(tax_row[0]) if tax_row else 0
     grouped = {}
+    category_images = {}
     for item_id, name, description, price, stock, category, luxury_only, upkeep, image_url in rows:
         icon = {"Carros":"🚘","Imóveis":"🏠","Ilhas":"🏝️","Empresas":"🏢","Comidas":"🍔","Luxo":"💎"}.get(category,"🛍️")
         stock_text = "Ilimitado" if stock < 0 else ("Esgotado" if stock == 0 else str(stock))
         lock = " • 🔒 **Magnata**" if luxury_only else ""
         expense = f"\n🧾 Manutenção diária: **{upkeep:,} {COIN}**" if upkeep else ""
+        if image_url and image_url.startswith(('https://', 'http://')) and category not in category_images:
+            category_images[category] = image_url
         grouped.setdefault(category, []).append(f"**#{item_id} {icon} {discord.utils.escape_markdown(name)}** — **{price:,} {COIN}**{lock}\n{description or 'Sem descrição.'}\n📦 Estoque: {stock_text}{expense}")
     embeds = []
     for category, products in grouped.items():
-        embeds.append(discord.Embed(title=category, description="\n\n".join(products)[:4000], color=0x42C6A5))
+        category_embed = discord.Embed(title=category, description="\n\n".join(products)[:4000], color=0x42C6A5)
+        if category in category_images:
+            category_embed.set_image(url=category_images[category])
+        embeds.append(category_embed)
     embeds[0].title = f"🛍️ Loja Kaito • {interaction.guild.name} — {embeds[0].title}"
     embeds[0].set_footer(text=f"Imposto: {tax:g}% • itens exclusivos exigem cargo configurado • /comprar")
     await interaction.response.send_message(embeds=embeds[:10], ephemeral=True)
