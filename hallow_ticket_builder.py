@@ -1528,7 +1528,6 @@ async def ticket_builder(interaction):
 
 @app_commands.command(name='ticket_importar', description='Importa um modelo completo de ticket de um arquivo JSON')
 @app_commands.describe(arquivo='Arquivo .json exportado pelo Hallow Tickets')
-@app_commands.default_permissions(manage_guild=True)
 async def ticket_importar(interaction: discord.Interaction, arquivo: discord.Attachment):
     if not is_admin(interaction):
         await interaction.response.send_message('Você precisa de Gerenciar servidor para importar tickets.', ephemeral=True)
