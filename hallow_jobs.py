@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 
 import discord
 from discord import app_commands
-from util import DB_PATH
+from util import DB_PATH, is_kaito_owner
 
 COIN = "<a:coin_1:1550060574740578388>"
 PAY_INTERVAL = 8 * 60 * 60
@@ -212,10 +212,11 @@ class EmployeeView(discord.ui.View):
             await interaction.response.send_message("Você não possui emprego ativo.",ephemeral=True)
 
 @app_commands.command(name="funcionarios",description="Lista os funcionários das empresas Kaito")
-@app_commands.default_permissions(manage_guild=True)
 async def funcionarios(interaction):
     if interaction.guild is None:
         await interaction.response.send_message("Use no servidor.",ephemeral=True); return
+    if not (is_kaito_owner(interaction.user) or interaction.user.guild_permissions.manage_guild or interaction.user.guild_permissions.administrator):
+        await interaction.response.send_message("Você precisa de Gerenciar servidor para consultar os funcionários.",ephemeral=True); return
     init_jobs()
     with _db() as con:
         rows=con.execute("SELECT user_id,job_index,company_key,salary FROM kaito_job_employees WHERE guild_id=? AND active=1 ORDER BY salary DESC LIMIT 25",(str(interaction.guild.id),)).fetchall()
