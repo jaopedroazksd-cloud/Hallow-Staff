@@ -21,6 +21,7 @@ from hallow_economy import economy_commands
 from hallow_shop import shop_commands
 from hallow_jobs import job_commands, payroll_loop, register_job_views
 from hallow_imagegen import image_commands
+from hallow_emoji import emoji_commands
 from hallow_ticket_builder import ticket_builder_commands, register_ticket_views
 from hallow_middleman import middleman_commands, register_middleman_views
 from hallow_partnerships import partnership_commands
@@ -1033,7 +1034,7 @@ async def config_resetar(interaction: discord.Interaction):
 
 
 
-COMANDOS = [config, *server_config_commands(), staff, aviso, avisos, remover_aviso, zerar_avisos, demitir, help_hallow] + COMANDOS_EXTRAS + feature_commands() + ticket_builder_commands() + middleman_commands() + partnership_commands() + ping_limiter_commands() + moderation_commands() + automsg_commands() + analytics_commands() + community_commands() + economy_commands() + job_commands() + shop_commands() + image_commands()
+COMANDOS = [config, *server_config_commands(), staff, aviso, avisos, remover_aviso, zerar_avisos, demitir, help_hallow] + COMANDOS_EXTRAS + feature_commands() + ticket_builder_commands() + middleman_commands() + partnership_commands() + ping_limiter_commands() + moderation_commands() + automsg_commands() + analytics_commands() + community_commands() + economy_commands() + job_commands() + shop_commands() + emoji_commands() + image_commands()
 
 
 # ============================================================
