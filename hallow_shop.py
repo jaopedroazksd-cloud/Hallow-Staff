@@ -358,6 +358,120 @@ async def loja_vendas(interaction: discord.Interaction, limite: app_commands.Ran
     await interaction.response.send_message(embed=embed, ephemeral=True)
 
 
+
+
+@app_commands.command(name="loja_cargo_config", description="Define o cargo que pode comprar itens exclusivos")
+@app_commands.describe(cargo="Cargo de acesso aos itens exclusivos, como Magnata")
+@app_commands.default_permissions(manage_guild=True)
+async def loja_cargo_config(interaction: discord.Interaction, cargo: discord.Role):
+    if not _admin(interaction):
+        await interaction.response.send_message("Somente administradores podem configurar.", ephemeral=True)
+        return
+    init_shop()
+    with _db() as con:
+        con.execute("INSERT INTO kaito_shop_settings(guild_id,luxury_role_id) VALUES (?,?) ON CONFLICT(guild_id) DO UPDATE SET luxury_role_id=excluded.luxury_role_id", (str(interaction.guild.id), str(cargo.id)))
+    await interaction.response.send_message(f"🔐 Cargo exclusivo configurado: {cargo.mention}. Use exclusivo_magnata ao cadastrar itens restritos.", ephemeral=True)
+
+
+@app_commands.command(name="loja_catalogo_inicial", description="Carrega carros, imóveis, ilhas, empresas, comidas e luxo")
+@app_commands.default_permissions(manage_guild=True)
+async def loja_catalogo_inicial(interaction: discord.Interaction):
+    if not _admin(interaction):
+        await interaction.response.send_message("Somente administradores podem carregar o catálogo.", ephemeral=True)
+        return
+    init_shop()
+    products = [
+        ("BMW M3 Competition","Carros",180000,"Esportivo alemão; desempenho e presença.",900,0),
+        ("BMW M4 Competition","Carros",220000,"Cupê esportivo de alto desempenho.",1100,0),
+        ("BMW M5","Carros",280000,"Sedã esportivo de luxo.",1400,1),
+        ("BMW X6 M","Carros",310000,"SUV esportivo premium.",1550,1),
+        ("Audi A3 Sedan","Carros",125000,"Sedã compacto premium.",600,0),
+        ("Audi A5 Sportback","Carros",190000,"Design esportivo e conforto.",950,0),
+        ("Audi RS5","Carros",295000,"Esportivo de alto desempenho.",1450,1),
+        ("Audi RSQ8","Carros",360000,"SUV de luxo e alta performance.",1800,1),
+        ("Mercedes-Benz C300","Carros",175000,"Sedã executivo.",850,0),
+        ("Mercedes-AMG C63","Carros",330000,"Esportivo AMG exclusivo.",1650,1),
+        ("Porsche 911 Carrera","Carros",480000,"Ícone esportivo da Porsche.",2400,1),
+        ("Lamborghini Huracán","Carros",950000,"Superesportivo italiano.",4800,1),
+        ("Casa moderna","Imóveis",250000,"Casa com garagem e área gourmet.",700,0),
+        ("Apartamento de luxo","Imóveis",420000,"Apartamento amplo em região nobre.",1100,1),
+        ("Mansão cinematográfica","Imóveis",1800000,"Piscina, cinema e heliponto.",6500,1),
+        ("Cobertura duplex","Imóveis",900000,"Cobertura com vista panorâmica.",3200,1),
+        ("Terreno rural","Ilhas",90000,"Terreno para construir sua propriedade.",180,0),
+        ("Ilha particular","Ilhas",3500000,"Ilha privada com praia e casa principal.",12000,1),
+        ("Fazenda produtiva","Ilhas",780000,"Fazenda com área de produção.",2200,0),
+        ("Lanchonete","Empresas",180000,"Pequeno negócio para empreender.",500,0),
+        ("Restaurante premium","Empresas",650000,"Restaurante completo.",2400,1),
+        ("Posto de combustível","Empresas",1100000,"Negócio de grande circulação.",4000,1),
+        ("Empresa de tecnologia","Empresas",2400000,"Empresa de tecnologia de alto valor.",7500,1),
+        ("Hambúrguer artesanal","Comidas",450,"Um hambúrguer caprichado.",0,0),
+        ("Pizza família","Comidas",900,"Pizza para compartilhar.",0,0),
+        ("Combo premium","Comidas",1500,"Lanche especial com bebida.",0,0),
+        ("Iate particular","Luxo",2200000,"Iate de luxo para passeios.",9500,1),
+        ("Jato executivo","Luxo",8500000,"Aeronave executiva particular.",28000,1),
+        ("Relógio de diamantes","Luxo",380000,"Relógio de coleção.",0,1),
+    ]
+    gid = str(interaction.guild.id)
+    added = 0
+    with _db() as con:
+        for name, category, price, desc, upkeep, exclusive in products:
+            cur = con.execute("""INSERT OR IGNORE INTO kaito_shop_items
+                (guild_id,name,description,price,stock,created_at,category,luxury_only,upkeep)
+                VALUES (?,?,?,?,?,?,?,?,?)""",
+                (gid,name,desc,price,-1,datetime.now(timezone.utc).isoformat(),category,exclusive,upkeep))
+            added += cur.rowcount
+    await interaction.response.send_message(f"🛍️ Catálogo carregado: {added} novos produtos em 6 categorias. Configure o cargo com /loja_cargo_config.", ephemeral=True)
+
+
+@app_commands.command(name="despesas", description="Mostra a manutenção diária dos bens que você possui")
+async def despesas(interaction: discord.Interaction):
+    if interaction.guild is None:
+        await interaction.response.send_message("Use no servidor.", ephemeral=True)
+        return
+    init_shop()
+    with _db() as con:
+        rows = con.execute("""SELECT i.name,v.quantity,i.upkeep FROM kaito_inventory v
+            JOIN kaito_shop_items i ON i.id=v.item_id AND i.guild_id=v.guild_id
+            WHERE v.guild_id=? AND v.user_id=? AND v.quantity>0 AND i.upkeep>0
+            ORDER BY i.upkeep DESC""",(str(interaction.guild.id),str(interaction.user.id))).fetchall()
+    if not rows:
+        await interaction.response.send_message("🧾 Você não possui bens com manutenção diária.", ephemeral=True)
+        return
+    total = sum(qty * upkeep for _,qty,upkeep in rows)
+    lines = [f"• **{name}** × {qty} — **{qty*upkeep:,} {COIN}/dia**" for name,qty,upkeep in rows]
+    embed = discord.Embed(title="🧾 Despesas dos seus bens",description="\n".join(lines)[:3800],color=0xE6A23C)
+    embed.add_field(name="Por dia",value=f"**{total:,} {COIN}**",inline=True)
+    embed.add_field(name="Por 7 dias",value=f"**{total*7:,} {COIN}**",inline=True)
+    embed.add_field(name="Por 30 dias",value=f"**{total*30:,} {COIN}**",inline=True)
+    embed.set_footer(text="Estimativa; nenhum valor é descontado automaticamente.")
+    await interaction.response.send_message(embed=embed,ephemeral=True)
+
+
+@app_commands.command(name="despesas_pagar", description="Paga um dia de manutenção dos seus bens")
+async def despesas_pagar(interaction: discord.Interaction):
+    if interaction.guild is None:
+        await interaction.response.send_message("Use no servidor.",ephemeral=True)
+        return
+    init_shop()
+    gid,uid = str(interaction.guild.id),str(interaction.user.id)
+    with _db() as con:
+        con.execute("BEGIN IMMEDIATE")
+        rows = con.execute("""SELECT v.quantity,i.upkeep FROM kaito_inventory v
+            JOIN kaito_shop_items i ON i.id=v.item_id AND i.guild_id=v.guild_id
+            WHERE v.guild_id=? AND v.user_id=? AND v.quantity>0 AND i.upkeep>0""",(gid,uid)).fetchall()
+        total = sum(q*u for q,u in rows)
+        if total <= 0:
+            await interaction.response.send_message("Você não tem manutenção para pagar.",ephemeral=True)
+            return
+        wallet,bank,_,_ = _wallet(con,gid,uid)
+        if wallet < total:
+            await interaction.response.send_message(f"Saldo insuficiente. Despesa diária: {total:,} {COIN}; carteira: {wallet:,}.",ephemeral=True)
+            return
+        con.execute("UPDATE kaito_wallets SET wallet=wallet-? WHERE guild_id=? AND user_id=?",(total,gid,uid))
+        _tx(con,gid,uid,None,"property_upkeep",total,0,"Pagamento de manutenção diária")
+    await interaction.response.send_message(f"✅ Um dia de manutenção pago: **{total:,} {COIN}**.",ephemeral=True)
+
+
 def shop_commands():
     init_shop()
-    return [loja, comprar, inventario, loja_adicionar, loja_editar, loja_remover, loja_config, loja_vendas]
+    return [loja, comprar, inventario, loja_adicionar, loja_editar, loja_remover, loja_config, loja_vendas, loja_cargo_config, loja_catalogo_inicial, despesas, despesas_pagar]
