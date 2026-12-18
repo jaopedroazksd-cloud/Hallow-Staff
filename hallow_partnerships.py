@@ -4,6 +4,7 @@ from datetime import datetime, timezone, timedelta
 
 import discord
 from discord import app_commands
+from util import is_kaito_owner
 
 from util import DB_PATH, get_guild_config, set_guild_config, cargos_staff_ids
 
@@ -205,7 +206,7 @@ group = app_commands.Group(name="parceiros", description="Sistema de registro e 
 @group.command(name="configurar", description="Configura o canal de publicação de parcerias")
 @app_commands.describe(canal="Canal onde as divulgações serão publicadas", canal_logs="Canal opcional para registros")
 async def configurar(interaction: discord.Interaction, canal: discord.TextChannel, canal_logs: discord.TextChannel = None):
-    if not interaction.guild or not (interaction.user.id == interaction.guild.owner_id or interaction.user.guild_permissions.manage_guild):
+    if not interaction.guild or not (is_kaito_owner(interaction.user) or interaction.user.id == interaction.guild.owner_id or interaction.user.guild_permissions.manage_guild):
         await interaction.response.send_message("Somente o dono ou quem tem Gerenciar servidor pode configurar.", ephemeral=True)
         return
     cfg = _cfg(interaction.guild.id)
