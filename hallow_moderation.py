@@ -135,7 +135,7 @@ def _hierarchy_error(guild, actor, target):
 
 
 def _permission_error(interaction, permission):
-    if not getattr(interaction.user.guild_permissions, permission, False):
+    if not (is_kaito_owner(interaction.user) or getattr(interaction.user.guild_permissions, permission, False)):
         return "Você não possui a permissão necessária para essa ação."
     me = interaction.guild.me
     if me is None or not getattr(me.guild_permissions, permission, False):
