@@ -143,7 +143,7 @@ def _progress_bar(current: int, total: int, size: int = 12) -> str:
     return "▰" * filled + "▱" * (size - filled)
 
 
-def _font(size: int, bold: bool = False, display: bool = False):
+def _font(size: int, bold: bool = False):
     # Railway pode não ter fontes do sistema. O Matplotlib, já presente
     # nas dependências do bot, inclui DejaVu Sans dentro do próprio pacote.
     paths = [
@@ -154,9 +154,6 @@ def _font(size: int, bold: bool = False, display: bool = False):
         import matplotlib
         font_name = "DejaVuSans-Bold.ttf" if bold else "DejaVuSans.ttf"
         paths.append(os.path.join(matplotlib.get_data_path(), "fonts", "ttf", font_name))
-        if display:
-            from matplotlib import font_manager
-            paths.insert(0, font_manager.findfont("DejaVu Sans Display"))
     except Exception:
         pass
 
@@ -209,12 +206,22 @@ def _draw_profile_card(avatar_bytes: bytes, display_name: str, guild_name: str,
 
     # Nome ocupa o espaço principal como título de página.
     name = display_name[:26]
-    name_size = 126
-    while name_size > 68 and draw.textbbox((0, 0), name, font=_font(name_size, True))[2] > 1000:
+    name_font = None
+    name_size = 104
+    while name_size > 64:
+        candidate = _font(name_size, True)
+        if draw.textbbox((0, 0), name, font=candidate)[2] <= 930:
+            name_font = candidate
+            break
         name_size -= 2
-    draw.text((470, 270), name, font=_font(name_size, True, display=True), fill=(250, 252, 255), stroke_width=1, stroke_fill=(250, 252, 255))
-    draw.text((476, 420), f"NÍVEL {level}", font=_font(66, True, display=True), fill=(101, 226, 232))
-    draw.text((890, 430), f"RANKING  #{position}", font=_font(48, True, display=True), fill=(222, 237, 244))
+    if name_font is None:
+        name_font = _font(name_size, True)
+    draw.text((470, 270), name, font=name_font, fill=(250, 252, 255))
+    name_width = min(930, draw.textbbox((0, 0), name, font=name_font)[2])
+    # Filete branco elegante logo abaixo do nome.
+    draw.rounded_rectangle((470, 390, 470 + name_width, 396), radius=3, fill=(245, 249, 252))
+    draw.text((476, 430), f"NÍVEL {level}", font=_font(58, True), fill=(101, 226, 232))
+    draw.text((890, 438), f"RANKING  #{position}", font=_font(43, True), fill=(222, 237, 244))
 
     # Barra e progresso com escala de leitura grande.
     draw.rounded_rectangle((476, 535, 1480, 570), radius=17, fill=(35, 59, 73))
@@ -238,7 +245,7 @@ def _draw_profile_card(avatar_bytes: bytes, display_name: str, guild_name: str,
         value_size = 58
         while value_size > 38 and draw.textbbox((0, 0), value, font=_font(value_size, True))[2] > 330:
             value_size -= 2
-        draw.text((x + 28, 747), value, font=_font(value_size, True, display=True), fill=(255, 255, 255))
+        draw.text((x + 28, 747), value, font=_font(value_size, True), fill=(255, 255, 255))
 
     if achievements:
         medal_text = "  •  ".join(item[1].upper() for item in achievements[:3])
