@@ -1242,14 +1242,14 @@ async def close_ticket_process(interaction, reason):
         opener_name = opener.name if opener else f"ID {row[1]}"
         stamp = int(datetime.now(timezone.utc).timestamp())
         desc = (
-            "### <:genesisTicket:1580638096490364938> Ticket encerrado\n"
+            "### <:genesisticket:1583243870064345260> Ticket encerrado\n"
             "-# Logs › Tickets\n"
-            f"{ticket_arrow} **Canal:** <:channelGenesis:1580638127112978525> `{ticket_category_name}・{channel.name}・{channel.id}`\n"
+            f"{ticket_arrow} **Canal:** <:channelgenesis:1583255194068852758> `{ticket_category_name}・{channel.name}・{channel.id}`\n"
             f"{ticket_arrow} **Aberto por:** <@{row[1]}> (`{opener_name}`)\n"
             f"{ticket_arrow} **Assumido por:** {assigned.mention if assigned else 'Não assumido'}\n"
             f"{ticket_arrow} **Fechado por:** {interaction.user.mention}\n"
             f"{ticket_arrow} **Categoria:** `{ticket_category_name}`\n"
-            "-# <:genesisPrancheta:1580638099543822407> O registro completo da conversa está no botão abaixo."
+            "-# <:genesisprancheta:1583244041368371332> O registro completo da conversa está no botão abaixo."
         )
         embed = discord.Embed(description=desc[:4000], color=0xFFFFFF)
         embed.set_footer(
