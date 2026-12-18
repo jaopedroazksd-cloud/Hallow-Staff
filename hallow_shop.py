@@ -69,7 +69,7 @@ async def loja(interaction: discord.Interaction):
     init_shop()
     with _db() as con:
         rows = con.execute(
-            "SELECT id,name,description,price,stock FROM kaito_shop_items WHERE guild_id=? AND active=1 ORDER BY id LIMIT 20",
+            "SELECT id,name,description,price,stock,category,luxury_only,upkeep,image_url FROM kaito_shop_items WHERE guild_id=? AND active=1 ORDER BY category,id LIMIT 50",
             (str(interaction.guild.id),)
         ).fetchall()
         tax_row = con.execute(
@@ -80,20 +80,19 @@ async def loja(interaction: discord.Interaction):
         await interaction.response.send_message("🛍️ A Loja Kaito ainda não tem produtos cadastrados.", ephemeral=True)
         return
     tax = float(tax_row[0]) if tax_row else 0
-    lines = []
-    for item_id, name, description, price, stock in rows:
+    grouped = {}
+    for item_id, name, description, price, stock, category, luxury_only, upkeep, image_url in rows:
+        icon = {"Carros":"🚘","Imóveis":"🏠","Ilhas":"🏝️","Empresas":"🏢","Comidas":"🍔","Luxo":"💎"}.get(category,"🛍️")
         stock_text = "Ilimitado" if stock < 0 else ("Esgotado" if stock == 0 else str(stock))
-        lines.append(
-            f"**#{item_id} • {discord.utils.escape_markdown(name)}** — **{price:,} {COIN}**\n"
-            f"{description or 'Sem descrição.'}\nEstoque: {stock_text}"
-        )
-    embed = discord.Embed(
-        title=f"🛍️ Loja Kaito • {interaction.guild.name}",
-        description="\n\n".join(lines)[:4000],
-        color=0x42C6A5
-    )
-    embed.set_footer(text=f"Imposto sobre compras: {tax:g}% • Use /comprar para adquirir um item")
-    await interaction.response.send_message(embed=embed, ephemeral=True)
+        lock = " • 🔒 **Magnata**" if luxury_only else ""
+        expense = f"\n🧾 Manutenção diária: **{upkeep:,} {COIN}**" if upkeep else ""
+        grouped.setdefault(category, []).append(f"**#{item_id} {icon} {discord.utils.escape_markdown(name)}** — **{price:,} {COIN}**{lock}\n{description or 'Sem descrição.'}\n📦 Estoque: {stock_text}{expense}")
+    embeds = []
+    for category, products in grouped.items():
+        embeds.append(discord.Embed(title=category, description="\n\n".join(products)[:4000], color=0x42C6A5))
+    embeds[0].title = f"🛍️ Loja Kaito • {interaction.guild.name} — {embeds[0].title}"
+    embeds[0].set_footer(text=f"Imposto: {tax:g}% • itens exclusivos exigem cargo configurado • /comprar")
+    await interaction.response.send_message(embeds=embeds[:10], ephemeral=True)
 
 
 async def _item_autocomplete(interaction: discord.Interaction, current: str):
