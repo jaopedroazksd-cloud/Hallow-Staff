@@ -16,42 +16,62 @@ def renderizar_mesa(jogadores, dealer, estado, jogador_atual=None):
     draw = ImageDraw.Draw(camada)
 
     def fonte(tamanho, negrito=False):
-        caminhos = [
-            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if negrito else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-            "/usr/share/fonts/truetype/liberation2/LiberationSans-Bold.ttf" if negrito else "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf",
-        ]
-        for caminho in caminhos:
-            try:
-                return ImageFont.truetype(caminho, tamanho)
-            except OSError:
-                pass
-        return ImageFont.load_default()
+        # Matplotlib já é dependência do bot e inclui DejaVuSans no próprio pacote.
+        # Não usar ImageFont.load_default(): no Railway ela fica minúscula.
+        from matplotlib import get_data_path
+        nome = "DejaVuSans-Bold.ttf" if negrito else "DejaVuSans.ttf"
+        caminho = Path(get_data_path()) / "fonts" / "ttf" / nome
+        return ImageFont.truetype(str(caminho), tamanho)
 
-    f_titulo = fonte(38, True)
-    f_secao = fonte(34, True)
-    f_nome = fonte(30, True)
-    f_status = fonte(27, True)
-    f_pontos = fonte(38, True)
-    f_carta = fonte(34, True)
-    f_naipe = fonte(30, True)
-    f_info = fonte(24)
+    f_titulo = fonte(42, True)
+    f_secao = fonte(38, True)
+    f_nome = fonte(34, True)
+    f_status = fonte(30, True)
+    f_pontos = fonte(44, True)
+    f_carta = fonte(42, True)
+    f_info = fonte(27, True)
 
     def painel(box, fill=(13, 7, 25, 232), outline=(183, 75, 255, 255), largura=5):
         draw.rounded_rectangle(box, radius=28, fill=fill, outline=outline, width=largura)
+
+    def desenhar_naipe(cx, cy, naipe, tamanho, cor):
+        # Naipes vetoriais: não dependem de emoji, fonte ou suporte Unicode.
+        n = naipe.replace("️", "")
+        if n == "♥":
+            r = tamanho // 3
+            draw.ellipse((cx-r, cy-r, cx+r, cy+r), fill=cor)
+            draw.ellipse((cx, cy-r, cx+2*r, cy+r), fill=cor)
+            draw.polygon([(cx-r, cy), (cx+2*r, cy), (cx+r//2, cy+2*r)], fill=cor)
+        elif n == "♦":
+            draw.polygon([(cx, cy-tamanho), (cx+tamanho//2, cy), (cx, cy+tamanho), (cx-tamanho//2, cy)], fill=cor)
+        elif n == "♠":
+            r = tamanho // 3
+            draw.ellipse((cx-r, cy-r, cx+r, cy+r), fill=cor)
+            draw.ellipse((cx, cy-r, cx+2*r, cy+r), fill=cor)
+            draw.polygon([(cx-r, cy), (cx+2*r, cy), (cx+r//2, cy-tamanho)], fill=cor)
+            draw.polygon([(cx+r//2, cy), (cx-r//3, cy+tamanho), (cx+r, cy+tamanho)], fill=cor)
+        else:  # paus
+            r = tamanho // 3
+            draw.ellipse((cx-r, cy-r, cx+r, cy+r), fill=cor)
+            draw.ellipse((cx, cy-r, cx+2*r, cy+r), fill=cor)
+            draw.ellipse((cx-r//2, cy-2*r, cx+r, cy), fill=cor)
+            draw.polygon([(cx, cy), (cx-r//3, cy+tamanho), (cx+r, cy+tamanho)], fill=cor)
 
     def carta(x, y, nome, naipe, largura=76, altura=108, escondida=False):
         if escondida:
             draw.rounded_rectangle((x, y, x + largura, y + altura), radius=12,
                                    fill=(39, 12, 68, 255), outline=(201, 112, 255, 255), width=5)
-            draw.text((x + 17, y + 26), "♛", font=f_carta, fill=(214, 155, 255, 255))
+            draw.text((x + 14, y + 15), "K", font=f_carta, fill=(214, 155, 255, 255))
+            desenhar_naipe(x + largura//2, y + 76, "♦", 17, (214, 155, 255, 255))
             return
-        vermelho = naipe in ("♥️", "♦️", "♥", "♦")
+        n = naipe.replace("️", "")
+        vermelho = n in ("♥", "♦")
         cor = (205, 35, 65, 255) if vermelho else (25, 20, 35, 255)
         draw.rounded_rectangle((x, y, x + largura, y + altura), radius=12,
-                               fill=(252, 250, 255, 255), outline=(210, 185, 230, 255), width=3)
-        simbolo = naipe.replace("️", "")
-        draw.text((x + 9, y + 5), str(nome), font=f_carta, fill=cor)
-        draw.text((x + 9, y + 51), simbolo, font=f_naipe, fill=cor)
+                               fill=(255, 254, 255, 255), outline=(210, 185, 230, 255), width=3)
+        # Valor grande no canto e naipe central grande, como cartas reais.
+        draw.text((x + 8, y + 4), str(nome), font=f_carta, fill=cor, stroke_width=0)
+        desenhar_naipe(x + largura//2, y + 75, n, 20, cor)
 
     # Cabeçalho
     draw.rounded_rectangle((36, 22, 1500, 106), radius=28,
