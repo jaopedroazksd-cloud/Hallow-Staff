@@ -159,41 +159,41 @@ def _draw_profile_card(avatar_bytes: bytes, display_name: str, guild_name: str,
                        level: int, position: int, xp: int, messages: int,
                        progress: int, needed: int, achievements: list):
     width, height = 1200, 600
-    image = Image.new("RGB", (width, height), (12, 13, 19))
+    image = Image.new("RGB", (width, height), (7, 13, 20))
     pixels = image.load()
     for x in range(width):
         blend = x / width
         for y in range(height):
             glow = max(0, 1 - (((x - 1080) / 520) ** 2 + ((y - 40) / 420) ** 2))
             pixels[x, y] = (
-                int(12 + 20 * blend + 42 * glow),
-                int(13 + 2 * blend + 5 * glow),
-                int(19 + 7 * blend + 8 * glow),
+                int(7 + 8 * blend + 12 * glow),
+                int(13 + 18 * blend + 42 * glow),
+                int(20 + 28 * blend + 54 * glow),
             )
 
     draw = ImageDraw.Draw(image)
-    draw.rounded_rectangle((24, 24, width - 24, height - 24), radius=32, outline=(104, 39, 52), width=2)
-    draw.rounded_rectangle((52, 52, width - 52, 548), radius=26, fill=(19, 20, 29), outline=(48, 34, 43), width=2)
-    draw.text((88, 78), "HALLOW  /  COMMUNITY PROFILE", font=_font(22, True), fill=(238, 83, 107))
-    draw.text((88, 116), guild_name[:42], font=_font(20), fill=(154, 157, 171))
+    draw.rounded_rectangle((24, 24, width - 24, height - 24), radius=32, outline=(58, 139, 157), width=2)
+    draw.rounded_rectangle((52, 52, width - 52, 548), radius=26, fill=(14, 25, 35), outline=(39, 77, 91), width=2)
+    draw.text((88, 78), "HALLOW  /  COMMUNITY PROFILE", font=_font(22, True), fill=(117, 225, 231))
+    draw.text((88, 116), guild_name[:42], font=_font(20), fill=(145, 177, 190))
 
     avatar = Image.open(io.BytesIO(avatar_bytes)).convert("RGBA").resize((190, 190))
     mask = Image.new("L", (190, 190), 0)
     ImageDraw.Draw(mask).ellipse((0, 0, 189, 189), fill=255)
-    draw.ellipse((78, 180, 288, 390), fill=(170, 47, 70), outline=(255, 112, 132), width=5)
+    draw.ellipse((78, 180, 288, 390), fill=(31, 130, 151), outline=(130, 238, 237), width=5)
     image.paste(avatar, (88, 190), mask)
     draw = ImageDraw.Draw(image)
 
     name = display_name[:24]
     draw.text((330, 205), name, font=_font(46, True), fill=(248, 248, 252))
-    draw.text((334, 270), f"NIVEL {level}     |     RANKING #{position}", font=_font(23, True), fill=(238, 92, 115))
+    draw.text((334, 270), f"NIVEL {level}     |     RANKING #{position}", font=_font(23, True), fill=(110, 224, 228))
 
-    draw.rounded_rectangle((330, 330, 1085, 352), radius=11, fill=(48, 49, 61))
+    draw.rounded_rectangle((330, 330, 1085, 352), radius=11, fill=(34, 59, 72))
     ratio = min(1.0, progress / max(needed, 1))
     bar_width = int(755 * ratio)
     if bar_width:
-        draw.rounded_rectangle((330, 330, 330 + max(22, bar_width), 352), radius=11, fill=(224, 65, 91))
-    draw.text((330, 368), f"{progress:,} / {needed:,} XP para o próximo nível  •  {int(ratio * 100)}%", font=_font(19), fill=(194, 196, 207))
+        draw.rounded_rectangle((330, 330, 330 + max(22, bar_width), 352), radius=11, fill=(66, 190, 197))
+    draw.text((330, 368), f"{progress:,} / {needed:,} XP para o próximo nível  •  {int(ratio * 100)}%", font=_font(19), fill=(180, 205, 213))
 
     cards = [
         ("XP TOTAL", f"{xp:,}"),
@@ -202,13 +202,13 @@ def _draw_profile_card(avatar_bytes: bytes, display_name: str, guild_name: str,
     ]
     for i, (label, value) in enumerate(cards):
         x = 88 + i * 360
-        draw.rounded_rectangle((x, 438, x + 320, 520), radius=18, fill=(29, 30, 42), outline=(67, 43, 54), width=2)
-        draw.text((x + 22, 452), label, font=_font(16, True), fill=(157, 160, 174))
-        draw.text((x + 22, 478), value, font=_font(27, True), fill=(247, 247, 250))
+        draw.rounded_rectangle((x, 438, x + 320, 520), radius=18, fill=(21, 39, 51), outline=(49, 91, 105), width=2)
+        draw.text((x + 22, 452), label, font=_font(16, True), fill=(139, 174, 185))
+        draw.text((x + 22, 478), value, font=_font(27, True), fill=(239, 249, 250))
 
     if achievements:
         medal_text = "  •  ".join(item[1].upper() for item in achievements[:3])
-        draw.text((330, 405), f"MEDALHAS: {medal_text[:58]}", font=_font(16, True), fill=(255, 195, 126))
+        draw.text((330, 405), f"MEDALHAS: {medal_text[:58]}", font=_font(16, True), fill=(226, 204, 143))
     else:
         draw.text((330, 405), "MEDALHAS: continue participando para desbloquear", font=_font(16), fill=(157, 160, 174))
 
@@ -251,12 +251,26 @@ async def _send_profile(interaction: discord.Interaction, target: discord.Member
             level, position, xp, messages, progress, needed, achievements,
         )
         file = discord.File(card, filename="hallow-perfil.png")
+        percent = int((progress / max(needed, 1)) * 100)
+        medal_names = ", ".join(item[1] for item in achievements) if achievements else "Nenhuma ainda"
         embed = discord.Embed(
-            title=f"Perfil de {target.display_name}",
-            color=0xE83F59,
+            title=f"✦ Perfil de {target.display_name}",
+            description=(
+                f"**Sua jornada em {interaction.guild.name} continua.**\\n"
+                f"Você está no **nível {level}**, ocupa a posição **#{position}** e já acumulou **{xp:,} XP**.\\n\\n"
+                f"**Progresso para o próximo nível**\\n"
+                f"{_progress_bar(progress, needed)}  **{percent}%**\\n"
+                f"{progress:,} / {needed:,} XP\\n\\n"
+                f"**Resumo da jornada**\\n"
+                f"💬 Mensagens válidas: **{messages:,}**\\n"
+                f"🏅 Conquistas desbloqueadas: **{len(achievements)}/{len(ACHIEVEMENTS)}**\\n"
+                f"✧ Medalhas: {medal_names}\\n\\n"
+                f"*Continue participando. Cada mensagem válida aproxima você do próximo marco.*"
+            ),
+            color=0x42BFC9,
         )
         embed.set_image(url="attachment://hallow-perfil.png")
-        embed.set_footer(text=f"Hallow Community • {interaction.guild.name}")
+        embed.set_footer(text=f"HALLOW • Sistema de comunidade | {interaction.guild.name}")
         await interaction.followup.send(embed=embed, file=file, ephemeral=ephemeral)
     except Exception as error:
         print(f"[HALLOW PROFILE] Falha ao gerar cartão para {target.id}: {error}")
