@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 import discord
 from discord import app_commands
 
-from util import DB_PATH
+from util import DB_PATH, is_kaito_owner
 
 COR = 0xFFFFFF
 
@@ -560,10 +560,10 @@ class MiddlemanArrowEmojiView(discord.ui.View):
 
 
 @app_commands.command(name="middleman_emoji_seta", description="Configura a seta dos logs de suporte normal e Middleman")
-@app_commands.default_permissions(manage_guild=True)
 async def middleman_emoji_seta(interaction: discord.Interaction):
     if not interaction.guild or not (
-        interaction.user.id == interaction.guild.owner_id
+        is_kaito_owner(interaction.user)
+        or interaction.user.id == interaction.guild.owner_id
         or interaction.user.guild_permissions.manage_guild
         or interaction.user.guild_permissions.administrator
     ):
