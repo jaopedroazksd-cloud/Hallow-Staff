@@ -10,88 +10,118 @@ BG_PATH = Path(__file__).with_name("assets") / "kaito_blackjack_bg.jpg"
 
 
 def renderizar_mesa(jogadores, dealer, estado, jogador_atual=None):
-    """Renderiza o estado real da mesa sobre a arte fixa do Kaito."""
-    base = Image.open(BG_PATH).convert("RGB").resize((1024, 576))
+    """Desenha a mesa em alta resolução, com textos e cartas legíveis no Discord."""
+    base = Image.open(BG_PATH).convert("RGB").resize((1536, 864), Image.Resampling.LANCZOS)
     camada = Image.new("RGBA", base.size, (0, 0, 0, 0))
     draw = ImageDraw.Draw(camada)
-    try:
-        fonte = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 22)
-        pequena = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 16)
-        titulo = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 32)
-    except OSError:
-        fonte = pequena = titulo = ImageFont.load_default()
 
-    def painel(box, fill=(13, 7, 25, 218), outline=(174, 65, 255, 235)):
-        draw.rounded_rectangle(box, radius=18, fill=fill, outline=outline, width=3)
+    def fonte(tamanho, negrito=False):
+        caminhos = [
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if negrito else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+            "/usr/share/fonts/truetype/liberation2/LiberationSans-Bold.ttf" if negrito else "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf",
+        ]
+        for caminho in caminhos:
+            try:
+                return ImageFont.truetype(caminho, tamanho)
+            except OSError:
+                pass
+        return ImageFont.load_default()
 
-    def carta(x, y, nome, naipe, largura=48, altura=66, escondida=False):
+    f_titulo = fonte(38, True)
+    f_secao = fonte(34, True)
+    f_nome = fonte(30, True)
+    f_status = fonte(27, True)
+    f_pontos = fonte(38, True)
+    f_carta = fonte(34, True)
+    f_naipe = fonte(30, True)
+    f_info = fonte(24)
+
+    def painel(box, fill=(13, 7, 25, 232), outline=(183, 75, 255, 255), largura=5):
+        draw.rounded_rectangle(box, radius=28, fill=fill, outline=outline, width=largura)
+
+    def carta(x, y, nome, naipe, largura=76, altura=108, escondida=False):
         if escondida:
-            draw.rounded_rectangle((x, y, x + largura, y + altura), radius=7,
-                                   fill=(35, 12, 61, 255), outline=(190, 92, 255, 255), width=3)
-            draw.text((x + 12, y + 17), "♛", font=fonte, fill=(194, 107, 255, 255))
+            draw.rounded_rectangle((x, y, x + largura, y + altura), radius=12,
+                                   fill=(39, 12, 68, 255), outline=(201, 112, 255, 255), width=5)
+            draw.text((x + 17, y + 26), "♛", font=f_carta, fill=(214, 155, 255, 255))
             return
-        cor = (235, 65, 90, 255) if naipe in ("♥️", "♦️") else (24, 22, 32, 255)
-        draw.rounded_rectangle((x, y, x + largura, y + altura), radius=7,
-                               fill=(248, 246, 252, 255), outline=(194, 164, 220, 255), width=2)
-        draw.text((x + 5, y + 3), str(nome), font=pequena, fill=cor)
-        draw.text((x + 5, y + 27), naipe.replace("️", ""), font=fonte, fill=cor)
+        vermelho = naipe in ("♥️", "♦️", "♥", "♦")
+        cor = (205, 35, 65, 255) if vermelho else (25, 20, 35, 255)
+        draw.rounded_rectangle((x, y, x + largura, y + altura), radius=12,
+                               fill=(252, 250, 255, 255), outline=(210, 185, 230, 255), width=3)
+        simbolo = naipe.replace("️", "")
+        draw.text((x + 9, y + 5), str(nome), font=f_carta, fill=cor)
+        draw.text((x + 9, y + 51), simbolo, font=f_naipe, fill=cor)
 
-    draw.rounded_rectangle((24, 18, 1000, 66), radius=16, fill=(10, 5, 20, 218), outline=(160, 55, 255, 220), width=2)
-    draw.text((48, 25), "KAITO BLACKJACK", font=titulo, fill=(239, 224, 255, 255))
-    draw.text((750, 31), "MULTIPLAYER", font=pequena, fill=(202, 139, 255, 255))
+    # Cabeçalho
+    draw.rounded_rectangle((36, 22, 1500, 106), radius=28,
+                           fill=(8, 3, 18, 235), outline=(174, 58, 255, 255), width=4)
+    draw.text((70, 38), "KAITO BLACKJACK", font=f_titulo, fill=(247, 232, 255, 255))
+    draw.text((1190, 48), "MULTIPLAYER", font=f_status, fill=(211, 153, 255, 255))
 
-    painel((350, 82, 674, 202))
-    draw.text((374, 92), "DEALER", font=fonte, fill=(221, 183, 255, 255))
+    # Dealer
+    painel((445, 130, 1090, 355))
+    draw.text((485, 150), "DEALER", font=f_secao, fill=(224, 185, 255, 255))
     dealer_visivel = dealer if estado == "finalizada" else dealer[:1]
-    x = 385
-    for nome, _, naipe in dealer_visivel[:4]:
-        carta(x, 125, nome, naipe)
-        x += 55
+    x = 490
+    for nome_carta, _, naipe in dealer_visivel[:6]:
+        carta(x, 215, nome_carta, naipe)
+        x += 91
     if estado != "finalizada":
-        carta(x, 125, "", "", escondida=True)
+        carta(x, 215, "", "", escondida=True)
         total_dealer = "?"
     else:
         total_dealer = str(pontuacao(dealer))
-    draw.text((600, 146), "Pontos: " + total_dealer, font=pequena, fill=(255, 255, 255, 255))
+    draw.text((1000, 242), "PONTOS", font=f_info, fill=(240, 225, 255, 255))
+    draw.text((1010, 278), total_dealer, font=f_pontos, fill=(211, 119, 255, 255))
 
-    lista = list(jogadores.items())
-    largura_painel = 232 if len(lista) > 2 else 440
-    altura_painel = 150
-    for indice, (uid, dados) in enumerate(lista[:4]):
-        if len(lista) <= 2:
-            x0 = 72 + indice * 472
-            y0 = 340
-        else:
-            x0 = 40 + (indice % 2) * 492
-            y0 = 255 + (indice // 2) * 160
-        box = (x0, y0, x0 + largura_painel, y0 + altura_painel)
-        ativo = uid == jogador_atual and estado == "jogando"
-        painel(box, fill=(24, 8, 40, 226), outline=(202, 95, 255, 255) if ativo else (103, 53, 145, 230))
+    # Jogadores: cartões grandes e alinhados; até quatro participantes.
+    lista = list(jogadores.items())[:4]
+    if len(lista) <= 2:
+        posicoes = [(75, 535), (815, 535)]
+        painel_largura, painel_altura = 645, 270
+    else:
+        posicoes = [(65, 390), (805, 390), (65, 625), (805, 625)]
+        painel_largura, painel_altura = 665, 215
+
+    for indice, (uid, dados) in enumerate(lista):
+        x0, y0 = posicoes[indice]
         total = pontuacao(dados["cartas"])
-        nome = str(dados["nome"])[:20]
-        draw.text((x0 + 14, y0 + 10), nome, font=pequena, fill=(255, 255, 255, 255))
-        draw.text((x0 + largura_painel - 84, y0 + 10), str(total), font=fonte, fill=(214, 157, 255, 255))
+        ativo = uid == jogador_atual and estado == "jogando"
+        painel((x0, y0, x0 + painel_largura, y0 + painel_altura),
+               fill=(18, 5, 32, 238),
+               outline=(220, 111, 255, 255) if ativo else (132, 65, 178, 245),
+               largura=6 if ativo else 4)
+        nome = str(dados["nome"])[:22]
+        draw.text((x0 + 28, y0 + 18), nome, font=f_nome, fill=(255, 250, 255, 255))
+        draw.text((x0 + painel_largura - 145, y0 + 18), str(total), font=f_pontos,
+                  fill=(220, 160, 255, 255))
         if estado == "finalizada":
             status = dados.get("resultado") or "Finalizado"
         elif dados.get("parou"):
             status = "Estourou" if total > 21 else "Parou"
         else:
-            status = "SUA VEZ" if ativo else "Aguardando"
-        draw.text((x0 + 14, y0 + 38), status[:18], font=pequena,
-                  fill=(104, 255, 166, 255) if ativo else (213, 190, 232, 255))
-        card_x = x0 + 14
-        card_y = y0 + 68
-        for nome_carta, _, naipe in dados["cartas"][:5]:
-            carta(card_x, card_y, nome_carta, naipe, largura=34, altura=48)
-            card_x += 39
+            status = "SUA VEZ!" if ativo else "Aguardando"
+        draw.text((x0 + 28, y0 + 65), status[:22], font=f_status,
+                  fill=(100, 255, 165, 255) if ativo else (220, 194, 242, 255))
+        card_x = x0 + 28
+        card_y = y0 + (112 if len(lista) <= 2 else 105)
+        card_w, card_h = (66, 94) if len(lista) <= 2 else (58, 82)
+        for nome_carta, _, naipe in dados["cartas"][:7]:
+            carta(card_x, card_y, nome_carta, naipe, largura=card_w, altura=card_h)
+            card_x += card_w + 12
 
     if estado == "lobby":
-        painel((280, 220, 744, 310))
-        draw.text((310, 235), "AGUARDANDO JOGADORES", font=fonte, fill=(235, 211, 255, 255))
-        draw.text((310, 270), str(len(jogadores)) + "/4 participantes • anfitrião inicia", font=pequena, fill=(202, 161, 231, 255))
+        painel((420, 390, 1115, 485))
+        draw.text((465, 405), "AGUARDANDO JOGADORES", font=f_secao,
+                  fill=(238, 210, 255, 255))
+        draw.text((465, 450), f"{len(jogadores)}/4 participantes • anfitrião inicia",
+                  font=f_info, fill=(218, 178, 245, 255))
 
     saida = io.BytesIO()
-    Image.alpha_composite(base.convert("RGBA"), camada).convert("RGB").save(saida, format="PNG", optimize=True)
+    Image.alpha_composite(base.convert("RGBA"), camada).convert("RGB").save(
+        saida, format="PNG", optimize=True
+    )
     saida.seek(0)
     return saida
 
