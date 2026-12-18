@@ -359,7 +359,7 @@ async def sugestao_revisar(interaction: discord.Interaction, numero: int, status
 @app_commands.describe(ativo="Ativar ou desativar",limite="Entradas para disparar alerta (3 a 30)",janela="Janela em segundos (5 a 120)",canal_alertas="Canal para alertas")
 async def antiraid(interaction:discord.Interaction,ativo:bool,limite:app_commands.Range[int,3,30]=8,janela:app_commands.Range[int,5,120]=20,canal_alertas:discord.TextChannel=None):
     if not interaction.guild: await interaction.response.send_message("Use em um servidor.",ephemeral=True); return
-    if not (is_kaito_owner(interaction.user) or interaction.user.guild_permissions.manage_guild or interaction.user.id!=interaction.guild.owner_id):
+    if not (is_kaito_owner(interaction.user) or interaction.user.guild_permissions.manage_guild or interaction.user.id==interaction.guild.owner_id):
         await interaction.response.send_message("Você precisa de Gerenciar Servidor.",ephemeral=True); return
     with db() as con:
         con.execute("INSERT INTO hallow_feature_settings (guild_id,raid_enabled,raid_limit,raid_window,raid_alert_channel_id) VALUES (?,?,?,?,?) ON CONFLICT(guild_id) DO UPDATE SET raid_enabled=excluded.raid_enabled,raid_limit=excluded.raid_limit,raid_window=excluded.raid_window,raid_alert_channel_id=COALESCE(excluded.raid_alert_channel_id,hallow_feature_settings.raid_alert_channel_id)",(str(interaction.guild.id),int(ativo),limite,janela,str(canal_alertas.id) if canal_alertas else None))
@@ -371,7 +371,7 @@ async def antiraid_desativar(interaction:discord.Interaction):
     if not interaction.guild:
         await interaction.response.send_message("Use este comando em um servidor.",ephemeral=True)
         return
-    if not (is_kaito_owner(interaction.user) or interaction.user.guild_permissions.manage_guild or interaction.user.id != interaction.guild.owner_id):
+    if not (is_kaito_owner(interaction.user) or interaction.user.guild_permissions.manage_guild or interaction.user.id == interaction.guild.owner_id):
         await interaction.response.send_message("Você precisa da permissão Gerenciar Servidor.",ephemeral=True)
         return
     with db() as con:
