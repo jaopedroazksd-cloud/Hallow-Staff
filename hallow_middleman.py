@@ -517,7 +517,7 @@ class MiddlemanArrowEmojiView(discord.ui.View):
                 self.page = target
                 self._build()
                 await interaction.response.edit_message(
-                    content=f"Selecione o emoji que será usado antes dos campos do log Middleman. Página **{self.page + 1}/8**.",
+                    content=f"Selecione a seta dos logs de suporte normal e Middleman. Página **{self.page + 1}/8**.",
                     view=self
                 )
             button.callback = page_callback
@@ -546,19 +546,20 @@ class MiddlemanArrowEmojiView(discord.ui.View):
             return
         init_middleman_db()
         with _db() as con:
-            row = con.execute("SELECT role_id FROM hallow_middleman_settings WHERE guild_id=?", (str(self.guild.id),)).fetchone()
-            if not row:
-                await interaction.response.send_message("Configure primeiro o cargo com /middleman_cargo.", ephemeral=True)
-                return
-            con.execute("UPDATE hallow_middleman_settings SET arrow_emoji=?,updated_at=? WHERE guild_id=?",
-                        (str(emoji), datetime.now(timezone.utc).isoformat(), str(self.guild.id)))
+            now = datetime.now(timezone.utc).isoformat()
+            con.execute("INSERT INTO hallow_middleman_settings(guild_id,role_id,updated_at,arrow_emoji) VALUES(?,?,?,?) ON CONFLICT(guild_id) DO UPDATE SET arrow_emoji=excluded.arrow_emoji,updated_at=excluded.updated_at", (str(self.guild.id), "0", now, str(emoji)))
+            con.execute("CREATE TABLE IF NOT EXISTS hallow_ticket_settings (guild_id TEXT PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 0, category_id TEXT, log_channel_id TEXT, support_role_ids TEXT NOT NULL DEFAULT '[]', panel_title TEXT NOT NULL DEFAULT 'Central de atendimento', panel_text TEXT NOT NULL DEFAULT 'Abra um ticket para falar com a equipe.')")
+            columns = [r[1] for r in con.execute("PRAGMA table_info(hallow_ticket_settings)")]
+            if "log_arrow_emoji" not in columns:
+                con.execute("ALTER TABLE hallow_ticket_settings ADD COLUMN log_arrow_emoji TEXT NOT NULL DEFAULT '<a:setaAnimada:1580638090119086170>'")
+            con.execute("INSERT INTO hallow_ticket_settings(guild_id,log_arrow_emoji) VALUES(?,?) ON CONFLICT(guild_id) DO UPDATE SET log_arrow_emoji=excluded.log_arrow_emoji", (str(self.guild.id), str(emoji)))
         await interaction.response.edit_message(
-            content=f"✅ Emoji dos campos de seta atualizado para {emoji}. Ele será usado em Canal, Aberto por, Assumido por, Fechado por e Categoria nos logs Middleman.",
+            content=f"✅ Seta atualizada para {emoji}. Ela será usada nos logs de suporte normal e Middleman.",
             view=None
         )
 
 
-@app_commands.command(name="middleman_emoji_seta", description="Escolhe o emoji usado antes dos campos dos logs Middleman")
+@app_commands.command(name="middleman_emoji_seta", description="Configura a seta dos logs de suporte normal e Middleman")
 @app_commands.default_permissions(manage_guild=True)
 async def middleman_emoji_seta(interaction: discord.Interaction):
     if not interaction.guild or not (
@@ -575,7 +576,7 @@ async def middleman_emoji_seta(interaction: discord.Interaction):
     pages = min(8, max(1, (len(emojis) + 24) // 25))
     view = MiddlemanArrowEmojiView(interaction.guild, 0)
     await interaction.response.send_message(
-        f"Escolha o emoji que será usado antes dos campos do log Middleman. Página **1/8** • {len(emojis)} emojis disponíveis.",
+        f"Escolha a seta dos logs de suporte normal e Middleman. Página **1/8** • {len(emojis)} emojis disponíveis.",
         view=view, ephemeral=True
     )
 
