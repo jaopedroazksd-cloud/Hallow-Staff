@@ -253,6 +253,91 @@ async def loja_config(interaction: discord.Interaction, imposto: app_commands.Ra
     await interaction.response.send_message(f"⚙️ Imposto da loja definido em **{imposto:g}%** neste servidor.", ephemeral=True)
 
 
+
+@app_commands.command(name="loja_editar", description="Edita um produto existente na Loja Kaito")
+@app_commands.describe(
+    item_id="ID do produto exibido em /loja",
+    nome="Novo nome (opcional)",
+    preco="Novo preço em Kaito Coins (opcional)",
+    descricao="Nova descrição (opcional)",
+    estoque="Novo estoque; -1 para ilimitado (opcional)"
+)
+@app_commands.default_permissions(manage_guild=True)
+async def loja_editar(
+    interaction: discord.Interaction,
+    item_id: app_commands.Range[int, 1, 2_147_483_647],
+    nome: str = None,
+    preco: app_commands.Range[int, 1, MAX_PRICE] = None,
+    descricao: str = None,
+    estoque: app_commands.Range[int, -1, 100000] = None,
+):
+    if not _admin(interaction):
+        await interaction.response.send_message("Somente administradores podem editar produtos.", ephemeral=True)
+        return
+    if all(value is None for value in (nome, preco, descricao, estoque)):
+        await interaction.response.send_message("Informe pelo menos um campo para alterar.", ephemeral=True)
+        return
+    if nome is not None and not 2 <= len(nome.strip()) <= 60:
+        await interaction.response.send_message("O nome deve ter entre 2 e 60 caracteres.", ephemeral=True)
+        return
+    if descricao is not None and (not descricao.strip() or len(descricao) > 300):
+        await interaction.response.send_message("A descrição deve ter entre 1 e 300 caracteres.", ephemeral=True)
+        return
+    init_shop()
+    fields, values = [], []
+    for column, value in (("name", nome.strip() if nome is not None else None),
+                          ("price", preco), ("description", descricao.strip() if descricao is not None else None),
+                          ("stock", estoque)):
+        if value is not None:
+            fields.append(f"{column}=?")
+            values.append(value)
+    values.extend([str(interaction.guild.id), item_id])
+    try:
+        with _db() as con:
+            cur = con.execute(
+                f"UPDATE kaito_shop_items SET {', '.join(fields)} WHERE guild_id=? AND id=? AND active=1",
+                values
+            )
+    except sqlite3.IntegrityError:
+        await interaction.response.send_message("Já existe outro produto com esse nome.", ephemeral=True)
+        return
+    if not cur.rowcount:
+        await interaction.response.send_message("Produto não encontrado ou removido.", ephemeral=True)
+        return
+    await interaction.response.send_message("✅ Produto atualizado na Loja Kaito.", ephemeral=True)
+
+
+@app_commands.command(name="loja_vendas", description="Consulta as vendas recentes da Loja Kaito")
+@app_commands.describe(limite="Quantidade de vendas para exibir (1 a 15)")
+@app_commands.default_permissions(manage_guild=True)
+async def loja_vendas(interaction: discord.Interaction, limite: app_commands.Range[int, 1, 15] = 10):
+    if not _admin(interaction):
+        await interaction.response.send_message("Somente administradores podem consultar as vendas.", ephemeral=True)
+        return
+    init_shop()
+    with _db() as con:
+        rows = con.execute(
+            """SELECT actor_id,amount,fee,note,created_at
+               FROM kaito_transactions
+               WHERE guild_id=? AND kind='shop_purchase'
+               ORDER BY id DESC LIMIT ?""",
+            (str(interaction.guild.id), limite)
+        ).fetchall()
+    if not rows:
+        await interaction.response.send_message("📊 Ainda não há vendas registradas nesta loja.", ephemeral=True)
+        return
+    lines = []
+    for actor_id, amount, fee, note, created_at in rows:
+        try:
+            stamp = int(datetime.fromisoformat(created_at).timestamp())
+            when = f"<t:{stamp}:R>"
+        except (TypeError, ValueError, OverflowError):
+            when = "data indisponível"
+        lines.append(f"• <@{actor_id}> — **{amount:,} {COIN}** (+{fee:,} taxa) — {discord.utils.escape_markdown(note)} — {when}")
+    embed = discord.Embed(title="📊 Vendas recentes • Loja Kaito", description="\\n".join(lines)[:4000], color=0x42C6A5)
+    await interaction.response.send_message(embed=embed, ephemeral=True)
+
+
 def shop_commands():
     init_shop()
-    return [loja, comprar, inventario, loja_adicionar, loja_remover, loja_config]
+    return [loja, comprar, inventario, loja_adicionar, loja_editar, loja_remover, loja_config, loja_vendas]
