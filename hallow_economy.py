@@ -306,4 +306,4 @@ async def historico_economia(interaction: discord.Interaction, membro: discord.M
 
 def economy_commands():
     init_economy()
-    return [saldo, diario, trabalhar, depositar, sacar, transferir, economia_config, economia_admin, historico_economia]
+    return [saldo, diario, depositar, sacar, transferir, economia_config, economia_admin, historico_economia]
