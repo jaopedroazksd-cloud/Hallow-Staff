@@ -1,24 +1,24 @@
-"""Geração de imagens do Hallow usando a API oficial da OpenAI."""
-import base64
+"""Geração de imagens do Hallow usando a API Pollinations."""
 import io
 import os
+from urllib.parse import quote
 
 import aiohttp
 import discord
 from discord import app_commands
 
-IMAGE_MODEL = os.getenv("OPENAI_IMAGE_MODEL", "gpt-image-2.6-sunburst")
-IMAGE_API_URL = "https://api.openai.com/v1/images/generations"
+IMAGE_MODEL = os.getenv("POLLINATIONS_IMAGE_MODEL", "black-forest-labs/flux.1-schnell")
+IMAGE_API_URL = "https://gen.pollinations.ai/v1/images/generations"
 
 
 @app_commands.command(name="gerar_imagem", description="Cria uma imagem com IA no estilo que você descrever")
 @app_commands.describe(descricao="Descreva detalhadamente a imagem que deseja criar")
 @app_commands.checks.cooldown(1, 45, key=lambda interaction: interaction.user.id)
 async def gerar_imagem(interaction: discord.Interaction, descricao: app_commands.Range[str, 5, 1200]):
-    api_key = os.getenv("OPENAI_API_KEY")
+    api_key = os.getenv("POLLINATIONS_API_KEY")
     if not api_key:
         await interaction.response.send_message(
-            "⚙️ A geração de imagens ainda não foi ativada. O administrador precisa configurar OPENAI_API_KEY no Railway.",
+            "⚙️ A geração de imagens ainda não foi ativada. O administrador precisa configurar POLLINATIONS_API_KEY no Railway.",
             ephemeral=True,
         )
         return
@@ -27,29 +27,39 @@ async def gerar_imagem(interaction: discord.Interaction, descricao: app_commands
     payload = {
         "model": IMAGE_MODEL,
         "prompt": descricao.strip(),
-        "size": "1024x1024",
-        "quality": "high",
-        "output_format": "png",
+        "width": 768,
+        "height": 768,
         "n": 1,
+        "response_format": "b64_json",
     }
     timeout = aiohttp.ClientTimeout(total=180)
     try:
         async with aiohttp.ClientSession(timeout=timeout) as session:
             async with session.post(
                 IMAGE_API_URL,
-                headers={"Authorization": f"Bearer {api_key}"},
+                headers={
+                    "Authorization": f"Bearer {api_key}",
+                    "Content-Type": "application/json",
+                },
                 json=payload,
             ) as response:
-                result = await response.json(content_type=None)
+                content_type = response.headers.get("Content-Type", "")
                 if response.status >= 400:
-                    error = result.get("error", {}) if isinstance(result, dict) else {}
-                    message = error.get("message", "Erro desconhecido") if isinstance(error, dict) else "Erro desconhecido"
-                    raise RuntimeError(f"API {response.status}: {message[:300]}")
+                    body = await response.text()
+                    raise RuntimeError(f"API {response.status}: {body[:350]}")
+                if "application/json" not in content_type:
+                    raise RuntimeError(f"A API retornou um formato inesperado: {content_type or 'desconhecido'}")
+                result = await response.json(content_type=None)
+
         image_data = result.get("data") or []
         encoded = image_data[0].get("b64_json") if image_data else None
         if not encoded:
             raise RuntimeError("A API não retornou os dados da imagem.")
+        import base64
         image_bytes = base64.b64decode(encoded, validate=True)
+        if not image_bytes:
+            raise RuntimeError("A imagem retornada está vazia.")
+
         file = discord.File(io.BytesIO(image_bytes), filename="hallow-imagem.png")
         embed = discord.Embed(
             title="✨ Imagem criada pelo Hallow",
@@ -62,8 +72,7 @@ async def gerar_imagem(interaction: discord.Interaction, descricao: app_commands
     except (aiohttp.ClientError, TimeoutError, ValueError, RuntimeError) as error:
         print(f"[IMAGE GEN] Falha para {interaction.user.id}: {error}")
         await interaction.followup.send(
-            "❌ Não consegui gerar essa imagem agora. Tente novamente em alguns instantes. "
-            "Se continuar, o administrador deve verificar a chave e o limite de uso da API.",
+            "❌ Não consegui gerar essa imagem agora. Confira se a chave Pollinations está válida e se há crédito gratuito disponível na conta.",
             ephemeral=True,
         )
 
