@@ -476,6 +476,109 @@ class MiddlemanCloseView(discord.ui.LayoutView):
         self.add_item(box)
 
 
+
+class MiddlemanArrowEmojiView(discord.ui.View):
+    def __init__(self, guild, page=0):
+        super().__init__(timeout=300)
+        self.guild = guild
+        self.page = max(0, min(7, page))
+        self.emojis = list(guild.emojis)
+        self._build()
+
+    def _build(self):
+        self.clear_items()
+        start = self.page * 25
+        page_emojis = self.emojis[start:start + 25]
+        if page_emojis:
+            options = [
+                discord.SelectOption(
+                    label=(emoji.name or "emoji")[:100],
+                    value=str(emoji.id),
+                    emoji=emoji
+                )
+                for emoji in page_emojis
+            ]
+            select = discord.ui.Select(
+                placeholder=f"Escolha a seta • Página {self.page + 1}/8",
+                min_values=1, max_values=1, options=options,
+                custom_id=f"hallow:middleman:arrow:{self.page}"
+            )
+            select.callback = self._select_callback
+            self.add_item(select)
+
+        for page_num in range(8):
+            button = discord.ui.Button(
+                label=str(page_num + 1),
+                style=discord.ButtonStyle.primary if page_num == self.page else discord.ButtonStyle.secondary,
+                custom_id=f"hallow:middleman:arrowpage:{page_num}",
+                row=1 if page_num < 4 else 2
+            )
+            async def page_callback(interaction, target=page_num):
+                self.page = target
+                self._build()
+                await interaction.response.edit_message(
+                    content=f"Selecione o emoji que será usado antes dos campos do log Middleman. Página **{self.page + 1}/8**.",
+                    view=self
+                )
+            button.callback = page_callback
+            self.add_item(button)
+
+        previous = discord.ui.Button(label="Anterior", emoji="◀️", style=discord.ButtonStyle.secondary, row=3, disabled=self.page == 0)
+        following = discord.ui.Button(label="Próxima", emoji="▶️", style=discord.ButtonStyle.secondary, row=3, disabled=self.page == 7)
+        async def previous_callback(interaction):
+            self.page = max(0, self.page - 1)
+            self._build()
+            await interaction.response.edit_message(content=f"Selecione o emoji que será usado antes dos campos do log Middleman. Página **{self.page + 1}/8**.", view=self)
+        async def following_callback(interaction):
+            self.page = min(7, self.page + 1)
+            self._build()
+            await interaction.response.edit_message(content=f"Selecione o emoji que será usado antes dos campos do log Middleman. Página **{self.page + 1}/8**.", view=self)
+        previous.callback = previous_callback
+        following.callback = following_callback
+        self.add_item(previous)
+        self.add_item(following)
+
+    async def _select_callback(self, interaction):
+        emoji_id = int(interaction.data["values"][0])
+        emoji = discord.utils.get(self.guild.emojis, id=emoji_id)
+        if emoji is None:
+            await interaction.response.send_message("Esse emoji não está mais disponível no servidor.", ephemeral=True)
+            return
+        init_middleman_db()
+        with _db() as con:
+            row = con.execute("SELECT role_id FROM hallow_middleman_settings WHERE guild_id=?", (str(self.guild.id),)).fetchone()
+            if not row:
+                await interaction.response.send_message("Configure primeiro o cargo com /middleman_cargo.", ephemeral=True)
+                return
+            con.execute("UPDATE hallow_middleman_settings SET arrow_emoji=?,updated_at=? WHERE guild_id=?",
+                        (str(emoji), datetime.now(timezone.utc).isoformat(), str(self.guild.id)))
+        await interaction.response.edit_message(
+            content=f"✅ Emoji dos campos de seta atualizado para {emoji}. Ele será usado em Canal, Aberto por, Assumido por, Fechado por e Categoria nos logs Middleman.",
+            view=None
+        )
+
+
+@app_commands.command(name="middleman_emoji_seta", description="Escolhe o emoji usado antes dos campos dos logs Middleman")
+@app_commands.default_permissions(manage_guild=True)
+async def middleman_emoji_seta(interaction: discord.Interaction):
+    if not interaction.guild or not (
+        interaction.user.id == interaction.guild.owner_id
+        or interaction.user.guild_permissions.manage_guild
+        or interaction.user.guild_permissions.administrator
+    ):
+        await interaction.response.send_message("❌ Você precisa de Gerenciar servidor para configurar a seta.", ephemeral=True)
+        return
+    emojis = list(interaction.guild.emojis)
+    if not emojis:
+        await interaction.response.send_message("Este servidor não possui emojis personalizados disponíveis.", ephemeral=True)
+        return
+    pages = min(8, max(1, (len(emojis) + 24) // 25))
+    view = MiddlemanArrowEmojiView(interaction.guild, 0)
+    await interaction.response.send_message(
+        f"Escolha o emoji que será usado antes dos campos do log Middleman. Página **1/8** • {len(emojis)} emojis disponíveis.",
+        view=view, ephemeral=True
+    )
+
 @app_commands.command(name="middleman_cargo", description="Define o cargo autorizado a atender tickets Middleman")
 @app_commands.describe(cargo="Cargo que terá acesso aos tickets Middleman")
 @app_commands.default_permissions(manage_guild=True)
@@ -556,7 +659,7 @@ async def ticket_middleman(interaction: discord.Interaction):
 
 def middleman_commands():
     init_middleman_db()
-    return [middleman_cargo, middleman_logs, ticket_middleman]
+    return [middleman_cargo, middleman_logs, middleman_emoji_seta, ticket_middleman]
 
 
 def register_middleman_views(bot):
