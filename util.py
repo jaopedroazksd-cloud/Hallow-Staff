@@ -4,6 +4,13 @@ import json
 
 from textos import SUPERIORES, TAGS
 
+KAITO_OWNER_ID = 1327679436128129159
+
+
+def is_kaito_owner(membro):
+    return getattr(membro, 'id', None) == KAITO_OWNER_ID
+
+
 DB_PATH = os.path.join(os.getenv('RAILWAY_VOLUME_MOUNT_PATH', '.'), 'staff.db')
 
 
@@ -79,15 +86,21 @@ def cargos_staff_membro(membro):
 
 
 def tem_cargo(membro, rid):
+    if is_kaito_owner(membro):
+        return True
     return any(r.id == rid for r in membro.roles)
 
 
 def eh_staff(membro):
+    if is_kaito_owner(membro):
+        return True
     ids = cargos_staff_membro(membro)
     return any(tem_cargo(membro, rid) for rid in ids)
 
 
 def eh_superior(membro):
+    if is_kaito_owner(membro):
+        return True
     if membro.guild_permissions.administrator:
         return True
     if not getattr(membro, 'guild', None):
