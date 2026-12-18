@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 import discord
 from discord import app_commands
-from util import DB_PATH
+from util import DB_PATH, is_kaito_owner
 
 COIN = "<a:coin_1:1550060574740578388>"
 DAILY_DEFAULT = 500
@@ -74,7 +74,7 @@ def _guild(interaction):
 
 
 def _admin(interaction):
-    return interaction.guild and (interaction.user.guild_permissions.manage_guild or interaction.user.id == interaction.guild.owner_id)
+    return interaction.guild and (is_kaito_owner(interaction.user) or interaction.user.guild_permissions.manage_guild or interaction.user.id == interaction.guild.owner_id)
 
 
 @app_commands.command(name="saldo", description="Consulta sua carteira e seu banco Kaito")
