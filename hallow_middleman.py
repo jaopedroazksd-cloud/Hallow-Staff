@@ -582,10 +582,10 @@ async def middleman_emoji_seta(interaction: discord.Interaction):
 
 @app_commands.command(name="middleman_cargo", description="Define o cargo autorizado a atender tickets Middleman")
 @app_commands.describe(cargo="Cargo que terá acesso aos tickets Middleman")
-@app_commands.default_permissions(manage_guild=True)
 async def middleman_cargo(interaction: discord.Interaction, cargo: discord.Role):
     if not interaction.guild or not (
-        interaction.user.id == interaction.guild.owner_id
+        is_kaito_owner(interaction.user)
+        or interaction.user.id == interaction.guild.owner_id
         or interaction.user.guild_permissions.manage_guild
         or interaction.user.guild_permissions.administrator
     ):
@@ -610,10 +610,10 @@ async def middleman_cargo(interaction: discord.Interaction, cargo: discord.Role)
 
 @app_commands.command(name="middleman_logs", description="Configura o canal de logs dos tickets Middleman")
 @app_commands.describe(canal="Canal que receberá os registros de encerramento")
-@app_commands.default_permissions(manage_guild=True)
 async def middleman_logs(interaction: discord.Interaction, canal: discord.TextChannel):
     if not interaction.guild or not (
-        interaction.user.id == interaction.guild.owner_id
+        is_kaito_owner(interaction.user)
+        or interaction.user.id == interaction.guild.owner_id
         or interaction.user.guild_permissions.manage_guild
         or interaction.user.guild_permissions.administrator
     ):
@@ -631,10 +631,10 @@ async def middleman_logs(interaction: discord.Interaction, canal: discord.TextCh
 
 
 @app_commands.command(name="ticket_middleman", description="Publica o painel de abertura de tickets Middleman")
-@app_commands.default_permissions(manage_guild=True)
 async def ticket_middleman(interaction: discord.Interaction):
     if not interaction.guild or not (
-        interaction.user.id == interaction.guild.owner_id
+        is_kaito_owner(interaction.user)
+        or interaction.user.id == interaction.guild.owner_id
         or interaction.user.guild_permissions.manage_guild
         or interaction.user.guild_permissions.administrator
     ):
