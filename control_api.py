@@ -147,7 +147,8 @@ def _init_event_storage():
             "log_emoji_usuario": "TEXT NOT NULL DEFAULT '👤'",
             "log_emoji_atendente": "TEXT NOT NULL DEFAULT '🛠️'",
             "log_emoji_fechado_por": "TEXT NOT NULL DEFAULT '🔒'",
-            "log_emoji_motivo": "TEXT NOT NULL DEFAULT '📝'"
+            "log_emoji_motivo": "TEXT NOT NULL DEFAULT '📝'",
+            "log_arrow_emoji": "TEXT NOT NULL DEFAULT '<a:setaAnimada:1580638090119086170>'"
         }.items():
             if name not in setting_columns:
                 con.execute(f"ALTER TABLE hallow_ticket_settings ADD COLUMN {name} {declaration}")
@@ -1153,7 +1154,7 @@ def _ticket_settings(guild_id):
         con.row_factory = sqlite3.Row
         row = con.execute("SELECT * FROM hallow_ticket_settings WHERE guild_id=?", (str(guild_id),)).fetchone()
     if not row:
-        return {"guild_id":str(guild_id),"enabled":False,"category_id":None,"archive_category_id":None,"log_channel_id":None,"support_role_ids":[],"panel_title":"Central de atendimento","panel_text":"Abra um ticket para falar com a equipe.","log_title":"Ticket encerrado","log_description":"O atendimento foi encerrado e arquivado.","log_color":"#8B6CFF","transcript_button_label":"Ver transcript","require_close_reason":False,"log_emoji_ticket":"🎫","log_emoji_usuario":"👤","log_emoji_atendente":"🛠️","log_emoji_fechado_por":"🔒","log_emoji_motivo":"📝"}
+        return {"guild_id":str(guild_id),"enabled":False,"category_id":None,"archive_category_id":None,"log_channel_id":None,"support_role_ids":[],"panel_title":"Central de atendimento","panel_text":"Abra um ticket para falar com a equipe.","log_title":"Ticket encerrado","log_description":"O atendimento foi encerrado e arquivado.","log_color":"#8B6CFF","transcript_button_label":"Ver transcript","require_close_reason":False,"log_emoji_ticket":"🎫","log_emoji_usuario":"👤","log_emoji_atendente":"🛠️","log_emoji_fechado_por":"🔒","log_emoji_motivo":"📝","log_arrow_emoji":"<a:setaAnimada:1580638090119086170>"}
     data=dict(row)
     data["enabled"]=bool(data["enabled"])
     data["require_close_reason"]=bool(data.get("require_close_reason", 0))
@@ -1206,6 +1207,7 @@ async def close_ticket_process(interaction, reason):
     if guild is None or not isinstance(channel, (discord.TextChannel, discord.Thread)):
         await interaction.response.send_message("Este botão só funciona dentro de um ticket.", ephemeral=True); return
     config = _ticket_settings(guild.id)
+    ticket_arrow = config.get("log_arrow_emoji") or "<a:setaAnimada:1580638090119086170>"
     parent_channel = channel.parent if isinstance(channel, discord.Thread) else channel
     original_category = getattr(parent_channel, "category", None)
     ticket_category_name = channel.name.split(" • ", 1)[0] if isinstance(channel, discord.Thread) else (original_category.name if original_category else "Sem categoria")
@@ -1242,11 +1244,11 @@ async def close_ticket_process(interaction, reason):
         desc = (
             "### <:genesisTicket:1580638096490364938> Ticket encerrado\n"
             "-# Logs › Tickets\n"
-            f"<a:setaAnimada:1580638090119086170> **Canal:** <:channelGenesis:1580638127112978525> `{ticket_category_name}・{channel.name}・{channel.id}`\n"
-            f"<a:setaAnimada:1580638090119086170> **Aberto por:** <@{row[1]}> (`{opener_name}`)\n"
-            f"<a:setaAnimada:1580638090119086170> **Assumido por:** {assigned.mention if assigned else 'Não assumido'}\n"
-            f"<a:setaAnimada:1580638090119086170> **Fechado por:** {interaction.user.mention}\n"
-            f"<a:setaAnimada:1580638090119086170> **Categoria:** `{ticket_category_name}`\n"
+            f"{ticket_arrow} **Canal:** <:channelGenesis:1580638127112978525> `{ticket_category_name}・{channel.name}・{channel.id}`\n"
+            f"{ticket_arrow} **Aberto por:** <@{row[1]}> (`{opener_name}`)\n"
+            f"{ticket_arrow} **Assumido por:** {assigned.mention if assigned else 'Não assumido'}\n"
+            f"{ticket_arrow} **Fechado por:** {interaction.user.mention}\n"
+            f"{ticket_arrow} **Categoria:** `{ticket_category_name}`\n"
             "-# <:genesisPrancheta:1580638099543822407> O registro completo da conversa está no botão abaixo."
         )
         embed = discord.Embed(description=desc[:4000], color=0xFFFFFF)
