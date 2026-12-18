@@ -181,7 +181,6 @@ class SetupSummaryButton(discord.ui.Button):
 
 
 @app_commands.command(name="configurar_servidor", description="Adapta os cargos e canais do Kaito a este servidor")
-@app_commands.default_permissions(manage_guild=True)
 async def configurar_servidor(interaction: discord.Interaction):
     guild = interaction.guild
     if guild is None:
