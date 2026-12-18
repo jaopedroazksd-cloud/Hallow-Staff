@@ -4,7 +4,7 @@ import time
 import discord
 from discord import app_commands
 
-from util import q
+from util import q, is_kaito_owner
 
 
 @app_commands.command(name="automsg", description="Configura uma mensagem automática em um canal")
@@ -22,7 +22,7 @@ async def configurar_automsg(
     if interaction.guild is None:
         await interaction.response.send_message("Use este comando dentro de um servidor.", ephemeral=True)
         return
-    if not (interaction.user.guild_permissions.administrator or interaction.user.guild_permissions.manage_guild):
+    if not (is_kaito_owner(interaction.user) or interaction.user.guild_permissions.administrator or interaction.user.guild_permissions.manage_guild):
         await interaction.response.send_message("❌ Você precisa da permissão Administrador ou Gerenciar servidor.", ephemeral=True)
         return
 
