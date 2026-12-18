@@ -2,6 +2,7 @@
 import random
 import discord
 from discord import app_commands
+from hallow_imagegen import gerar_imagem_bytes
 
 NAIPES = ["♠️", "♥️", "♦️", "♣️"]
 VALORES = [("A", 11), ("2", 2), ("3", 3), ("4", 4), ("5", 5), ("6", 6), ("7", 7), ("8", 8), ("9", 9), ("10", 10), ("J", 10), ("Q", 10), ("K", 10)]
@@ -226,16 +227,41 @@ class BlackjackMultiplayerView(discord.ui.View):
             item.disabled = True
 
 
-@app_commands.command(name="blackjack", description="Crie uma mesa multiplayer de Blackjack, sem apostas")
+@app_commands.command(name="blackjack", description="Crie uma mesa multiplayer de Blackjack com visual gerado por IA")
+@app_commands.checks.cooldown(1, 60, key=lambda interaction: interaction.user.id)
 async def blackjack(interaction: discord.Interaction):
     if interaction.guild is None:
         await interaction.response.send_message("Use este jogo dentro de um servidor.", ephemeral=True)
         return
+
+    await interaction.response.defer(thinking=True)
     view = BlackjackMultiplayerView(interaction.user.id, interaction.user.display_name)
-    await interaction.response.send_message(
-        content=f"🎴 Mesa criada por {interaction.user.mention}! Chame até mais 3 pessoas para jogar.",
-        embed=view.montar_embed(),
+    embed = view.montar_embed()
+    image_file = None
+    aviso_visual = ""
+
+    try:
+        arte = await gerar_imagem_bytes(
+            "Create a premium cinematic blackjack casino table background for a Discord game called Kaito Blackjack. "
+            "Wide horizontal composition, luxurious nearly black felt table, elegant violet and purple neon edge lighting, "
+            "subtle gold details, tasteful stacks of casino chips at the far edges, dramatic upscale dark casino atmosphere. "
+            "Keep the center area clean and uncluttered for Discord game information to be displayed over it. "
+            "No text, no letters, no logos, no numbers, no watermark, no people, no visible playing card ranks. "
+            "High-end realistic 3D game environment, polished and sophisticated.",
+            size="1536x1024",
+        )
+        image_file = discord.File(io.BytesIO(arte), filename="kaito-blackjack-table.png")
+        embed.set_image(url="attachment://kaito-blackjack-table.png")
+        embed.set_footer(text="Kaito Blackjack • Arte gerada pela OpenAI Images API")
+    except (Exception) as error:
+        print(f"[KAITO BLACKJACK] Não foi possível gerar a arte: {error}")
+        aviso_visual = "\n⚠️ Arte automática indisponível nesta mesa. Confira OPENAI_API_KEY no Railway."
+
+    await interaction.followup.send(
+        content=f"🎴 Mesa criada por {interaction.user.mention}! Chame até mais 3 pessoas para jogar.{aviso_visual}",
+        embed=embed,
         view=view,
+        file=image_file,
     )
 
 
