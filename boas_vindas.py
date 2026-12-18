@@ -2,7 +2,7 @@ import discord
 from discord import app_commands
 from typing import Optional
 
-from util import q
+from util import q, is_kaito_owner
 
 CANAL_BOAS_VINDAS = 1545214505221361764
 COR_BOAS_VINDAS = 0x5865F2
@@ -58,7 +58,7 @@ async def enviar_boas_vindas(membro: discord.Member):
 @app_commands.command(name='boas_vindas', description='Configura o banner das mensagens automáticas de boas-vindas')
 @app_commands.describe(imagem='Imagem/banner que aparecerá nas boas-vindas (opcional)')
 async def boas_vindas(interaction: discord.Interaction, imagem: Optional[discord.Attachment] = None):
-    if not interaction.user.guild_permissions.administrator:
+    if not (is_kaito_owner(interaction.user) or interaction.user.guild_permissions.administrator):
         await interaction.response.send_message('❌ Apenas administradores podem configurar as boas-vindas.', ephemeral=True)
         return
 
