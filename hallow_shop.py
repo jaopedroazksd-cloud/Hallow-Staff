@@ -192,7 +192,7 @@ async def inventario(interaction: discord.Interaction, membro: discord.Member = 
 @app_commands.default_permissions(manage_guild=True)
 async def loja_adicionar(interaction: discord.Interaction, nome: str,
                          preco: app_commands.Range[int, 1, MAX_PRICE],
-                         descricao: app_commands.Range[str, 1, 300],
+                         descricao: str,
                          estoque: app_commands.Range[int, -1, 100000] = -1):
     if not _admin(interaction):
         await interaction.response.send_message("Somente administradores podem cadastrar produtos.", ephemeral=True)
