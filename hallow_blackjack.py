@@ -1,5 +1,6 @@
 """Blackjack multiplayer do Kaito, sem apostas ou movimentação de moedas."""
 import random
+import io
 import discord
 from discord import app_commands
 from hallow_imagegen import gerar_imagem_bytes
