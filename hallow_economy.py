@@ -295,7 +295,7 @@ async def historico_economia(interaction: discord.Interaction, membro: discord.M
     if not rows:
         await interaction.response.send_message("Ainda não há movimentações registradas.", ephemeral=True)
         return
-    labels = {"daily":"Recompensa diária", "work":"Trabalho", "deposit":"Depósito", "withdraw":"Saque", "transfer":"Transferência", "admin_add":"Ajuste administrativo (+)", "admin_remove":"Ajuste administrativo (-)"}
+    labels = {"daily":"Recompensa diária", "work":"Trabalho", "deposit":"Depósito", "withdraw":"Saque", "transfer":"Transferência", "admin_add":"Ajuste administrativo (+)", "admin_remove":"Ajuste administrativo (-)", "owner_gift":"Presente do proprietário"}
     lines = []
     for kind, amount, fee, note, created in rows:
         stamp = created[:16].replace("T", " ")
@@ -304,6 +304,41 @@ async def historico_economia(interaction: discord.Interaction, membro: discord.M
     await interaction.response.send_message(embed=embed, ephemeral=True)
 
 
+DAR_GROUP = app_commands.Group(name="dar", description="Comandos exclusivos do proprietário")
+
+@DAR_GROUP.command(name="moeda", description="Entrega Kaito Coins a um membro (somente proprietário)")
+@app_commands.describe(usuario="Membro que receberá as moedas", quantidade="Quantidade de Kaito Coins")
+async def dar_moeda(interaction: discord.Interaction, usuario: discord.Member,
+                    quantidade: app_commands.Range[int, 1, MAX_TRANSFER]):
+    OWNER_ID = 1327679436128129159
+    if interaction.user.id != OWNER_ID:
+        await interaction.response.send_message("❌ Este comando é exclusivo do proprietário do bot.", ephemeral=True)
+        return
+    if interaction.guild is None:
+        await interaction.response.send_message("Use este comando dentro de um servidor.", ephemeral=True)
+        return
+    if usuario.bot:
+        await interaction.response.send_message("Não é possível entregar moedas para bots.", ephemeral=True)
+        return
+
+    init_economy()
+    gid, target = str(interaction.guild.id), str(usuario.id)
+    with _db() as con:
+        con.execute("BEGIN IMMEDIATE")
+        _wallet(con, gid, target)
+        con.execute(
+            "UPDATE kaito_wallets SET wallet=wallet+? WHERE guild_id=? AND user_id=?",
+            (quantidade, gid, target),
+        )
+        _tx(con, gid, str(interaction.user.id), target, "owner_gift", quantidade,
+            note="Entrega de moedas pelo proprietário")
+    await interaction.response.send_message(
+        f"✅ Foram entregues **{quantidade:,} {COIN}** para {usuario.mention}.",
+        allowed_mentions=discord.AllowedMentions.none(),
+        ephemeral=True,
+    )
+
+
 def economy_commands():
     init_economy()
-    return [saldo, diario, depositar, sacar, transferir, economia_config, economia_admin, historico_economia]
+    return [saldo, diario, depositar, sacar, transferir, economia_config, economia_admin, historico_economia, DAR_GROUP]
