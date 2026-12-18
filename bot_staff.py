@@ -18,6 +18,7 @@ from control_api import iniciar_api, executar_comando_personalizado
 from hallow_features import feature_commands, feature_views, run_giveaway_scheduler, on_feature_member_join, on_feature_message
 from hallow_community import community_commands, process_community_message
 from hallow_economy import economy_commands
+from hallow_jobs import job_commands, payroll_loop, register_job_views
 from hallow_imagegen import image_commands
 from hallow_ticket_builder import ticket_builder_commands, register_ticket_views
 from hallow_middleman import middleman_commands, register_middleman_views
@@ -1031,7 +1032,7 @@ async def config_resetar(interaction: discord.Interaction):
 
 
 
-COMANDOS = [config, *server_config_commands(), staff, aviso, avisos, remover_aviso, zerar_avisos, demitir, help_hallow] + COMANDOS_EXTRAS + feature_commands() + ticket_builder_commands() + middleman_commands() + partnership_commands() + ping_limiter_commands() + moderation_commands() + automsg_commands() + analytics_commands() + community_commands() + economy_commands() + image_commands()
+COMANDOS = [config, *server_config_commands(), staff, aviso, avisos, remover_aviso, zerar_avisos, demitir, help_hallow] + COMANDOS_EXTRAS + feature_commands() + ticket_builder_commands() + middleman_commands() + partnership_commands() + ping_limiter_commands() + moderation_commands() + automsg_commands() + analytics_commands() + community_commands() + economy_commands() + job_commands() + image_commands()
 
 
 # ============================================================
@@ -1052,6 +1053,8 @@ class Bot(discord.Client):
         self._automsg_scheduler_task = asyncio.create_task(run_automsg_scheduler(self))
         iniciar_analytics_db()
         self._analytics_scheduler_task = asyncio.create_task(run_analytics_scheduler(self))
+        register_job_views(self)
+        self._kaito_payroll_task = asyncio.create_task(payroll_loop(self))
         self.add_view(CentralView())
         self.add_view(TopicoView())
         self.add_view(TopicoView(modo='tags'))
