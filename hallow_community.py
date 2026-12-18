@@ -256,15 +256,15 @@ async def _send_profile(interaction: discord.Interaction, target: discord.Member
         embed = discord.Embed(
             title=f"✦ Perfil de {target.display_name}",
             description=(
-                f"**Sua jornada em {interaction.guild.name} continua.**\\n"
-                f"Você está no **nível {level}**, ocupa a posição **#{position}** e já acumulou **{xp:,} XP**.\\n\\n"
-                f"**Progresso para o próximo nível**\\n"
-                f"{_progress_bar(progress, needed)}  **{percent}%**\\n"
-                f"{progress:,} / {needed:,} XP\\n\\n"
-                f"**Resumo da jornada**\\n"
-                f"💬 Mensagens válidas: **{messages:,}**\\n"
-                f"🏅 Conquistas desbloqueadas: **{len(achievements)}/{len(ACHIEVEMENTS)}**\\n"
-                f"✧ Medalhas: {medal_names}\\n\\n"
+                f"**Sua jornada em {interaction.guild.name} continua.**\n"
+                f"Você está no **nível {level}**, ocupa a posição **#{position}** e já acumulou **{xp:,} XP**.\n\n"
+                f"**Progresso para o próximo nível**\n"
+                f"{_progress_bar(progress, needed)}  **{percent}%**\n"
+                f"{progress:,} / {needed:,} XP\n\n"
+                f"**Resumo da jornada**\n"
+                f"💬 Mensagens válidas: **{messages:,}**\n"
+                f"🏅 Conquistas desbloqueadas: **{len(achievements)}/{len(ACHIEVEMENTS)}**\n"
+                f"✧ Medalhas: {medal_names}\n\n"
                 f"*Continue participando. Cada mensagem válida aproxima você do próximo marco.*"
             ),
             color=0x42BFC9,
