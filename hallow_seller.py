@@ -127,7 +127,7 @@ class SellerPlanSelect(discord.ui.Select):
   try: ch=await i.guild.create_text_channel("carrinho-"+i.user.name.lower().replace(" ","-")[:18],category=i.channel.category if i.channel else None,overwrites=overwrites)
   except discord.HTTPException: return await i.response.send_message("Não consegui criar o carrinho. Verifique as permissões do bot.",ephemeral=True)
   c=_db(); c.execute("INSERT INTO seller_orders(id,guild_id,user_id,plan_key,amount,role_id,duration_days,channel_id,created_at) VALUES(?,?,?,?,?,?,?,?,?)",(oid,str(i.guild.id),str(i.user.id),key,plan["price"],str(plan["role"]),plan["days"],str(ch.id),_now().isoformat())); c.commit(); c.close()
-  em=discord.Embed(title="Seu carrinho Seller",description="Plano: **"+plan["name"]+"**\nValor: **R$ %.2f**\n\nClique em Gerar PIX e informe seu e-mail.\n\nNão há reembolso após a compra.",color=0x5865F2)
+   em=discord.Embed(title="Seu carrinho Seller",description=f"Plano: **{plan['name']}**\nValor: **R$ {plan['price']:.2f}**\n\nClique em Gerar PIX e informe seu e-mail.\n\nNão há reembolso após a compra.",color=0x5865F2)
   await ch.send(content=i.user.mention,embed=em,view=SellerCartView(oid))
   await i.response.send_message("Carrinho privado criado: "+ch.mention,ephemeral=True)
 
