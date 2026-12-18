@@ -304,7 +304,7 @@ class Crescimento(app_commands.Group):
         super().__init__(name="crescimento", description="Relatórios e inteligência de crescimento do servidor")
 
     @app_commands.command(name="configurar", description="Configura os canais dos relatórios automáticos")
-        @app_commands.describe(
+    @app_commands.describe(
         diario="Canal para o relatório diário",
         semanal="Canal para o relatório semanal",
         mensal="Canal para o relatório mensal",
