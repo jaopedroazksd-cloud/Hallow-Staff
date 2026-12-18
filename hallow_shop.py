@@ -61,45 +61,135 @@ def _admin(interaction):
     )
 
 
-@app_commands.command(name="loja", description="Abre o catálogo da Loja Kaito deste servidor")
+class ShopCategorySelect(discord.ui.Select):
+    def __init__(self, view):
+        self.shop_view = view
+        options = [discord.SelectOption(label=cat, value=cat, emoji=view.category_icons.get(cat, "🛍️"), description=f"Ver produtos de {cat}") for cat in view.categories][:25]
+        super().__init__(placeholder="1️⃣ Escolha uma categoria...", min_values=1, max_values=1, options=options, row=0)
+
+    async def callback(self, interaction: discord.Interaction):
+        self.shop_view.category = self.values[0]
+        await self.shop_view.refresh_products()
+        await interaction.response.edit_message(embed=self.shop_view.make_embed(), view=self.shop_view)
+
+
+class ShopProductSelect(discord.ui.Select):
+    def __init__(self, view):
+        self.shop_view = view
+        super().__init__(placeholder="2️⃣ Escolha um produto para comprar...", min_values=1, max_values=1,
+                         options=[discord.SelectOption(label="Escolha uma categoria primeiro", value="none")], row=1, disabled=True)
+
+    async def callback(self, interaction: discord.Interaction):
+        if self.values[0] == "none":
+            await interaction.response.send_message("Escolha uma categoria primeiro.", ephemeral=True)
+            return
+        result = await self.shop_view.purchase(interaction, int(self.values[0]))
+        await interaction.response.send_message(result, ephemeral=True)
+
+
+class KaitoShopView(discord.ui.View):
+    category_icons = {"Carros":"🚘", "Imóveis":"🏠", "Ilhas":"🏝️", "Empresas":"🏢", "Comidas":"🍔", "Luxo":"💎", "Outros":"🛍️"}
+
+    def __init__(self, guild, owner_id, rows, tax):
+        super().__init__(timeout=180)
+        self.guild, self.owner_id, self.rows, self.tax = guild, owner_id, rows, tax
+        self.categories = list(dict.fromkeys(row[5] for row in rows))
+        self.category = None
+        self.category_select = ShopCategorySelect(self)
+        self.product_select = ShopProductSelect(self)
+        self.add_item(self.category_select)
+        self.add_item(self.product_select)
+
+    async def interaction_check(self, interaction):
+        if interaction.user.id != self.owner_id:
+            await interaction.response.send_message("Abra /loja para usar seu próprio catálogo.", ephemeral=True)
+            return False
+        return True
+
+    def make_embed(self):
+        embed = discord.Embed(title=f"🛍️ Loja Kaito • {self.guild.name}",
+            description="Escolha uma categoria no primeiro menu. Depois selecione um produto no segundo menu para comprar diretamente.",
+            color=0x42C6A5)
+        if self.category:
+            products = [row for row in self.rows if row[5] == self.category]
+            lines = []
+            for item_id, name, description, price, stock, category, exclusive, upkeep, image_url in products:
+                expense = f"🧾 Despesa diária: **{upkeep:,} {COIN}**" if upkeep else "🧾 Sem despesa diária"
+                lock = "🔒 Exclusivo Magnata" if exclusive else "Disponível para todos"
+                stock_text = "Ilimitado" if stock < 0 else ("Esgotado" if stock == 0 else f"{stock} unidades")
+                lines.append(f"**{name}** — **{price:,} {COIN}**\n{description or 'Sem descrição.'}\n{expense}\n{lock} • 📦 {stock_text}")
+            embed.description = f"**{self.category_icons.get(self.category, '🛍️')} {self.category}**\n\n" + "\n\n".join(lines)
+            first_image = next((row[8] for row in products if row[8] and row[8].startswith(("https://", "http://"))), None)
+            if first_image:
+                embed.set_image(url=first_image)
+        embed.set_footer(text=f"Imposto: {self.tax:g}% • Selecione o produto no menu para comprar • Menu expira em 3 minutos")
+        return embed
+
+    async def refresh_products(self):
+        products = [row for row in self.rows if row[5] == self.category]
+        options = []
+        for item_id, name, description, price, stock, category, exclusive, upkeep, image_url in products[:25]:
+            desc = f"{price:,} KCoins"
+            if upkeep:
+                desc += f" • {upkeep:,}/dia"
+            if exclusive:
+                desc += " • Magnata"
+            if stock == 0:
+                desc += " • Esgotado"
+            options.append(discord.SelectOption(label=name[:100], value=str(item_id), description=desc[:100],
+                                                emoji="🔒" if exclusive else "🛒"))
+        self.product_select.options = options or [discord.SelectOption(label="Nenhum produto disponível", value="none")]
+        self.product_select.disabled = not bool(options)
+
+    async def purchase(self, interaction, item_id):
+        gid, uid = str(self.guild.id), str(interaction.user.id)
+        with _db() as con:
+            con.execute("BEGIN IMMEDIATE")
+            row = con.execute("SELECT name,price,stock,active,luxury_only,upkeep FROM kaito_shop_items WHERE guild_id=? AND id=? AND category=?",
+                              (gid, item_id, self.category)).fetchone()
+            if not row or not row[3]:
+                return "❌ Esse produto não está mais disponível."
+            name, price, stock, active, exclusive, upkeep = row
+            if exclusive:
+                role_row = con.execute("SELECT luxury_role_id FROM kaito_shop_settings WHERE guild_id=?", (gid,)).fetchone()
+                role_id = int(role_row[0]) if role_row and str(role_row[0]).isdigit() else 0
+                role = self.guild.get_role(role_id) if role_id else None
+                if role is None or not isinstance(interaction.user, discord.Member) or role not in interaction.user.roles:
+                    return "🔒 Esse produto é exclusivo para quem possui o cargo configurado pela administração."
+            if stock == 0:
+                return "❌ Produto esgotado."
+            fee = int(price * self.tax / 100)
+            total = price + fee
+            wallet, bank, _, _ = _wallet(con, gid, uid)
+            if wallet < total:
+                return f"💸 Saldo insuficiente. Você precisa de **{total:,} {COIN}** (incluindo taxa); possui **{wallet:,} {COIN}** na carteira."
+            con.execute("UPDATE kaito_wallets SET wallet=wallet-? WHERE guild_id=? AND user_id=?", (total, gid, uid))
+            if stock > 0:
+                con.execute("UPDATE kaito_shop_items SET stock=stock-1 WHERE guild_id=? AND id=?", (gid, item_id))
+            con.execute("""INSERT INTO kaito_inventory(guild_id,user_id,item_id,quantity,acquired_at)
+                VALUES (?,?,?,1,?) ON CONFLICT(guild_id,user_id,item_id)
+                DO UPDATE SET quantity=quantity+1, acquired_at=excluded.acquired_at""",
+                (gid, uid, item_id, datetime.now(timezone.utc).isoformat()))
+            _tx(con, gid, uid, None, "shop_purchase", price, fee, f"Compra: {name}")
+        return f"✅ **{name}** comprado por **{total:,} {COIN}** (taxa: {fee:,})." + (f"\n🧾 Despesa diária: **{upkeep:,} {COIN}**. Use /despesas." if upkeep else "") + "\n🎒 Adicionado ao /inventario."
+
+
+@app_commands.command(name="loja", description="Abre a loja com menus dropdown por categoria")
 async def loja(interaction: discord.Interaction):
     if interaction.guild is None:
         await interaction.response.send_message("Use este comando dentro de um servidor.", ephemeral=True)
         return
     init_shop()
     with _db() as con:
-        rows = con.execute(
-            "SELECT id,name,description,price,stock,category,luxury_only,upkeep,image_url FROM kaito_shop_items WHERE guild_id=? AND active=1 ORDER BY category,id LIMIT 50",
-            (str(interaction.guild.id),)
-        ).fetchall()
-        tax_row = con.execute(
-            "SELECT sales_tax FROM kaito_shop_settings WHERE guild_id=?",
-            (str(interaction.guild.id),)
-        ).fetchone()
+        rows = con.execute("SELECT id,name,description,price,stock,category,luxury_only,upkeep,image_url FROM kaito_shop_items WHERE guild_id=? AND active=1 ORDER BY category,id",
+                           (str(interaction.guild.id),)).fetchall()
+        tax_row = con.execute("SELECT sales_tax FROM kaito_shop_settings WHERE guild_id=?",
+                              (str(interaction.guild.id),)).fetchone()
     if not rows:
-        await interaction.response.send_message("🛍️ A Loja Kaito ainda não tem produtos cadastrados.", ephemeral=True)
+        await interaction.response.send_message("🛍️ A Loja Kaito ainda não tem produtos cadastrados. Um administrador pode usar /loja_catalogo_inicial.", ephemeral=True)
         return
-    tax = float(tax_row[0]) if tax_row else 0
-    grouped = {}
-    category_images = {}
-    for item_id, name, description, price, stock, category, luxury_only, upkeep, image_url in rows:
-        icon = {"Carros":"🚘","Imóveis":"🏠","Ilhas":"🏝️","Empresas":"🏢","Comidas":"🍔","Luxo":"💎"}.get(category,"🛍️")
-        stock_text = "Ilimitado" if stock < 0 else ("Esgotado" if stock == 0 else str(stock))
-        lock = " • 🔒 **Magnata**" if luxury_only else ""
-        expense = f"\n🧾 Manutenção diária: **{upkeep:,} {COIN}**" if upkeep else ""
-        if image_url and image_url.startswith(('https://', 'http://')) and category not in category_images:
-            category_images[category] = image_url
-        grouped.setdefault(category, []).append(f"**#{item_id} {icon} {discord.utils.escape_markdown(name)}** — **{price:,} {COIN}**{lock}\n{description or 'Sem descrição.'}\n📦 Estoque: {stock_text}{expense}")
-    embeds = []
-    for category, products in grouped.items():
-        category_embed = discord.Embed(title=category, description="\n\n".join(products)[:4000], color=0x42C6A5)
-        if category in category_images:
-            category_embed.set_image(url=category_images[category])
-        embeds.append(category_embed)
-    embeds[0].title = f"🛍️ Loja Kaito • {interaction.guild.name} — {embeds[0].title}"
-    embeds[0].set_footer(text=f"Imposto: {tax:g}% • itens exclusivos exigem cargo configurado • /comprar")
-    await interaction.response.send_message(embeds=embeds[:10], ephemeral=True)
-
+    view = KaitoShopView(interaction.guild, interaction.user.id, rows, float(tax_row[0]) if tax_row else 0)
+    await interaction.response.send_message(embed=view.make_embed(), view=view, ephemeral=True)
 
 async def _item_autocomplete(interaction: discord.Interaction, current: str):
     if interaction.guild is None:
