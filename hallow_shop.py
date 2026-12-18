@@ -1,0 +1,255 @@
+"""Loja Kaito: catálogo, compras e inventário isolados por servidor."""
+import sqlite3
+from datetime import datetime, timezone
+
+import discord
+from discord import app_commands
+from util import DB_PATH
+from hallow_economy import COIN, _wallet, _tx, init_economy
+
+MAX_PRICE = 1_000_000_000
+
+
+def _db():
+    return sqlite3.connect(DB_PATH, timeout=20)
+
+
+def init_shop():
+    init_economy()
+    with _db() as con:
+        con.execute("""CREATE TABLE IF NOT EXISTS kaito_shop_items (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            guild_id TEXT NOT NULL,
+            name TEXT NOT NULL,
+            description TEXT NOT NULL DEFAULT '',
+            price INTEGER NOT NULL CHECK(price > 0),
+            stock INTEGER NOT NULL DEFAULT -1,
+            active INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL,
+            UNIQUE(guild_id,name)
+        )""")
+        con.execute("""CREATE TABLE IF NOT EXISTS kaito_inventory (
+            guild_id TEXT NOT NULL,
+            user_id TEXT NOT NULL,
+            item_id INTEGER NOT NULL,
+            quantity INTEGER NOT NULL DEFAULT 0 CHECK(quantity >= 0),
+            acquired_at TEXT NOT NULL,
+            PRIMARY KEY(guild_id,user_id,item_id)
+        )""")
+        con.execute("""CREATE TABLE IF NOT EXISTS kaito_shop_settings (
+            guild_id TEXT PRIMARY KEY,
+            sales_tax REAL NOT NULL DEFAULT 0
+        )""")
+
+
+def _admin(interaction):
+    return interaction.guild and (
+        interaction.user.guild_permissions.manage_guild
+        or interaction.user.id == interaction.guild.owner_id
+    )
+
+
+@app_commands.command(name="loja", description="Abre o catálogo da Loja Kaito deste servidor")
+async def loja(interaction: discord.Interaction):
+    if interaction.guild is None:
+        await interaction.response.send_message("Use este comando dentro de um servidor.", ephemeral=True)
+        return
+    init_shop()
+    with _db() as con:
+        rows = con.execute(
+            "SELECT id,name,description,price,stock FROM kaito_shop_items WHERE guild_id=? AND active=1 ORDER BY id LIMIT 20",
+            (str(interaction.guild.id),)
+        ).fetchall()
+        tax_row = con.execute(
+            "SELECT sales_tax FROM kaito_shop_settings WHERE guild_id=?",
+            (str(interaction.guild.id),)
+        ).fetchone()
+    if not rows:
+        await interaction.response.send_message("🛍️ A Loja Kaito ainda não tem produtos cadastrados.", ephemeral=True)
+        return
+    tax = float(tax_row[0]) if tax_row else 0
+    lines = []
+    for item_id, name, description, price, stock in rows:
+        stock_text = "Ilimitado" if stock < 0 else ("Esgotado" if stock == 0 else str(stock))
+        lines.append(
+            f"**#{item_id} • {discord.utils.escape_markdown(name)}** — **{price:,} {COIN}**\n"
+            f"{description or 'Sem descrição.'}\nEstoque: {stock_text}"
+        )
+    embed = discord.Embed(
+        title=f"🛍️ Loja Kaito • {interaction.guild.name}",
+        description="\n\n".join(lines)[:4000],
+        color=0x42C6A5
+    )
+    embed.set_footer(text=f"Imposto sobre compras: {tax:g}% • Use /comprar para adquirir um item")
+    await interaction.response.send_message(embed=embed, ephemeral=True)
+
+
+async def _item_autocomplete(interaction: discord.Interaction, current: str):
+    if interaction.guild is None:
+        return []
+    init_shop()
+    with _db() as con:
+        rows = con.execute(
+            "SELECT id,name,price FROM kaito_shop_items WHERE guild_id=? AND active=1 AND name LIKE ? ORDER BY name LIMIT 25",
+            (str(interaction.guild.id), f"%{current}%")
+        ).fetchall()
+    return [
+        app_commands.Choice(name=f"{name} • {price:,} KCoins", value=str(item_id))
+        for item_id, name, price in rows
+    ]
+
+
+@app_commands.command(name="comprar", description="Compra um produto da Loja Kaito")
+@app_commands.describe(item="Produto que deseja comprar")
+@app_commands.autocomplete(item=_item_autocomplete)
+async def comprar(interaction: discord.Interaction, item: str):
+    if interaction.guild is None:
+        await interaction.response.send_message("Use este comando dentro de um servidor.", ephemeral=True)
+        return
+    init_shop()
+    gid, uid = str(interaction.guild.id), str(interaction.user.id)
+    try:
+        item_id = int(item)
+    except (TypeError, ValueError):
+        await interaction.response.send_message("Produto inválido. Abra /loja e selecione um item da lista.", ephemeral=True)
+        return
+    with _db() as con:
+        con.execute("BEGIN IMMEDIATE")
+        row = con.execute(
+            "SELECT name,price,stock,active FROM kaito_shop_items WHERE guild_id=? AND id=?",
+            (gid, item_id)
+        ).fetchone()
+        if not row or not row[3]:
+            await interaction.response.send_message("Esse produto não está mais disponível.", ephemeral=True)
+            return
+        name, price, stock, active = row
+        tax_row = con.execute("SELECT sales_tax FROM kaito_shop_settings WHERE guild_id=?", (gid,)).fetchone()
+        tax_rate = float(tax_row[0]) if tax_row else 0
+        fee = int(price * tax_rate / 100)
+        total = price + fee
+        wallet, bank, _, _ = _wallet(con, gid, uid)
+        if stock == 0:
+            await interaction.response.send_message("Esse produto está esgotado.", ephemeral=True)
+            return
+        if wallet < total:
+            await interaction.response.send_message(
+                f"Saldo insuficiente na carteira. Preço: **{price:,}**, imposto: **{fee:,}**, total: **{total:,} {COIN}**.",
+                ephemeral=True
+            )
+            return
+        con.execute(
+            "UPDATE kaito_wallets SET wallet=wallet-? WHERE guild_id=? AND user_id=?",
+            (total, gid, uid)
+        )
+        if stock > 0:
+            con.execute(
+                "UPDATE kaito_shop_items SET stock=stock-1 WHERE guild_id=? AND id=?",
+                (gid, item_id)
+            )
+        con.execute("""
+            INSERT INTO kaito_inventory(guild_id,user_id,item_id,quantity,acquired_at)
+            VALUES (?,?,?,1,?)
+            ON CONFLICT(guild_id,user_id,item_id)
+            DO UPDATE SET quantity=quantity+1, acquired_at=excluded.acquired_at
+        """, (gid, uid, item_id, datetime.now(timezone.utc).isoformat()))
+        _tx(con, gid, uid, None, "shop_purchase", price, fee, f"Compra: {name}")
+    await interaction.response.send_message(
+        f"✅ Você comprou **{name}** por **{total:,} {COIN}** (imposto: {fee:,}).\nConfira em /inventario.",
+        ephemeral=True
+    )
+
+
+@app_commands.command(name="inventario", description="Mostra seus itens comprados na Loja Kaito")
+@app_commands.describe(membro="Membro para consultar")
+async def inventario(interaction: discord.Interaction, membro: discord.Member = None):
+    if interaction.guild is None:
+        await interaction.response.send_message("Use este comando dentro de um servidor.", ephemeral=True)
+        return
+    init_shop()
+    target = membro or interaction.user
+    with _db() as con:
+        rows = con.execute("""
+            SELECT i.name,i.description,v.quantity
+            FROM kaito_inventory v
+            JOIN kaito_shop_items i ON i.id=v.item_id AND i.guild_id=v.guild_id
+            WHERE v.guild_id=? AND v.user_id=? AND v.quantity>0
+            ORDER BY i.name LIMIT 30
+        """, (str(interaction.guild.id), str(target.id))).fetchall()
+    if not rows:
+        await interaction.response.send_message(f"🎒 {target.display_name} ainda não tem itens no inventário.", ephemeral=True)
+        return
+    lines = [
+        f"**{discord.utils.escape_markdown(name)}** × {qty}\n{description or 'Sem descrição.'}"
+        for name, description, qty in rows
+    ]
+    embed = discord.Embed(title=f"🎒 Inventário • {target.display_name}", description="\n\n".join(lines)[:4000], color=0x5865F2)
+    embed.set_thumbnail(url=target.display_avatar.url)
+    await interaction.response.send_message(embed=embed, ephemeral=True)
+
+
+@app_commands.command(name="loja_adicionar", description="Cadastra um produto na Loja Kaito")
+@app_commands.describe(nome="Nome do produto", preco="Preço em KCoins", descricao="Descrição", estoque="Quantidade disponível; -1 para ilimitado")
+@app_commands.default_permissions(manage_guild=True)
+async def loja_adicionar(interaction: discord.Interaction, nome: app_commands.Range[str, 2, 60],
+                         preco: app_commands.Range[int, 1, MAX_PRICE],
+                         descricao: app_commands.Range[str, 1, 300],
+                         estoque: app_commands.Range[int, -1, 100000] = -1):
+    if not _admin(interaction):
+        await interaction.response.send_message("Somente administradores podem cadastrar produtos.", ephemeral=True)
+        return
+    init_shop()
+    gid = str(interaction.guild.id)
+    try:
+        with _db() as con:
+            con.execute(
+                "INSERT INTO kaito_shop_items(guild_id,name,description,price,stock,created_at) VALUES (?,?,?,?,?,?)",
+                (gid, nome.strip(), descricao.strip(), preco, estoque, datetime.now(timezone.utc).isoformat())
+            )
+    except sqlite3.IntegrityError:
+        await interaction.response.send_message("Já existe um produto com esse nome nesta loja.", ephemeral=True)
+        return
+    await interaction.response.send_message(
+        f"✅ Produto **{nome}** cadastrado por **{preco:,} {COIN}**. Estoque: {'ilimitado' if estoque == -1 else estoque}.",
+        ephemeral=True
+    )
+
+
+@app_commands.command(name="loja_remover", description="Remove um produto do catálogo da Loja Kaito")
+@app_commands.describe(item_id="ID do produto exibido no catálogo")
+@app_commands.default_permissions(manage_guild=True)
+async def loja_remover(interaction: discord.Interaction, item_id: app_commands.Range[int, 1, 2_147_483_647]):
+    if not _admin(interaction):
+        await interaction.response.send_message("Somente administradores podem remover produtos.", ephemeral=True)
+        return
+    init_shop()
+    with _db() as con:
+        cur = con.execute(
+            "UPDATE kaito_shop_items SET active=0 WHERE guild_id=? AND id=? AND active=1",
+            (str(interaction.guild.id), item_id)
+        )
+    if not cur.rowcount:
+        await interaction.response.send_message("Produto não encontrado ou já removido.", ephemeral=True)
+        return
+    await interaction.response.send_message("✅ Produto removido do catálogo. Itens já comprados continuam nos inventários.", ephemeral=True)
+
+
+@app_commands.command(name="loja_config", description="Configura o imposto sobre compras da Loja Kaito")
+@app_commands.describe(imposto="Imposto percentual entre 0 e 20")
+@app_commands.default_permissions(manage_guild=True)
+async def loja_config(interaction: discord.Interaction, imposto: app_commands.Range[float, 0, 20]):
+    if not _admin(interaction):
+        await interaction.response.send_message("Somente administradores podem configurar a loja.", ephemeral=True)
+        return
+    init_shop()
+    with _db() as con:
+        con.execute(
+            "INSERT INTO kaito_shop_settings(guild_id,sales_tax) VALUES (?,?) "
+            "ON CONFLICT(guild_id) DO UPDATE SET sales_tax=excluded.sales_tax",
+            (str(interaction.guild.id), imposto)
+        )
+    await interaction.response.send_message(f"⚙️ Imposto da loja definido em **{imposto:g}%** neste servidor.", ephemeral=True)
+
+
+def shop_commands():
+    init_shop()
+    return [loja, comprar, inventario, loja_adicionar, loja_remover, loja_config]
