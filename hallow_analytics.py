@@ -11,7 +11,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-from util import DB_PATH
+from util import DB_PATH, is_kaito_owner
 
 DEFAULT_TZ = "America/Sao_Paulo"
 ACCENT = discord.Color.from_rgb(88, 101, 242)
@@ -304,8 +304,7 @@ class Crescimento(app_commands.Group):
         super().__init__(name="crescimento", description="Relatórios e inteligência de crescimento do servidor")
 
     @app_commands.command(name="configurar", description="Configura os canais dos relatórios automáticos")
-    @app_commands.default_permissions(manage_guild=True)
-    @app_commands.describe(
+        @app_commands.describe(
         diario="Canal para o relatório diário",
         semanal="Canal para o relatório semanal",
         mensal="Canal para o relatório mensal",
@@ -323,7 +322,7 @@ class Crescimento(app_commands.Group):
             await interaction.response.send_message("Use este comando dentro de um servidor.", ephemeral=True)
             return
         perms = interaction.user.guild_permissions
-        if interaction.user.id != interaction.guild.owner_id and not (perms.manage_guild or perms.administrator):
+        if not (is_kaito_owner(interaction.user) or interaction.user.id == interaction.guild.owner_id or perms.manage_guild or perms.administrator):
             await interaction.response.send_message("Você precisa de Gerenciar servidor para configurar o Analytics.", ephemeral=True)
             return
         if fuso:
