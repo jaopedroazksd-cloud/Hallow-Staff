@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 import discord
 from discord import app_commands
 from PIL import Image, ImageDraw, ImageFont
-from util import DB_PATH
+from util import DB_PATH, is_kaito_owner
 
 COOLDOWN_SECONDS = 60
 XP_MIN = 15
@@ -372,12 +372,11 @@ async def conquistas(interaction: discord.Interaction, membro: discord.Member = 
 
 @app_commands.command(name="xp_config", description="Configura o sistema de XP do servidor")
 @app_commands.describe(ativo="Ativa ou desativa a pontuação", canal_ignorado="Canal que não deve conceder XP")
-@app_commands.default_permissions(manage_guild=True)
 async def xp_config(interaction: discord.Interaction, ativo: bool, canal_ignorado: discord.TextChannel = None):
     if not interaction.guild:
         await interaction.response.send_message("Use este comando dentro de um servidor.", ephemeral=True)
         return
-    if not (interaction.user.guild_permissions.manage_guild or interaction.user.id == interaction.guild.owner_id):
+    if not (is_kaito_owner(interaction.user) or interaction.user.guild_permissions.manage_guild or interaction.user.id == interaction.guild.owner_id):
         await interaction.response.send_message("Você precisa da permissão Gerenciar Servidor.", ephemeral=True)
         return
     init_community()
