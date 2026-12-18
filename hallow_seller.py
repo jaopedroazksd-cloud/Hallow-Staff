@@ -104,6 +104,19 @@ class SellerCartView(discord.ui.View):
    await i.followup.send("PIX criado no seu carrinho privado.",ephemeral=True)
   except Exception as e:
    await i.followup.send("Erro ao gerar PIX: "+str(e)[:200],ephemeral=True)
+ @discord.ui.button(label="Fechar Carrinho",style=discord.ButtonStyle.danger,emoji="🔒")
+ async def fechar(self,i,b):
+  c=_db(); o=c.execute("SELECT user_id,status FROM seller_orders WHERE id=?",(self.oid,)).fetchone(); c.close()
+  if not o or str(i.user.id)!=o["user_id"]:
+   return await i.response.send_message("Este carrinho pertence a outra pessoa.",ephemeral=True)
+  await i.response.defer(ephemeral=True)
+  try:
+   if o["status"]=="pending":
+    c=_db(); c.execute("UPDATE seller_orders SET status='closed' WHERE id=? AND status='pending'",(self.oid,)); c.commit(); c.close()
+   await i.channel.delete(reason=f"Carrinho fechado por {i.user}")
+   await i.followup.send("Carrinho fechado com sucesso.",ephemeral=True)
+  except discord.HTTPException:
+   await i.followup.send("Não consegui fechar o carrinho. Verifique se tenho permissão para gerenciar canais.",ephemeral=True)
 
 class SellerPlanSelect(discord.ui.Select):
  def __init__(self):
