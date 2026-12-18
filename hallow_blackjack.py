@@ -1,15 +1,18 @@
-"""Blackjack interativo do Kaito, sem apostas ou movimentação de moedas."""
+"""Blackjack multiplayer do Kaito, sem apostas ou movimentação de moedas."""
 import random
 import discord
 from discord import app_commands
 
 NAIPES = ["♠️", "♥️", "♦️", "♣️"]
 VALORES = [("A", 11), ("2", 2), ("3", 3), ("4", 4), ("5", 5), ("6", 6), ("7", 7), ("8", 8), ("9", 9), ("10", 10), ("J", 10), ("Q", 10), ("K", 10)]
+MAX_JOGADORES = 4
+
 
 def criar_baralho():
     cartas = [(nome, valor, naipe) for naipe in NAIPES for nome, valor in VALORES]
     random.shuffle(cartas)
     return cartas
+
 
 def pontuacao(cartas):
     total = sum(c[1] for c in cartas)
@@ -19,102 +22,222 @@ def pontuacao(cartas):
         ases -= 1
     return total
 
+
 def mostrar_cartas(cartas):
     return "  ".join(f"{chr(96)}{nome}{naipe}{chr(96)}" for nome, _, naipe in cartas)
 
-def montar_embed(jogo, revelar_dealer=False, resultado=None):
-    jogador_total = pontuacao(jogo["jogador"])
-    dealer_cartas = jogo["dealer"] if revelar_dealer else jogo["dealer"][:1]
-    dealer_texto = mostrar_cartas(dealer_cartas)
-    if not revelar_dealer:
-        dealer_texto += "  " + chr(96) + "🂠" + chr(96)
-        dealer_total_texto = "?"
-    else:
-        dealer_total_texto = str(pontuacao(jogo["dealer"]))
-    embed = discord.Embed(
-        title="🃏 Blackjack • Kaito",
-        description="Chegue o mais perto possível de **21** sem ultrapassar.",
-        color=0x5865F2 if resultado is None else (0x42C6A5 if resultado == "vitória" else 0xED4245 if resultado == "derrota" else 0xF1C40F),
-    )
-    embed.add_field(name=f"Suas cartas • {jogador_total}", value=mostrar_cartas(jogo["jogador"]), inline=False)
-    embed.add_field(name=f"Dealer • {dealer_total_texto}", value=dealer_texto, inline=False)
-    if resultado:
-        textos = {"vitória": "🎉 **Você venceu!**", "derrota": "💥 **O dealer venceu.**", "empate": "🤝 **Empate!**"}
-        embed.add_field(name="Resultado", value=textos[resultado], inline=False)
-        embed.set_footer(text="Partida encerrada • Nenhuma KCoin foi apostada ou movimentada.")
-    else:
-        embed.set_footer(text="Escolha Comprar carta ou Parar. O ás vale 11 ou 1.")
-    return embed
 
-class BlackjackView(discord.ui.View):
-    def __init__(self, dono_id, jogo):
-        super().__init__(timeout=180)
-        self.dono_id = dono_id
-        self.jogo = jogo
-        self.encerrado = False
+class BlackjackMultiplayerView(discord.ui.View):
+    def __init__(self, host_id, host_nome):
+        super().__init__(timeout=300)
+        self.host_id = host_id
+        self.jogadores = {host_id: {"nome": host_nome, "cartas": [], "parou": False, "resultado": None}}
+        self.baralho = []
+        self.dealer = []
+        self.estado = "lobby"
+        self.vezes = []
+        self.turno = 0
+
+    def jogador_atual(self):
+        if self.turno < len(self.vezes):
+            return self.vezes[self.turno]
+        return None
+
+    def montar_embed(self):
+        if self.estado == "lobby":
+            embed = discord.Embed(
+                title="🃏 Blackjack • Sala multiplayer",
+                description="Entre na sala e aguarde o anfitrião iniciar a rodada.\n"
+                            "Até **4 jogadores** por mesa. Sem apostas e sem KCoins.",
+                color=0x5865F2,
+            )
+            embed.add_field(
+                name=f"Jogadores ({len(self.jogadores)}/{MAX_JOGADORES})",
+                value="\n".join(f"• {dados['nome']}" for dados in self.jogadores.values()),
+                inline=False,
+            )
+            embed.set_footer(text="O anfitrião controla o botão Iniciar partida.")
+            return embed
+
+        dealer_total = pontuacao(self.dealer)
+        dealer_texto = mostrar_cartas(self.dealer if self.estado == "finalizada" else self.dealer[:1])
+        if self.estado != "finalizada":
+            dealer_texto += "  " + chr(96) + "🂠" + chr(96)
+            dealer_total = "?"
+        embed = discord.Embed(
+            title="🃏 Blackjack • Multiplayer",
+            description="Cada jogador joga sua vez. O dealer compra até chegar a 17.",
+            color=0x5865F2 if self.estado == "jogando" else 0x42C6A5,
+        )
+        embed.add_field(name=f"Dealer • {dealer_total}", value=dealer_texto, inline=False)
+        atual = self.jogador_atual()
+        for uid, dados in self.jogadores.items():
+            total = pontuacao(dados["cartas"])
+            if self.estado == "finalizada":
+                status = dados["resultado"] or "—"
+            elif dados["parou"]:
+                status = "Estourou" if total > 21 else ("Parou" if total < 21 else "21!")
+            else:
+                status = "Na vez" if uid == atual else "Aguardando"
+            embed.add_field(
+                name=f"{dados['nome']} • {total} pontos • {status}",
+                value=mostrar_cartas(dados["cartas"]) or "Sem cartas",
+                inline=False,
+            )
+        if self.estado == "jogando" and atual in self.jogadores:
+            embed.set_footer(text=f"Vez de {self.jogadores[atual]['nome']} • Somente essa pessoa pode usar os botões.")
+        elif self.estado == "finalizada":
+            embed.set_footer(text="Rodada encerrada • Nenhuma KCoin foi apostada ou movimentada.")
+        return embed
+
+    async def atualizar(self, interaction):
+        await interaction.response.edit_message(embed=self.montar_embed(), view=self)
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
-        if interaction.user.id != self.dono_id:
-            await interaction.response.send_message("Essa partida pertence a outra pessoa. Inicie seu próprio /blackjack.", ephemeral=True)
-            return False
-        if self.encerrado:
-            await interaction.response.send_message("Esta partida já terminou.", ephemeral=True)
-            return False
+        uid = interaction.user.id
+        if self.estado == "lobby":
+            if interaction.data and interaction.data.get("custom_id") == "kaito_bj_start" and uid != self.host_id:
+                await interaction.response.send_message("Somente o anfitrião pode iniciar a partida.", ephemeral=True)
+                return False
+            return True
+        if self.estado == "jogando":
+            if uid != self.jogador_atual():
+                await interaction.response.send_message("Ainda não é sua vez nesta mesa.", ephemeral=True)
+                return False
+            return True
         return True
 
-    def encerrar(self):
-        self.encerrado = True
+    @discord.ui.button(label="Entrar na mesa", style=discord.ButtonStyle.primary, emoji="🙋", custom_id="kaito_bj_join", row=0)
+    async def entrar(self, interaction: discord.Interaction, button: discord.ui.Button):
+        uid = interaction.user.id
+        if self.estado != "lobby":
+            await interaction.response.send_message("A partida já começou.", ephemeral=True)
+            return
+        if uid in self.jogadores:
+            await interaction.response.send_message("Você já está nesta mesa.", ephemeral=True)
+            return
+        if len(self.jogadores) >= MAX_JOGADORES:
+            await interaction.response.send_message("A mesa já está cheia (4 jogadores).", ephemeral=True)
+            return
+        self.jogadores[uid] = {"nome": interaction.user.display_name, "cartas": [], "parou": False, "resultado": None}
+        await self.atualizar(interaction)
+
+    @discord.ui.button(label="Iniciar partida", style=discord.ButtonStyle.success, emoji="▶️", custom_id="kaito_bj_start", row=0)
+    async def iniciar(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if interaction.user.id != self.host_id:
+            await interaction.response.send_message("Somente o anfitrião pode iniciar.", ephemeral=True)
+            return
+        if self.estado != "lobby":
+            await interaction.response.send_message("A partida já foi iniciada.", ephemeral=True)
+            return
+        self.estado = "jogando"
+        self.baralho = criar_baralho()
+        self.dealer = [self.baralho.pop(), self.baralho.pop()]
+        self.vezes = list(self.jogadores.keys())
+        self.turno = 0
+        for dados in self.jogadores.values():
+            dados["cartas"] = [self.baralho.pop(), self.baralho.pop()]
+            dados["parou"] = pontuacao(dados["cartas"]) >= 21
+        self.avancar_turno_se_necessario()
+        if self.jogador_atual() is None:
+            self.encerrar_rodada()
+        await self.atualizar(interaction)
+
+    @discord.ui.button(label="Comprar carta", style=discord.ButtonStyle.primary, emoji="🃏", row=1)
+    async def comprar(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if self.estado != "jogando" or self.jogador_atual() != interaction.user.id:
+            await interaction.response.send_message("Não é sua vez ou a partida já terminou.", ephemeral=True)
+            return
+        dados = self.jogadores[interaction.user.id]
+        dados["cartas"].append(self.baralho.pop())
+        if pontuacao(dados["cartas"]) >= 21:
+            dados["parou"] = True
+            self.turno += 1
+            self.avancar_turno_se_necessario()
+        if self.jogador_atual() is None:
+            self.encerrar_rodada()
+        await self.atualizar(interaction)
+
+    @discord.ui.button(label="Parar", style=discord.ButtonStyle.secondary, emoji="✋", row=1)
+    async def parar(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if self.estado != "jogando" or self.jogador_atual() != interaction.user.id:
+            await interaction.response.send_message("Não é sua vez ou a partida já terminou.", ephemeral=True)
+            return
+        self.jogadores[interaction.user.id]["parou"] = True
+        self.turno += 1
+        self.avancar_turno_se_necessario()
+        if self.jogador_atual() is None:
+            self.encerrar_rodada()
+        await self.atualizar(interaction)
+
+    def avancar_turno_se_necessario(self):
+        while self.turno < len(self.vezes):
+            dados = self.jogadores[self.vezes[self.turno]]
+            if not dados["parou"]:
+                break
+            self.turno += 1
+
+    def encerrar_rodada(self):
+        while pontuacao(self.dealer) < 17 and self.baralho:
+            self.dealer.append(self.baralho.pop())
+        dealer_total = pontuacao(self.dealer)
+        for dados in self.jogadores.values():
+            total = pontuacao(dados["cartas"])
+            if total > 21:
+                dados["resultado"] = "💥 Estourou"
+            elif dealer_total > 21 or total > dealer_total:
+                dados["resultado"] = "🏆 Vitória"
+            elif total < dealer_total:
+                dados["resultado"] = "❌ Derrota"
+            else:
+                dados["resultado"] = "🤝 Empate"
+        self.estado = "finalizada"
+        for item in self.children:
+            item.disabled = True
+        self.jogar_novamente.disabled = False
+
+    @discord.ui.button(label="Jogar novamente", style=discord.ButtonStyle.success, emoji="🔄", row=2, custom_id="kaito_bj_again")
+    async def jogar_novamente(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if interaction.user.id != self.host_id:
+            await interaction.response.send_message("Somente o anfitrião pode iniciar outra rodada para esta mesa.", ephemeral=True)
+            return
+        if self.estado != "finalizada":
+            await interaction.response.send_message("Termine a rodada atual antes de jogar novamente.", ephemeral=True)
+            return
+        self.estado = "jogando"
+        self.baralho = criar_baralho()
+        self.dealer = [self.baralho.pop(), self.baralho.pop()]
+        self.vezes = list(self.jogadores.keys())
+        self.turno = 0
+        for dados in self.jogadores.values():
+            dados["cartas"] = [self.baralho.pop(), self.baralho.pop()]
+            dados["parou"] = pontuacao(dados["cartas"]) >= 21
+            dados["resultado"] = None
+        for item in self.children:
+            item.disabled = False
+        self.jogar_novamente.disabled = True
+        self.avancar_turno_se_necessario()
+        if self.jogador_atual() is None:
+            self.encerrar_rodada()
+        await self.atualizar(interaction)
+
+    async def on_timeout(self):
         for item in self.children:
             item.disabled = True
 
-    async def finalizar(self, interaction, resultado):
-        self.encerrar()
-        await interaction.response.edit_message(embed=montar_embed(self.jogo, revelar_dealer=True, resultado=resultado), view=self)
 
-    @discord.ui.button(label="Comprar carta", style=discord.ButtonStyle.primary, emoji="🃏")
-    async def comprar(self, interaction: discord.Interaction, button: discord.ui.Button):
-        self.jogo["jogador"].append(self.jogo["baralho"].pop())
-        total = pontuacao(self.jogo["jogador"])
-        if total > 21:
-            await self.finalizar(interaction, "derrota")
-        elif total == 21:
-            await self.parar_jogo(interaction)
-        else:
-            await interaction.response.edit_message(embed=montar_embed(self.jogo), view=self)
-
-    @discord.ui.button(label="Parar", style=discord.ButtonStyle.success, emoji="✋")
-    async def parar(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await self.parar_jogo(interaction)
-
-    async def parar_jogo(self, interaction):
-        while pontuacao(self.jogo["dealer"]) < 17 and self.jogo["baralho"]:
-            self.jogo["dealer"].append(self.jogo["baralho"].pop())
-        jogador = pontuacao(self.jogo["jogador"])
-        dealer = pontuacao(self.jogo["dealer"])
-        resultado = "vitória" if dealer > 21 or jogador > dealer else ("derrota" if jogador < dealer else "empate")
-        await self.finalizar(interaction, resultado)
-
-    async def on_timeout(self):
-        self.encerrar()
-
-@app_commands.command(name="blackjack", description="Jogue Blackjack contra o Kaito, sem apostas")
+@app_commands.command(name="blackjack", description="Crie uma mesa multiplayer de Blackjack, sem apostas")
 async def blackjack(interaction: discord.Interaction):
     if interaction.guild is None:
         await interaction.response.send_message("Use este jogo dentro de um servidor.", ephemeral=True)
         return
-    baralho = criar_baralho()
-    jogo = {"baralho": baralho, "jogador": [baralho.pop(), baralho.pop()], "dealer": [baralho.pop(), baralho.pop()]}
-    view = BlackjackView(interaction.user.id, jogo)
-    jogador = pontuacao(jogo["jogador"])
-    dealer = pontuacao(jogo["dealer"])
-    if jogador == 21 or dealer == 21:
-        view.encerrado = True
-        for item in view.children:
-            item.disabled = True
-        resultado = "empate" if jogador == 21 and dealer == 21 else ("vitória" if jogador == 21 else "derrota")
-        await interaction.response.send_message(embed=montar_embed(jogo, revelar_dealer=True, resultado=resultado), view=view, ephemeral=True)
-        return
-    await interaction.response.send_message(embed=montar_embed(jogo), view=view, ephemeral=True)
+    view = BlackjackMultiplayerView(interaction.user.id, interaction.user.display_name)
+    await interaction.response.send_message(
+        content=f"🎴 Mesa criada por {interaction.user.mention}! Chame até mais 3 pessoas para jogar.",
+        embed=view.montar_embed(),
+        view=view,
+    )
+
 
 def blackjack_commands():
     return [blackjack]
