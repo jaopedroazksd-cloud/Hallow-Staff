@@ -79,15 +79,13 @@ class EmojiBrowserView(discord.ui.View):
 
         buttons = [
             ("◀ Servidores", "servers_prev", self.server_page <= 0, self._prev_server),
-            (f"Servidor {self.server_page + 1}/{max_server_page + 1}", "servers_page", True, None),
             ("Servidores ▶", "servers_next", self.server_page >= max_server_page, self._next_server),
             ("◀ Emojis", "emoji_prev", self.emoji_page <= 0, self._prev_emoji),
-            (f"{self.emoji_page + 1}/{max_emoji_page + 1}", "emoji_page", True, None),
             ("Emojis ▶", "emoji_next", self.emoji_page >= max_emoji_page, self._next_emoji),
         ]
         for label, key, disabled, callback in buttons:
             button = discord.ui.Button(
-                label=label, style=discord.ButtonStyle.secondary if "page" in key or "servers" in key else discord.ButtonStyle.primary,
+                label=label, style=discord.ButtonStyle.secondary if "servers" in key else discord.ButtonStyle.primary,
                 row=4, disabled=disabled
             )
             if callback:
