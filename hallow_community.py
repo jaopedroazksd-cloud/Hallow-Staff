@@ -185,15 +185,20 @@ def _draw_profile_card(avatar_bytes: bytes, display_name: str, guild_name: str,
     draw = ImageDraw.Draw(image)
 
     name = display_name[:24]
-    draw.text((330, 205), name, font=_font(56, True), fill=(248, 248, 252))
-    draw.text((334, 270), f"NIVEL {level}     |     RANKING #{position}", font=_font(29, True), fill=(110, 224, 228))
+    # Título enorme, ajustado automaticamente para caber no cartão.
+    name_size = 92
+    while name_size > 54 and draw.textbbox((0, 0), name, font=_font(name_size, True))[2] > 740:
+        name_size -= 2
+    draw.text((330, 184), name, font=_font(name_size, True), fill=(248, 248, 252))
+    draw.text((334, 282), f"NÍVEL {level}   •   RANKING #{position}", font=_font(39, True), fill=(110, 224, 228))
 
     draw.rounded_rectangle((330, 330, 1085, 352), radius=11, fill=(34, 59, 72))
     ratio = min(1.0, progress / max(needed, 1))
     bar_width = int(755 * ratio)
     if bar_width:
         draw.rounded_rectangle((330, 330, 330 + max(22, bar_width), 352), radius=11, fill=(66, 190, 197))
-    draw.text((330, 368), f"{progress:,} / {needed:,} XP para o próximo nível  •  {int(ratio * 100)}%", font=_font(24), fill=(180, 205, 213))
+    draw.text((330, 365), f"{progress:,} / {needed:,} XP   •   {int(ratio * 100)}%", font=_font(32, True), fill=(210, 231, 237))
+    draw.text((330, 402), "PARA O PRÓXIMO NÍVEL", font=_font(22, True), fill=(139, 174, 185))
 
     cards = [
         ("XP TOTAL", f"{xp:,}"),
@@ -203,14 +208,14 @@ def _draw_profile_card(avatar_bytes: bytes, display_name: str, guild_name: str,
     for i, (label, value) in enumerate(cards):
         x = 88 + i * 360
         draw.rounded_rectangle((x, 438, x + 320, 520), radius=18, fill=(21, 39, 51), outline=(49, 91, 105), width=2)
-        draw.text((x + 22, 452), label, font=_font(21, True), fill=(139, 174, 185))
-        draw.text((x + 22, 478), value, font=_font(35, True), fill=(239, 249, 250))
+        draw.text((x + 22, 447), label, font=_font(25, True), fill=(163, 202, 213))
+        draw.text((x + 22, 476), value, font=_font(43, True), fill=(255, 255, 255))
 
     if achievements:
         medal_text = "  •  ".join(item[1].upper() for item in achievements[:3])
-        draw.text((330, 405), f"MEDALHAS: {medal_text[:58]}", font=_font(20, True), fill=(226, 204, 143))
+        draw.text((330, 420), f"MEDALHAS: {medal_text[:42]}", font=_font(24, True), fill=(255, 220, 145))
     else:
-        draw.text((330, 405), "MEDALHAS: continue participando para desbloquear", font=_font(20), fill=(157, 160, 174))
+        draw.text((330, 420), "MEDALHAS: desbloqueie participando", font=_font(24, True), fill=(190, 198, 210))
 
     output = io.BytesIO()
     image.save(output, format="PNG", optimize=True)
