@@ -138,21 +138,21 @@ class SellerPanelView(discord.ui.View):
 @app_commands.default_permissions(administrator=True)
 async def seller_panel(i):
  if not i.guild or i.guild.id!=GUILD_ID: return await i.response.send_message("Comando disponível apenas no servidor configurado.",ephemeral=True)
-  descricao=("**<a:Fogoroxo:1550059935252095036>  Seja seller**\n\n"
-   "## ***<a:purple_star:1568402799006453821>  Seller Basic***\n"
-   "**<a:purple_star:1568402799006453821> Seller Basic mensal R$15,00**\n"
-   "***<a:purple_star:1568402799006453821> Semanal R$5,00***\n"
-   "**<a:srdark_d_sino_sinopixelart:1528210657789476907>  Direito a 1 everyone diariamente**\n\n"
-   "## ***<a:Fogoroxo:1550059935252095036> Seller Plus***\n"
-   "**<a:purple_star:1568402799006453821> Seller Plus mensal R$25,00**\n"
-   "**<a:purple_star:1568402799006453821> Semanal R$10,00**\n"
-   "**<a:srdark_d_sino_sinopixelart:1528210657789476907> Direito a 2 everyone diariamente**\n\n"
-   "# <a:Fogoroxo:1550059935252095036> Seller perm\n"
-   "***<a:purple_star:1568402799006453821> Valor: R$35,00***\n"
-   "***<a:srdark_d_sino_sinopixelart:1528210657789476907> 2 everyone por dia***\n\n"
-   "## Sem reembolso.\n\n"
-   "Selecione um plano abaixo para abrir seu carrinho privado.")
-  em=discord.Embed(description=descricao,color=0x5865F2)
+ descricao=("**<a:Fogoroxo:1550059935252095036>  Seja seller**\n\n"
+  "## ***<a:purple_star:1568402799006453821>  Seller Basic***\n"
+  "**<a:purple_star:1568402799006453821> Seller Basic mensal R$15,00**\n"
+  "***<a:purple_star:1568402799006453821> Semanal R$5,00***\n"
+  "**<a:srdark_d_sino_sinopixelart:1528210657789476907>  Direito a 1 everyone diariamente**\n\n"
+  "## ***<a:Fogoroxo:1550059935252095036> Seller Plus***\n"
+  "**<a:purple_star:1568402799006453821> Seller Plus mensal R$25,00**\n"
+  "**<a:purple_star:1568402799006453821> Semanal R$10,00**\n"
+  "**<a:srdark_d_sino_sinopixelart:1528210657789476907> Direito a 2 everyone diariamente**\n\n"
+  "# <a:Fogoroxo:1550059935252095036> Seller perm\n"
+  "***<a:purple_star:1568402799006453821> Valor: R$35,00***\n"
+  "***<a:srdark_d_sino_sinopixelart:1528210657789476907> 2 everyone por dia***\n\n"
+  "## Sem reembolso.\n\n"
+  "Selecione um plano abaixo para abrir seu carrinho privado.")
+ em=discord.Embed(description=descricao,color=0x5865F2)
  await i.response.send_message(embed=em,view=SellerPanelView())
 async def seller_expiry_loop(bot):
  await bot.wait_until_ready()
