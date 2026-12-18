@@ -215,7 +215,6 @@ async def transferir(interaction: discord.Interaction, membro: discord.Member, v
 
 @app_commands.command(name="economia_config", description="Configura a economia deste servidor")
 @app_commands.describe(taxa="Taxa de transferência em porcentagem (0 a 15)", diario="Recompensa diária", trabalho="Recompensa por trabalho", intervalo="Intervalo de trabalho em minutos", ativo="Ativar ou desativar a economia")
-@app_commands.default_permissions(manage_guild=True)
 async def economia_config(interaction: discord.Interaction, taxa: app_commands.Range[float, 0, 15] = None,
                           diario: app_commands.Range[int, 0, 1000000] = None,
                           trabalho: app_commands.Range[int, 0, 1000000] = None,
@@ -250,7 +249,6 @@ async def economia_config(interaction: discord.Interaction, taxa: app_commands.R
     app_commands.Choice(name="Adicionar", value="adicionar"),
     app_commands.Choice(name="Remover", value="remover"),
 ])
-@app_commands.default_permissions(manage_guild=True)
 async def economia_admin(interaction: discord.Interaction, membro: discord.Member,
                          operacao: app_commands.Choice[str],
                          valor: app_commands.Range[int, 1, MAX_TRANSFER],
