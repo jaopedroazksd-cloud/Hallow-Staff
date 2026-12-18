@@ -127,13 +127,20 @@ async def comprar(interaction: discord.Interaction, item: str):
     with _db() as con:
         con.execute("BEGIN IMMEDIATE")
         row = con.execute(
-            "SELECT name,price,stock,active FROM kaito_shop_items WHERE guild_id=? AND id=?",
+            "SELECT name,price,stock,active,luxury_only,upkeep FROM kaito_shop_items WHERE guild_id=? AND id=?",
             (gid, item_id)
         ).fetchone()
         if not row or not row[3]:
             await interaction.response.send_message("Esse produto não está mais disponível.", ephemeral=True)
             return
-        name, price, stock, active = row
+        name, price, stock, active, luxury_only, upkeep = row
+        if luxury_only:
+            role_row = con.execute("SELECT luxury_role_id FROM kaito_shop_settings WHERE guild_id=?", (gid,)).fetchone()
+            role_id = int(role_row[0]) if role_row and str(role_row[0]).isdigit() else 0
+            role = interaction.guild.get_role(role_id) if role_id else None
+            if role is None or not isinstance(interaction.user, discord.Member) or role not in interaction.user.roles:
+                await interaction.response.send_message("🔒 Este item é exclusivo para membros com o cargo configurado pela administração.", ephemeral=True)
+                return
         tax_row = con.execute("SELECT sales_tax FROM kaito_shop_settings WHERE guild_id=?", (gid,)).fetchone()
         tax_rate = float(tax_row[0]) if tax_row else 0
         fee = int(price * tax_rate / 100)
@@ -165,7 +172,7 @@ async def comprar(interaction: discord.Interaction, item: str):
         """, (gid, uid, item_id, datetime.now(timezone.utc).isoformat()))
         _tx(con, gid, uid, None, "shop_purchase", price, fee, f"Compra: {name}")
     await interaction.response.send_message(
-        f"✅ Você comprou **{name}** por **{total:,} {COIN}** (imposto: {fee:,}).\nConfira em /inventario.",
+        f"✅ Você comprou **{name}** por **{total:,} {COIN}** (imposto: {fee:,})." + (f"\n🧾 Manutenção diária: **{upkeep:,} {COIN}**. Consulte /despesas." if upkeep else "") + "\nConfira em /inventario.",
         ephemeral=True
     )
 
@@ -199,12 +206,14 @@ async def inventario(interaction: discord.Interaction, membro: discord.Member = 
 
 
 @app_commands.command(name="loja_adicionar", description="Cadastra um produto na Loja Kaito")
-@app_commands.describe(nome="Nome do produto", preco="Preço em KCoins", descricao="Descrição", estoque="Quantidade disponível; -1 para ilimitado")
+@app_commands.describe(nome="Nome do produto", preco="Preço em KCoins", descricao="Descrição", estoque="Quantidade disponível; -1 para ilimitado", categoria="Categoria do produto", exclusivo_magnata="Somente cargo exclusivo", manutencao="Custo diário de manutenção", imagem="URL da imagem do produto")
 @app_commands.default_permissions(manage_guild=True)
 async def loja_adicionar(interaction: discord.Interaction, nome: str,
                          preco: app_commands.Range[int, 1, MAX_PRICE],
                          descricao: str,
-                         estoque: app_commands.Range[int, -1, 100000] = -1):
+                         estoque: app_commands.Range[int, -1, 100000] = -1,
+                         categoria: str = 'Outros', exclusivo_magnata: bool = False,
+                         manutencao: app_commands.Range[int, 0, MAX_PRICE] = 0, imagem: str = ''):
     if not _admin(interaction):
         await interaction.response.send_message("Somente administradores podem cadastrar produtos.", ephemeral=True)
         return
@@ -216,8 +225,8 @@ async def loja_adicionar(interaction: discord.Interaction, nome: str,
     try:
         with _db() as con:
             con.execute(
-                "INSERT INTO kaito_shop_items(guild_id,name,description,price,stock,created_at) VALUES (?,?,?,?,?,?)",
-                (gid, nome.strip(), descricao.strip(), preco, estoque, datetime.now(timezone.utc).isoformat())
+                "INSERT INTO kaito_shop_items(guild_id,name,description,price,stock,created_at,category,luxury_only,upkeep,image_url) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                (gid, nome.strip(), descricao.strip(), preco, estoque, datetime.now(timezone.utc).isoformat(), categoria, int(exclusivo_magnata), manutencao, imagem.strip())
             )
     except sqlite3.IntegrityError:
         await interaction.response.send_message("Já existe um produto com esse nome nesta loja.", ephemeral=True)
