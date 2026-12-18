@@ -291,27 +291,8 @@ async def _send_profile(interaction: discord.Interaction, target: discord.Member
             level, position, xp, messages, progress, needed, achievements,
         )
         file = discord.File(card, filename="hallow-perfil.png")
-        percent = int((progress / max(needed, 1)) * 100)
-        medal_names = ", ".join(item[1] for item in achievements) if achievements else "Nenhuma ainda"
-        embed = discord.Embed(
-            title=f"✦ Perfil de {target.display_name}",
-            description=(
-                f"**Sua jornada em {interaction.guild.name} continua.**\n"
-                f"Você está no **nível {level}**, ocupa a posição **#{position}** e já acumulou **{xp:,} XP**.\n\n"
-                f"**Progresso para o próximo nível**\n"
-                f"{_progress_bar(progress, needed)}  **{percent}%**\n"
-                f"{progress:,} / {needed:,} XP\n\n"
-                f"**Resumo da jornada**\n"
-                f"💬 Mensagens válidas: **{messages:,}**\n"
-                f"🏅 Conquistas desbloqueadas: **{len(achievements)}/{len(ACHIEVEMENTS)}**\n"
-                f"✧ Medalhas: {medal_names}\n\n"
-                f"*Continue participando. Cada mensagem válida aproxima você do próximo marco.*"
-            ),
-            color=0x42BFC9,
-        )
-        embed.set_image(url="attachment://hallow-perfil.png")
-        embed.set_footer(text=f"HALLOW • Sistema de comunidade | {interaction.guild.name}")
-        await interaction.followup.send(embed=embed, file=file, ephemeral=ephemeral)
+        # Envia somente o cartão visual, sem texto complementar no embed.
+        await interaction.followup.send(file=file, ephemeral=ephemeral)
     except Exception as error:
         print(f"[HALLOW PROFILE] Falha ao gerar cartão para {target.id}: {error}")
         await interaction.followup.send(
