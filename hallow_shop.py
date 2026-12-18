@@ -26,8 +26,16 @@ def init_shop():
             stock INTEGER NOT NULL DEFAULT -1,
             active INTEGER NOT NULL DEFAULT 1,
             created_at TEXT NOT NULL,
+            category TEXT NOT NULL DEFAULT 'Outros',
+            luxury_only INTEGER NOT NULL DEFAULT 0,
+            upkeep INTEGER NOT NULL DEFAULT 0,
+            image_url TEXT NOT NULL DEFAULT '',
             UNIQUE(guild_id,name)
         )""")
+        cols = {r[1] for r in con.execute('PRAGMA table_info(kaito_shop_items)')}
+        for col, definition in [('category', "TEXT NOT NULL DEFAULT 'Outros'"), ('luxury_only', 'INTEGER NOT NULL DEFAULT 0'), ('upkeep', 'INTEGER NOT NULL DEFAULT 0'), ('image_url', "TEXT NOT NULL DEFAULT ''")]:
+            if col not in cols:
+                con.execute(f'ALTER TABLE kaito_shop_items ADD COLUMN {col} {definition}')
         con.execute("""CREATE TABLE IF NOT EXISTS kaito_inventory (
             guild_id TEXT NOT NULL,
             user_id TEXT NOT NULL,
@@ -38,8 +46,12 @@ def init_shop():
         )""")
         con.execute("""CREATE TABLE IF NOT EXISTS kaito_shop_settings (
             guild_id TEXT PRIMARY KEY,
-            sales_tax REAL NOT NULL DEFAULT 0
+            sales_tax REAL NOT NULL DEFAULT 0,
+            luxury_role_id TEXT NOT NULL DEFAULT '0'
         )""")
+        settings_cols = {r[1] for r in con.execute('PRAGMA table_info(kaito_shop_settings)')}
+        if 'luxury_role_id' not in settings_cols:
+            con.execute("ALTER TABLE kaito_shop_settings ADD COLUMN luxury_role_id TEXT NOT NULL DEFAULT '0'")
 
 
 def _admin(interaction):
