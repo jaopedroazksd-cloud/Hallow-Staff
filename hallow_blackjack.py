@@ -1,7 +1,99 @@
 """Blackjack multiplayer do Kaito, sem apostas ou movimentação de moedas."""
 import random
+import io
+from pathlib import Path
 import discord
 from discord import app_commands
+from PIL import Image, ImageDraw, ImageFont
+
+BG_PATH = Path(__file__).with_name("assets") / "kaito_blackjack_bg.jpg"
+
+
+def renderizar_mesa(jogadores, dealer, estado, jogador_atual=None):
+    """Renderiza o estado real da mesa sobre a arte fixa do Kaito."""
+    base = Image.open(BG_PATH).convert("RGB").resize((1024, 576))
+    camada = Image.new("RGBA", base.size, (0, 0, 0, 0))
+    draw = ImageDraw.Draw(camada)
+    try:
+        fonte = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 22)
+        pequena = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 16)
+        titulo = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 32)
+    except OSError:
+        fonte = pequena = titulo = ImageFont.load_default()
+
+    def painel(box, fill=(13, 7, 25, 218), outline=(174, 65, 255, 235)):
+        draw.rounded_rectangle(box, radius=18, fill=fill, outline=outline, width=3)
+
+    def carta(x, y, nome, naipe, largura=48, altura=66, escondida=False):
+        if escondida:
+            draw.rounded_rectangle((x, y, x + largura, y + altura), radius=7,
+                                   fill=(35, 12, 61, 255), outline=(190, 92, 255, 255), width=3)
+            draw.text((x + 12, y + 17), "♛", font=fonte, fill=(194, 107, 255, 255))
+            return
+        cor = (235, 65, 90, 255) if naipe in ("♥️", "♦️") else (24, 22, 32, 255)
+        draw.rounded_rectangle((x, y, x + largura, y + altura), radius=7,
+                               fill=(248, 246, 252, 255), outline=(194, 164, 220, 255), width=2)
+        draw.text((x + 5, y + 3), str(nome), font=pequena, fill=cor)
+        draw.text((x + 5, y + 27), naipe.replace("️", ""), font=fonte, fill=cor)
+
+    draw.rounded_rectangle((24, 18, 1000, 66), radius=16, fill=(10, 5, 20, 218), outline=(160, 55, 255, 220), width=2)
+    draw.text((48, 25), "KAITO BLACKJACK", font=titulo, fill=(239, 224, 255, 255))
+    draw.text((750, 31), "MULTIPLAYER", font=pequena, fill=(202, 139, 255, 255))
+
+    painel((350, 82, 674, 202))
+    draw.text((374, 92), "DEALER", font=fonte, fill=(221, 183, 255, 255))
+    dealer_visivel = dealer if estado == "finalizada" else dealer[:1]
+    x = 385
+    for nome, _, naipe in dealer_visivel[:4]:
+        carta(x, 125, nome, naipe)
+        x += 55
+    if estado != "finalizada":
+        carta(x, 125, "", "", escondida=True)
+        total_dealer = "?"
+    else:
+        total_dealer = str(pontuacao(dealer))
+    draw.text((600, 146), "Pontos: " + total_dealer, font=pequena, fill=(255, 255, 255, 255))
+
+    lista = list(jogadores.items())
+    largura_painel = 232 if len(lista) > 2 else 440
+    altura_painel = 150
+    for indice, (uid, dados) in enumerate(lista[:4]):
+        if len(lista) <= 2:
+            x0 = 72 + indice * 472
+            y0 = 340
+        else:
+            x0 = 40 + (indice % 2) * 492
+            y0 = 255 + (indice // 2) * 160
+        box = (x0, y0, x0 + largura_painel, y0 + altura_painel)
+        ativo = uid == jogador_atual and estado == "jogando"
+        painel(box, fill=(24, 8, 40, 226), outline=(202, 95, 255, 255) if ativo else (103, 53, 145, 230))
+        total = pontuacao(dados["cartas"])
+        nome = str(dados["nome"])[:20]
+        draw.text((x0 + 14, y0 + 10), nome, font=pequena, fill=(255, 255, 255, 255))
+        draw.text((x0 + largura_painel - 84, y0 + 10), str(total), font=fonte, fill=(214, 157, 255, 255))
+        if estado == "finalizada":
+            status = dados.get("resultado") or "Finalizado"
+        elif dados.get("parou"):
+            status = "Estourou" if total > 21 else "Parou"
+        else:
+            status = "SUA VEZ" if ativo else "Aguardando"
+        draw.text((x0 + 14, y0 + 38), status[:18], font=pequena,
+                  fill=(104, 255, 166, 255) if ativo else (213, 190, 232, 255))
+        card_x = x0 + 14
+        card_y = y0 + 68
+        for nome_carta, _, naipe in dados["cartas"][:5]:
+            carta(card_x, card_y, nome_carta, naipe, largura=34, altura=48)
+            card_x += 39
+
+    if estado == "lobby":
+        painel((280, 220, 744, 310))
+        draw.text((310, 235), "AGUARDANDO JOGADORES", font=fonte, fill=(235, 211, 255, 255))
+        draw.text((310, 270), str(len(jogadores)) + "/4 participantes • anfitrião inicia", font=pequena, fill=(202, 161, 231, 255))
+
+    saida = io.BytesIO()
+    Image.alpha_composite(base.convert("RGBA"), camada).convert("RGB").save(saida, format="PNG", optimize=True)
+    saida.seek(0)
+    return saida
 
 NAIPES = ["♠️", "♥️", "♦️", "♣️"]
 VALORES = [("A", 11), ("2", 2), ("3", 3), ("4", 4), ("5", 5), ("6", 6), ("7", 7), ("8", 8), ("9", 9), ("10", 10), ("J", 10), ("Q", 10), ("K", 10)]
@@ -43,6 +135,9 @@ class BlackjackMultiplayerView(discord.ui.View):
             return self.vezes[self.turno]
         return None
 
+    def arquivo_mesa(self):
+        return discord.File(renderizar_mesa(self.jogadores, self.dealer, self.estado, self.jogador_atual()), filename="kaito-blackjack.png")
+
     def montar_embed(self):
         if self.estado == "lobby":
             embed = discord.Embed(
@@ -57,6 +152,7 @@ class BlackjackMultiplayerView(discord.ui.View):
                 inline=False,
             )
             embed.set_footer(text="O anfitrião controla o botão Iniciar partida.")
+            embed.set_image(url="attachment://kaito-blackjack.png")
             return embed
 
         dealer_total = pontuacao(self.dealer)
@@ -88,10 +184,11 @@ class BlackjackMultiplayerView(discord.ui.View):
             embed.set_footer(text=f"Vez de {self.jogadores[atual]['nome']} • Somente essa pessoa pode usar os botões.")
         elif self.estado == "finalizada":
             embed.set_footer(text="Rodada encerrada • Nenhuma KCoin foi apostada ou movimentada.")
+        embed.set_image(url="attachment://kaito-blackjack.png")
         return embed
 
     async def atualizar(self, interaction):
-        await interaction.response.edit_message(embed=self.montar_embed(), view=self)
+        await interaction.response.edit_message(embed=self.montar_embed(), attachments=[self.arquivo_mesa()], view=self)
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         uid = interaction.user.id
@@ -236,6 +333,7 @@ async def blackjack(interaction: discord.Interaction):
         content=f"🎴 Mesa criada por {interaction.user.mention}! Chame até mais 3 pessoas para jogar.",
         embed=view.montar_embed(),
         view=view,
+        file=view.arquivo_mesa(),
     )
 
 
