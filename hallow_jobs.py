@@ -9,7 +9,7 @@ import discord
 from discord import app_commands
 from util import DB_PATH
 
-COIN = "Kaito Coins"
+COIN = "<a:coin_1:1550060574740578388>"
 PAY_INTERVAL = 8 * 60 * 60
 
 COMPANIES = {
