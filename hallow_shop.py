@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 
 import discord
 from discord import app_commands
-from util import DB_PATH
+from util import DB_PATH, is_kaito_owner
 from hallow_economy import COIN, _wallet, _tx, init_economy
 
 MAX_PRICE = 1_000_000_000
@@ -56,7 +56,8 @@ def init_shop():
 
 def _admin(interaction):
     return interaction.guild and (
-        interaction.user.guild_permissions.manage_guild
+        is_kaito_owner(interaction.user)
+        or interaction.user.guild_permissions.manage_guild
         or interaction.user.id == interaction.guild.owner_id
     )
 
