@@ -7,7 +7,7 @@ import discord
 from discord import app_commands
 from util import DB_PATH
 
-COIN = "Kaito Coins"
+COIN = "<a:coin_1:1550060574740578388>"
 DAILY_DEFAULT = 500
 WORK_DEFAULT = 120
 WORK_COOLDOWN = 3600
