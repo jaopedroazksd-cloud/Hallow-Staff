@@ -158,70 +158,80 @@ def _font(size: int, bold: bool = False):
 def _draw_profile_card(avatar_bytes: bytes, display_name: str, guild_name: str,
                        level: int, position: int, xp: int, messages: int,
                        progress: int, needed: int, achievements: list):
-    width, height = 1200, 600
-    image = Image.new("RGB", (width, height), (7, 13, 20))
+    # Cartão em formato desktop 16:9: poucas informações, todas muito grandes.
+    width, height = 1600, 900
+    image = Image.new("RGB", (width, height), (6, 11, 19))
     pixels = image.load()
     for x in range(width):
         blend = x / width
         for y in range(height):
-            glow = max(0, 1 - (((x - 1080) / 520) ** 2 + ((y - 40) / 420) ** 2))
+            glow = max(0, 1 - (((x - 1330) / 620) ** 2 + ((y - 80) / 560) ** 2))
             pixels[x, y] = (
-                int(7 + 8 * blend + 12 * glow),
-                int(13 + 18 * blend + 42 * glow),
-                int(20 + 28 * blend + 54 * glow),
+                int(6 + 7 * blend + 10 * glow),
+                int(11 + 16 * blend + 35 * glow),
+                int(19 + 26 * blend + 52 * glow),
             )
 
     draw = ImageDraw.Draw(image)
-    draw.rounded_rectangle((24, 24, width - 24, height - 24), radius=32, outline=(58, 139, 157), width=2)
-    draw.rounded_rectangle((52, 52, width - 52, 548), radius=26, fill=(14, 25, 35), outline=(39, 77, 91), width=2)
-    draw.text((88, 78), "HALLOW  /  COMMUNITY PROFILE", font=_font(27, True), fill=(117, 225, 231))
-    draw.text((88, 116), guild_name[:42], font=_font(24), fill=(145, 177, 190))
+    draw.rounded_rectangle((28, 28, 1572, 872), radius=42, outline=(65, 158, 176), width=3)
+    draw.rounded_rectangle((62, 62, 1538, 838), radius=34, fill=(12, 23, 34), outline=(35, 78, 96), width=2)
 
-    avatar = Image.open(io.BytesIO(avatar_bytes)).convert("RGBA").resize((190, 190))
-    mask = Image.new("L", (190, 190), 0)
-    ImageDraw.Draw(mask).ellipse((0, 0, 189, 189), fill=255)
-    draw.ellipse((78, 180, 288, 390), fill=(31, 130, 151), outline=(130, 238, 237), width=5)
-    image.paste(avatar, (88, 190), mask)
+    # Cabeçalho discreto, com bastante espaço para o conteúdo principal.
+    draw.text((112, 102), "HALLOW  /  COMMUNITY", font=_font(30, True), fill=(103, 224, 231))
+    draw.text((112, 148), guild_name[:46], font=_font(27), fill=(155, 184, 198))
+    draw.line((112, 205, 1488, 205), fill=(42, 83, 101), width=2)
+
+    # Avatar grande à esquerda.
+    avatar = Image.open(io.BytesIO(avatar_bytes)).convert("RGBA").resize((300, 300))
+    mask = Image.new("L", (300, 300), 0)
+    ImageDraw.Draw(mask).ellipse((0, 0, 299, 299), fill=255)
+    draw.ellipse((94, 270, 418, 594), fill=(24, 117, 143), outline=(105, 230, 232), width=8)
+    image.paste(avatar, (106, 282), mask)
     draw = ImageDraw.Draw(image)
 
-    name = display_name[:24]
-    # Título enorme, ajustado automaticamente para caber no cartão.
-    name_size = 92
-    while name_size > 54 and draw.textbbox((0, 0), name, font=_font(name_size, True))[2] > 740:
+    # Nome ocupa o espaço principal como título de página.
+    name = display_name[:26]
+    name_size = 126
+    while name_size > 68 and draw.textbbox((0, 0), name, font=_font(name_size, True))[2] > 1000:
         name_size -= 2
-    draw.text((330, 184), name, font=_font(name_size, True), fill=(248, 248, 252))
-    draw.text((334, 282), f"NÍVEL {level}   •   RANKING #{position}", font=_font(39, True), fill=(110, 224, 228))
+    draw.text((470, 270), name, font=_font(name_size, True), fill=(250, 252, 255))
+    draw.text((476, 420), f"NÍVEL {level}", font=_font(66, True), fill=(101, 226, 232))
+    draw.text((890, 430), f"RANKING  #{position}", font=_font(48, True), fill=(222, 237, 244))
 
-    draw.rounded_rectangle((330, 330, 1085, 352), radius=11, fill=(34, 59, 72))
+    # Barra e progresso com escala de leitura grande.
+    draw.rounded_rectangle((476, 535, 1480, 570), radius=17, fill=(35, 59, 73))
     ratio = min(1.0, progress / max(needed, 1))
-    bar_width = int(755 * ratio)
+    bar_width = int(1004 * ratio)
     if bar_width:
-        draw.rounded_rectangle((330, 330, 330 + max(22, bar_width), 352), radius=11, fill=(66, 190, 197))
-    draw.text((330, 365), f"{progress:,} / {needed:,} XP   •   {int(ratio * 100)}%", font=_font(32, True), fill=(210, 231, 237))
-    draw.text((330, 402), "PARA O PRÓXIMO NÍVEL", font=_font(22, True), fill=(139, 174, 185))
+        draw.rounded_rectangle((476, 535, 476 + max(35, bar_width), 570), radius=17, fill=(65, 194, 203))
+    draw.text((476, 594), f"{progress:,} / {needed:,} XP", font=_font(42, True), fill=(240, 248, 251))
+    draw.text((1110, 601), f"{int(ratio * 100)}% PARA O PRÓXIMO NÍVEL", font=_font(25, True), fill=(142, 190, 201))
 
-    cards = [
+    # Três indicadores grandes em toda a largura inferior.
+    stats = [
         ("XP TOTAL", f"{xp:,}"),
         ("MENSAGENS", f"{messages:,}"),
-        ("CONQUISTAS", f"{len(achievements)}/5"),
+        ("CONQUISTAS", f"{len(achievements)}/{len(ACHIEVEMENTS)}"),
     ]
-    for i, (label, value) in enumerate(cards):
-        x = 88 + i * 360
-        draw.rounded_rectangle((x, 438, x + 320, 520), radius=18, fill=(21, 39, 51), outline=(49, 91, 105), width=2)
-        draw.text((x + 22, 447), label, font=_font(25, True), fill=(163, 202, 213))
-        draw.text((x + 22, 476), value, font=_font(43, True), fill=(255, 255, 255))
+    stat_x = [112, 604, 1096]
+    for x, (label, value) in zip(stat_x, stats):
+        draw.rounded_rectangle((x, 700, x + 392, 812), radius=22, fill=(20, 39, 52), outline=(48, 99, 116), width=2)
+        draw.text((x + 28, 716), label, font=_font(25, True), fill=(151, 194, 207))
+        value_size = 58
+        while value_size > 38 and draw.textbbox((0, 0), value, font=_font(value_size, True))[2] > 330:
+            value_size -= 2
+        draw.text((x + 28, 747), value, font=_font(value_size, True), fill=(255, 255, 255))
 
     if achievements:
         medal_text = "  •  ".join(item[1].upper() for item in achievements[:3])
-        draw.text((330, 420), f"MEDALHAS: {medal_text[:42]}", font=_font(24, True), fill=(255, 220, 145))
+        draw.text((476, 660), f"MEDALHAS  /  {medal_text[:34]}", font=_font(25, True), fill=(255, 218, 145))
     else:
-        draw.text((330, 420), "MEDALHAS: desbloqueie participando", font=_font(24, True), fill=(190, 198, 210))
+        draw.text((476, 660), "MEDALHAS  /  CONTINUE PARTICIPANDO PARA DESBLOQUEAR", font=_font(23, True), fill=(173, 191, 202))
 
     output = io.BytesIO()
     image.save(output, format="PNG", optimize=True)
     output.seek(0)
     return output
-
 
 async def _send_profile(interaction: discord.Interaction, target: discord.Member, ephemeral: bool = False):
     init_community()
