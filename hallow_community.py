@@ -2,6 +2,7 @@
 Os dados são isolados por servidor e persistidos no SQLite existente.
 """
 import io
+import os
 import random
 import sqlite3
 import time
@@ -143,16 +144,30 @@ def _progress_bar(current: int, total: int, size: int = 12) -> str:
 
 
 def _font(size: int, bold: bool = False):
+    # Railway pode não ter fontes do sistema. O Matplotlib, já presente
+    # nas dependências do bot, inclui DejaVu Sans dentro do próprio pacote.
     paths = [
         "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
         "/usr/share/fonts/truetype/liberation2/LiberationSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf",
     ]
+    try:
+        import matplotlib
+        font_name = "DejaVuSans-Bold.ttf" if bold else "DejaVuSans.ttf"
+        paths.append(os.path.join(matplotlib.get_data_path(), "fonts", "ttf", font_name))
+    except Exception:
+        pass
+
     for path in paths:
         try:
             return ImageFont.truetype(path, size)
-        except OSError:
-            pass
-    return ImageFont.load_default()
+        except (OSError, IOError):
+            continue
+
+    # Pillow 10+ aceita tamanho no fallback; evita retornar a fonte minúscula padrão.
+    try:
+        return ImageFont.load_default(size=size)
+    except TypeError:
+        return ImageFont.load_default()
 
 
 def _draw_profile_card(avatar_bytes: bytes, display_name: str, guild_name: str,
