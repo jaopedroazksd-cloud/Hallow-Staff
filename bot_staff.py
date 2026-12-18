@@ -33,7 +33,7 @@ from hallow_moderation import moderation_commands, process_moderation_prefix
 from hallow_server_config import DEFAULT_BENEFITS, server_config_commands
 from automsg import automsg_commands, run_automsg_scheduler
 from hallow_analytics import analytics_commands, iniciar_analytics_db, registrar_evento, run_analytics_scheduler
-from util import get_guild_config, cargos_staff_ids, cargos_superiores_ids
+from util import get_guild_config, cargos_staff_ids, cargos_superiores_ids, is_kaito_owner
 
 TOKEN = os.getenv('DISCORD_TOKEN')  # o token vem de variável de ambiente
 COR = 0x5865F2
@@ -542,10 +542,12 @@ class CentralView(discord.ui.View):
 # Comandos
 # ============================================================
 @app_commands.command(name='staff', description='Envia a Central da Staff no canal configurado')
-@app_commands.default_permissions(administrator=True)
 async def staff(interaction: discord.Interaction):
     if interaction.guild is None:
         await interaction.response.send_message('Use este comando dentro de um servidor.', ephemeral=True)
+        return
+    if not (is_kaito_owner(interaction.user) or interaction.user.guild_permissions.administrator):
+        await interaction.response.send_message('❌ Somente administradores ou o dono do Kaito podem usar este comando.', ephemeral=True)
         return
     cfg = get_guild_config(interaction.guild.id)
     channel_id = cfg.get('central_channel_id')
@@ -941,7 +943,7 @@ async def help_hallow(interaction: discord.Interaction):
 config = app_commands.Group(name='config', description='Personaliza o perfil do Hallow neste servidor')
 
 def _config_admin(interaction: discord.Interaction) -> bool:
-    return interaction.guild is not None and interaction.user.guild_permissions.administrator
+    return interaction.guild is not None and (is_kaito_owner(interaction.user) or interaction.user.guild_permissions.administrator)
 
 async def _responder_config(interaction: discord.Interaction, mensagem: str):
     if interaction.response.is_done():
