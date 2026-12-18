@@ -1726,6 +1726,7 @@ async def _access_middleware(request, handler):
     return await handler(request)
 
 async def iniciar_api(bot):
+    from hallow_seller import seller_webhook
     _init_event_storage()
     init_features()
     app = web.Application(middlewares=[_access_middleware])
@@ -1734,6 +1735,7 @@ async def iniciar_api(bot):
     bot.add_view(HallowTicketCloseView())
     bot.add_view(HallowTicketThreadView())
     app.router.add_get("/health", health)
+    app.router.add_post("/webhooks/mercadopago", seller_webhook)
     app.router.add_get("/api/servers", servers)
     app.router.add_get("/api/servers/{guild_id}", server_detail)
     app.router.add_post("/api/servers/{guild_id}/roles/assign", assign_server_roles)
