@@ -20,14 +20,14 @@ def pontuacao(cartas):
     return total
 
 def mostrar_cartas(cartas):
-    return "  ".join(f"\`{nome}{naipe}\`" for nome, _, naipe in cartas)
+    return "  ".join(f"{chr(96)}{nome}{naipe}{chr(96)}" for nome, _, naipe in cartas)
 
 def montar_embed(jogo, revelar_dealer=False, resultado=None):
     jogador_total = pontuacao(jogo["jogador"])
     dealer_cartas = jogo["dealer"] if revelar_dealer else jogo["dealer"][:1]
     dealer_texto = mostrar_cartas(dealer_cartas)
     if not revelar_dealer:
-        dealer_texto += "  \`🂠\`"
+        dealer_texto += "  " + chr(96) + "🂠" + chr(96)
         dealer_total_texto = "?"
     else:
         dealer_total_texto = str(pontuacao(jogo["dealer"]))
