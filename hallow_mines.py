@@ -130,7 +130,8 @@ async def campominado(interaction: discord.Interaction, bombas: app_commands.Ran
         return
     chave = (interaction.guild.id, interaction.user.id)
     agora = time.monotonic()
-    restante = COOLDOWN_SEGUNDOS - (agora - _ULTIMA_PARTIDA.get(chave, 0))
+    ultima = _ULTIMA_PARTIDA.get(chave)
+    restante = COOLDOWN_SEGUNDOS - (agora - ultima) if ultima is not None else 0
     if restante > 0:
         await interaction.response.send_message(f"Espere {int(restante) + 1}s para iniciar outra partida.", ephemeral=True)
         return
