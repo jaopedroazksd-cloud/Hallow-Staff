@@ -88,9 +88,9 @@ async def saldo(interaction: discord.Interaction, membro: discord.Member = None)
     with _db() as con:
         wallet, bank, _, _ = _wallet(con, str(interaction.guild.id), str(target.id))
     embed = discord.Embed(title=f"💰 Saldo de {target.display_name}", color=0x42C6A5)
-    embed.add_field(name="👛 Carteira", value=f"**{wallet:,}** {COIN}", inline=True)
-    embed.add_field(name="🏦 Banco", value=f"**{bank:,}** {COIN}", inline=True)
-    embed.add_field(name="💎 Patrimônio", value=f"**{wallet + bank:,}** {COIN}", inline=False)
+    embed.add_field(name=f"{COIN} Carteira", value=f"**{wallet:,}**", inline=True)
+    embed.add_field(name=f"{COIN} Banco", value=f"**{bank:,}**", inline=True)
+    embed.add_field(name=f"{COIN} Patrimônio", value=f"**{wallet + bank:,}**", inline=False)
     embed.set_thumbnail(url=target.display_avatar.url)
     await interaction.response.send_message(embed=embed, ephemeral=(membro is None))
 
