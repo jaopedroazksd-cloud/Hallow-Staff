@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 
 import discord
 from discord import app_commands
-from util import DB_PATH
+from util import DB_PATH, is_kaito_owner
 
 DEFAULT = {
     "emoji_source_guild_id": "",
@@ -332,7 +332,8 @@ def preview(config, include_setup=True):
 
 def is_admin(interaction):
     return bool(interaction.guild and (
-        interaction.user.id == interaction.guild.owner_id
+        is_kaito_owner(interaction.user)
+        or interaction.user.id == interaction.guild.owner_id
         or interaction.user.guild_permissions.manage_guild
         or interaction.user.guild_permissions.administrator))
 
@@ -1505,7 +1506,6 @@ class TicketEditor(discord.ui.View):
 
 
 @app_commands.command(name="ticket", description="Abre o editor avançado de painéis de atendimento")
-@app_commands.default_permissions(manage_guild=True)
 async def ticket_builder(interaction):
     if not is_admin(interaction):
         await interaction.response.send_message("Você precisa de Gerenciar servidor para configurar tickets.", ephemeral=True)
