@@ -190,12 +190,15 @@ async def inventario(interaction: discord.Interaction, membro: discord.Member = 
 @app_commands.command(name="loja_adicionar", description="Cadastra um produto na Loja Kaito")
 @app_commands.describe(nome="Nome do produto", preco="Preço em KCoins", descricao="Descrição", estoque="Quantidade disponível; -1 para ilimitado")
 @app_commands.default_permissions(manage_guild=True)
-async def loja_adicionar(interaction: discord.Interaction, nome: app_commands.Range[str, 2, 60],
+async def loja_adicionar(interaction: discord.Interaction, nome: str,
                          preco: app_commands.Range[int, 1, MAX_PRICE],
                          descricao: app_commands.Range[str, 1, 300],
                          estoque: app_commands.Range[int, -1, 100000] = -1):
     if not _admin(interaction):
         await interaction.response.send_message("Somente administradores podem cadastrar produtos.", ephemeral=True)
+        return
+    if not 2 <= len(nome.strip()) <= 60 or not descricao.strip() or len(descricao) > 300:
+        await interaction.response.send_message("O nome deve ter 2 a 60 caracteres e a descrição, 1 a 300.", ephemeral=True)
         return
     init_shop()
     gid = str(interaction.guild.id)
