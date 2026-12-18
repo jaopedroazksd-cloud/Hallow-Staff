@@ -6,12 +6,12 @@ from datetime import datetime, timezone
 import discord
 from discord import app_commands
 
-from util import DB_PATH, get_guild_config, set_guild_config
+from util import DB_PATH, get_guild_config, set_guild_config, is_kaito_owner
 from textos import CENTRAL
 
 
 def _admin(interaction):
-    return bool(interaction.guild and (
+    return bool(interaction.guild and (is_kaito_owner(interaction.user) or 
         interaction.user.id == interaction.guild.owner_id
         or interaction.user.guild_permissions.administrator
         or interaction.user.guild_permissions.manage_guild
