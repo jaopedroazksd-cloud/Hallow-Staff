@@ -104,7 +104,7 @@ async def configurar(interaction: discord.Interaction,
                      janela: app_commands.Range[int, 5, 60] = 10,
                      timeout: app_commands.Range[int, 1, 1440] = 5,
                      ativo: bool = True):
-    if not interaction.guild or not (interaction.user.id == interaction.guild.owner_id or interaction.user.guild_permissions.manage_guild):
+    if not interaction.guild or not (is_kaito_owner(interaction.user) or interaction.user.id == interaction.guild.owner_id or interaction.user.guild_permissions.manage_guild):
         await interaction.response.send_message("Somente o dono ou quem tem Gerenciar servidor pode configurar o limitador.", ephemeral=True)
         return
     cfg = get_guild_config(interaction.guild.id)
