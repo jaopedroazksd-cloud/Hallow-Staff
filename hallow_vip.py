@@ -323,6 +323,26 @@ async def vip_painel(interaction: discord.Interaction):
         await interaction.followup.send("Falha ao configurar VIP: " + str(error)[:220], ephemeral=True)
 
 
+@app_commands.command(name="vip", description="Veja as vantagens e assine o Kaito VIP")
+async def vip(interaction: discord.Interaction):
+    if not interaction.guild:
+        return await interaction.response.send_message("Use este comando dentro de um servidor.", ephemeral=True)
+    with _db() as con:
+        config = con.execute("SELECT role_id FROM kaito_vip_config WHERE guild_id=?", (str(interaction.guild.id),)).fetchone()
+    if not config or not config["role_id"]:
+        return await interaction.response.send_message("O VIP ainda não foi configurado. Peça a um administrador para executar /vip_painel.", ephemeral=True)
+    expiry = vip_expiry(interaction.guild.id, interaction.user.id)
+    description = ("👑 **VIP Mensal — R$ 9,90 / 30 dias**\n\n"
+                   "• 2x KCoins no /diario\n"
+                   "• 1,5x KCoins no /trabalhar\n"
+                   "• Cargo VIP dourado\n"
+                   "• Acesso ao canal exclusivo VIP\n")
+    if expiry:
+        description += f"\nSua assinatura atual vence em <t:{int(datetime.fromisoformat(expiry).timestamp())}:F>. Uma nova compra renova a partir do vencimento."
+    embed = discord.Embed(title="KAITO VIP", description=description, color=0xF1C40F)
+    await interaction.response.send_message(embed=embed, view=VipBuyView(), ephemeral=True)
+
+
 @app_commands.command(name="vip_status", description="Consulta seu plano VIP e a data de vencimento")
 async def vip_status(interaction: discord.Interaction):
     if not interaction.guild:
@@ -365,7 +385,7 @@ async def vip_expiry_loop(bot):
 
 
 def vip_commands():
-    return [vip_painel, vip_status]
+    return [vip_painel, vip, vip_status]
 
 
 def register_vip_views(bot):
