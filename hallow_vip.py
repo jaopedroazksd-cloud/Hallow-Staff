@@ -239,11 +239,11 @@ class VipCartView(discord.ui.View):
     @discord.ui.button(label="Fechar Carrinho", style=discord.ButtonStyle.danger, emoji="🔒")
     async def fechar(self, interaction, button):
         with _db() as con:
-            order = con.execute("SELECT user_id,status FROM kaito_vip_orders WHERE id=?", (self.order_id,)).fetchone()
+            order = con.execute("SELECT user_id,status,payment_id FROM kaito_vip_orders WHERE id=?", (self.order_id,)).fetchone()
         if not order or str(interaction.user.id) != order["user_id"]:
             return await interaction.response.send_message("Este carrinho pertence a outra pessoa.", ephemeral=True)
         with _db() as con:
-            if order["status"] == "pending":
+            if order["status"] == "pending" and not order["payment_id"]:
                 con.execute("UPDATE kaito_vip_orders SET status='closed' WHERE id=?", (self.order_id,))
         await interaction.response.defer(ephemeral=True)
         try:
