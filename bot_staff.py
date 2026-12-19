@@ -27,6 +27,7 @@ from hallow_emoji import emoji_commands
 from hallow_ticket_builder import ticket_builder_commands, register_ticket_views
 from hallow_middleman import middleman_commands, register_middleman_views
 from hallow_seller import seller_commands, seller_expiry_loop, register_seller_views
+from hallow_vip import vip_commands, vip_expiry_loop, register_vip_views
 from hallow_partnerships import partnership_commands
 from hallow_ping_limiter import ping_limiter_commands, process_ping_limiter
 from hallow_moderation import moderation_commands, process_moderation_prefix
@@ -1039,7 +1040,7 @@ async def config_resetar(interaction: discord.Interaction):
 
 
 
-COMANDOS = [config, *server_config_commands(), staff, aviso, avisos, remover_aviso, zerar_avisos, demitir, help_hallow] + COMANDOS_EXTRAS + feature_commands() + ticket_builder_commands() + middleman_commands() + partnership_commands() + ping_limiter_commands() + moderation_commands() + automsg_commands() + analytics_commands() + community_commands() + economy_commands() + job_commands() + shop_commands() + blackjack_commands() + mines_commands() + emoji_commands() + image_commands() + seller_commands()
+COMANDOS = [config, *server_config_commands(), staff, aviso, avisos, remover_aviso, zerar_avisos, demitir, help_hallow] + COMANDOS_EXTRAS + feature_commands() + ticket_builder_commands() + middleman_commands() + partnership_commands() + ping_limiter_commands() + moderation_commands() + automsg_commands() + analytics_commands() + community_commands() + economy_commands() + job_commands() + shop_commands() + blackjack_commands() + mines_commands() + emoji_commands() + image_commands() + seller_commands() + vip_commands()
 
 
 # ============================================================
@@ -1072,6 +1073,8 @@ class Bot(discord.Client):
         register_middleman_views(self)
         register_seller_views(self)
         self._seller_expiry_task = asyncio.create_task(seller_expiry_loop(self))
+        register_vip_views(self)
+        self._vip_expiry_task = asyncio.create_task(vip_expiry_loop(self))
 
     async def sincronizar_servidor(self, guild: discord.Guild):
         # registra os comandos direto no servidor (aparecem na hora)
