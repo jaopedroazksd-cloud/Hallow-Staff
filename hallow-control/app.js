@@ -974,7 +974,7 @@ function renderLicenses(){
   list.querySelectorAll("[data-license-delete]").forEach(b=>b.addEventListener("click",()=>deleteLicense(b.dataset.licenseDelete)));
 }
 async function licenseRequest(method="GET",body=null){
-  const response=await fetch("/api/bot/licenses",{method,credentials:"same-origin",cache:"no-store",headers:body?{"Content-Type":"application/json"}:{},...(body?{body:JSON.stringify(body)}:{})});
+  const response=await fetch("/api/bot/server?module=licenses",{method,credentials:"same-origin",cache:"no-store",headers:body?{"Content-Type":"application/json"}:{},...(body?{body:JSON.stringify(body)}:{})});
   const data=await response.json();
   if(!response.ok)throw new Error(({license_exists:"Este servidor já possui uma licença cadastrada.",invalid_server_id:"ID de servidor inválido. Confira os 17 a 20 dígitos.",owner_only:"Apenas o proprietário global pode gerenciar licenças.",license_not_found:"Licença não encontrada.", "Bot API not configured":"A API do bot não está configurada."})[data.error]||data.error||"Falha ao gerenciar licenças.");
   return data;
