@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 import discord
 from discord import app_commands
 from util import DB_PATH, is_kaito_owner
+from hallow_vip import vip_daily_amount, vip_work_amount
 
 COIN = "<a:coin_1:1550060574740578388>"
 DAILY_DEFAULT = 500
@@ -109,6 +110,7 @@ async def diario(interaction: discord.Interaction):
             await interaction.response.send_message("A economia está desativada neste servidor.", ephemeral=True)
             return
         wallet, bank, last, work = _wallet(con, gid, uid)
+        daily = vip_daily_amount(gid, uid, daily)
         if now - last < 86400:
             remaining = 86400 - (now - last)
             hours, minutes = divmod(remaining // 60, 60)
@@ -133,6 +135,7 @@ async def trabalhar(interaction: discord.Interaction):
             await interaction.response.send_message("A economia está desativada neste servidor.", ephemeral=True)
             return
         wallet, bank, daily, last = _wallet(con, gid, uid)
+        amount = vip_work_amount(gid, uid, amount)
         if now - last < cooldown:
             remaining = cooldown - (now - last)
             await interaction.response.send_message(f"Você precisa descansar. Tente novamente em **{remaining // 60} min**.", ephemeral=True)
