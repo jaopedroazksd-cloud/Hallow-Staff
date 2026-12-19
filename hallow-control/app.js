@@ -5,7 +5,7 @@ if(introScreen){
 }
 const pages=[...document.querySelectorAll(".page")];const links=[...document.querySelectorAll(".nav-link")];const crumb=document.getElementById("crumb");const sidebar=document.getElementById("sidebar");const toast=document.getElementById("toast");
 function notify(message){toast.textContent=message;toast.classList.add("show");clearTimeout(notify.timer);notify.timer=setTimeout(()=>toast.classList.remove("show"),2600)}
-function openPage(name){const target=document.getElementById("page-"+name);if(!target)return;pages.forEach(p=>p.classList.toggle("active",p===target));links.forEach(l=>l.classList.toggle("active",l.dataset.page===name));const active=links.find(l=>l.dataset.page===name);crumb.textContent=active?active.textContent.trim():name;sidebar.classList.remove("open");window.scrollTo({top:0,behavior:"smooth"});if(name==="live")startLiveMonitor();else stopLiveMonitor();if(name==="logs")loadCentralLogs();if(name==="infrastructure")loadInfrastructure();if(name==="analytics")loadAnalytics();if(name==="security")loadAccessServers();if(name==="commands"){if(!hallowGuilds.length)loadHallowServers().then(loadCommandWorkspace);else loadCommandWorkspace();}if(name==="flows"){if(!hallowGuilds.length)loadHallowServers().then(loadFlowWorkspace);else loadFlowWorkspace();}if(name==="overview")loadOverview();if(name==="ai")loadAiModule();if(name==="memory")fillModuleServers("memoryServer");if(name==="knowledge")fillModuleServers("knowledgeServer");if(name==="sandbox")fillModuleServers("sandboxServer");if(name==="extensions")loadExtensionsModule();if(name==="moderation")fillModuleServers("moderationServer");if(name==="tickets")fillModuleServers("ticketsServer");if(name==="community")fillModuleServers("communityServer");if(name==="settings")loadSettingsModule();}
+function openPage(name){const target=document.getElementById("page-"+name);if(!target)return;pages.forEach(p=>p.classList.toggle("active",p===target));links.forEach(l=>l.classList.toggle("active",l.dataset.page===name));const active=links.find(l=>l.dataset.page===name);crumb.textContent=active?active.textContent.trim():name;sidebar.classList.remove("open");window.scrollTo({top:0,behavior:"smooth"});if(name==="live")startLiveMonitor();else stopLiveMonitor();if(name==="logs")loadCentralLogs();if(name==="infrastructure")loadInfrastructure();if(name==="analytics")loadAnalytics();if(name==="security")loadAccessServers();if(name==="commands"){if(!hallowGuilds.length)loadHallowServers().then(loadCommandWorkspace);else loadCommandWorkspace();}if(name==="flows"){if(!hallowGuilds.length)loadHallowServers().then(loadFlowWorkspace);else loadFlowWorkspace();}if(name==="overview")loadOverview();if(name==="ai")loadAiModule();if(name==="memory")fillModuleServers("memoryServer");if(name==="knowledge")fillModuleServers("knowledgeServer");if(name==="sandbox")fillModuleServers("sandboxServer");if(name==="extensions")loadExtensionsModule();if(name==="moderation")fillModuleServers("moderationServer");if(name==="tickets")fillModuleServers("ticketsServer");if(name==="community")fillModuleServers("communityServer");if(name==="settings")loadSettingsModule();if(name==="licenses")loadLicenses();}
 links.forEach(link=>link.addEventListener("click",()=>{openPage(link.dataset.page);if(link.dataset.page==="servers")loadHallowServers();}));
 document.querySelectorAll("[data-go]").forEach(button=>button.addEventListener("click",()=>openPage(button.dataset.go)));
 document.getElementById("menuToggle").addEventListener("click",()=>sidebar.classList.toggle("open"));
@@ -927,3 +927,100 @@ async function loadAccessServers() {
     document.getElementById("retryAccessServers")?.addEventListener("click", loadAccessServers);
   }
 }
+
+
+/* Owner-only server license manager */
+let hallowLicenses=[];
+let editingLicenseId="";
+function licenseDate(value){
+  if(!value)return "Sem vencimento";
+  const date=new Date(value);
+  return Number.isNaN(date.getTime())?"Data inválida":date.toLocaleString("pt-BR");
+}
+function resetLicenseForm(){
+  editingLicenseId="";
+  document.getElementById("licenseGuildId").value="";
+  document.getElementById("licenseGuildId").disabled=false;
+  document.getElementById("licenseGuildName").value="";
+  document.getElementById("licenseExpiresAt").value="";
+  document.getElementById("licenseStatus").value="active";
+  document.getElementById("licenseNotes").value="";
+  document.getElementById("licenseFormTitle").textContent="Adicionar servidor";
+  document.getElementById("saveLicense").textContent="Cadastrar licença";
+  document.getElementById("cancelLicenseEdit").hidden=true;
+  document.getElementById("licenseFormStatus").textContent="";
+}
+function renderLicenses(){
+  const list=document.getElementById("licenseList");if(!list)return;
+  const q=(document.getElementById("licenseSearch")?.value||"").trim().toLocaleLowerCase("pt-BR");
+  const rows=hallowLicenses.filter(x=>(x.guild_name+" "+x.guild_id).toLocaleLowerCase("pt-BR").includes(q));
+  const active=hallowLicenses.filter(x=>x.effective_status==="active").length;
+  const suspended=hallowLicenses.filter(x=>x.effective_status==="suspended").length;
+  const expired=hallowLicenses.filter(x=>x.effective_status==="expired").length;
+  document.getElementById("licenseMetrics").innerHTML=[
+    ["Licenças cadastradas",hallowLicenses.length,"Total de servidores"],
+    ["Ativas",active,"Acesso liberado"],
+    ["Suspensas",suspended,"Acesso bloqueado"],
+    ["Expiradas",expired,"Prazo encerrado"]
+  ].map(x=>'<article class="metric-card"><span>'+x[0]+'</span><strong>'+x[1]+'</strong><small>'+x[2]+'</small></article>').join("");
+  if(!rows.length){list.innerHTML='<div class="empty-state"><b>'+(hallowLicenses.length?"Nenhum resultado":"Nenhuma licença cadastrada")+'</b><small>'+(hallowLicenses.length?"Tente outro nome ou ID.":"Cadastre o primeiro servidor usando o formulário acima.")+'</small></div>';return;}
+  const statusLabel={active:"ATIVA",suspended:"SUSPENSA",expired:"EXPIRADA"};
+  list.innerHTML=rows.map(x=>{
+    const status=x.effective_status||x.status;
+    return '<div class="resource-row license-row"><span class="license-server-icon">▦</span><span class="license-server-copy"><b>'+escapeHtml(x.guild_name||"Servidor sem nome")+'</b><small>ID: '+escapeHtml(x.guild_id)+' · Validade: '+escapeHtml(licenseDate(x.expires_at))+'</small>'+(x.notes?'<small>'+escapeHtml(x.notes)+'</small>':'')+'</span><span class="license-state '+status+'">'+statusLabel[status]+'</span><span class="license-actions"><button class="outline-btn" data-license-edit="'+escapeHtml(x.guild_id)+'">Editar</button><button class="outline-btn" data-license-toggle="'+escapeHtml(x.guild_id)+'">'+(x.status==="active"?"Suspender":"Ativar")+'</button><button class="danger-btn" data-license-delete="'+escapeHtml(x.guild_id)+'">Remover</button></span></div>';
+  }).join("");
+  list.querySelectorAll("[data-license-edit]").forEach(b=>b.addEventListener("click",()=>editLicense(b.dataset.licenseEdit)));
+  list.querySelectorAll("[data-license-toggle]").forEach(b=>b.addEventListener("click",()=>toggleLicense(b.dataset.licenseToggle)));
+  list.querySelectorAll("[data-license-delete]").forEach(b=>b.addEventListener("click",()=>deleteLicense(b.dataset.licenseDelete)));
+}
+async function licenseRequest(method="GET",body=null){
+  const response=await fetch("/api/bot/licenses",{method,credentials:"same-origin",cache:"no-store",headers:body?{"Content-Type":"application/json"}:{},...(body?{body:JSON.stringify(body)}:{})});
+  const data=await response.json();
+  if(!response.ok)throw new Error(({license_exists:"Este servidor já possui uma licença cadastrada.",invalid_server_id:"ID de servidor inválido. Confira os 17 a 20 dígitos.",owner_only:"Apenas o proprietário global pode gerenciar licenças.",license_not_found:"Licença não encontrada.", "Bot API not configured":"A API do bot não está configurada."})[data.error]||data.error||"Falha ao gerenciar licenças.");
+  return data;
+}
+async function loadLicenses(){
+  const list=document.getElementById("licenseList");if(!list)return;
+  list.innerHTML='<div class="empty-state"><b>Carregando licenças</b><small>Consultando o banco de dados do bot.</small></div>';
+  try{const data=await licenseRequest();hallowLicenses=data.licenses||[];renderLicenses();}
+  catch(error){list.innerHTML='<div class="empty-state"><b>Não foi possível carregar licenças</b><small>'+escapeHtml(error.message)+'</small><button class="outline-btn" id="retryLicenses">Tentar novamente</button></div>';document.getElementById("retryLicenses")?.addEventListener("click",loadLicenses);}
+}
+function editLicense(id){
+  const x=hallowLicenses.find(item=>item.guild_id===id);if(!x)return;
+  editingLicenseId=id;
+  document.getElementById("licenseGuildId").value=x.guild_id;
+  document.getElementById("licenseGuildId").disabled=true;
+  document.getElementById("licenseGuildName").value=x.guild_name||"";
+  document.getElementById("licenseExpiresAt").value=x.expires_at?new Date(x.expires_at).toISOString().slice(0,16):"";
+  document.getElementById("licenseStatus").value=x.status||"active";
+  document.getElementById("licenseNotes").value=x.notes||"";
+  document.getElementById("licenseFormTitle").textContent="Editar licença";
+  document.getElementById("saveLicense").textContent="Salvar alterações";
+  document.getElementById("cancelLicenseEdit").hidden=false;
+  document.getElementById("licenseFormStatus").textContent="Editando servidor "+id;
+  document.getElementById("licenseGuildId").scrollIntoView({behavior:"smooth",block:"center"});
+}
+async function toggleLicense(id){
+  const x=hallowLicenses.find(item=>item.guild_id===id);if(!x)return;
+  try{await licenseRequest("PUT",{guild_id:id,guild_name:x.guild_name,status:x.status==="active"?"suspended":"active",expires_at:x.expires_at,notes:x.notes});notify("Status da licença atualizado.");await loadLicenses();}
+  catch(error){notify(error.message);}
+}
+async function deleteLicense(id){
+  const x=hallowLicenses.find(item=>item.guild_id===id);if(!x)return;
+  if(!window.confirm("Remover a licença do servidor "+(x.guild_name||id)+"?"))return;
+  try{await licenseRequest("DELETE",{guild_id:id});notify("Licença removida.");if(editingLicenseId===id)resetLicenseForm();await loadLicenses();}
+  catch(error){notify(error.message);}
+}
+document.getElementById("saveLicense")?.addEventListener("click",async()=>{
+  const status=document.getElementById("licenseFormStatus");
+  const guildId=document.getElementById("licenseGuildId").value.trim();
+  const expires=document.getElementById("licenseExpiresAt").value;
+  const payload={guild_id:guildId,guild_name:document.getElementById("licenseGuildName").value.trim(),status:document.getElementById("licenseStatus").value,expires_at:expires?new Date(expires).toISOString():null,notes:document.getElementById("licenseNotes").value.trim()};
+  status.textContent="Salvando...";
+  try{await licenseRequest(editingLicenseId?"PUT":"POST",payload);status.textContent="Licença salva com sucesso.";notify("Licença atualizada.");resetLicenseForm();await loadLicenses();}
+  catch(error){status.textContent=error.message;}
+});
+document.getElementById("cancelLicenseEdit")?.addEventListener("click",resetLicenseForm);
+document.getElementById("refreshLicenses")?.addEventListener("click",loadLicenses);
+document.getElementById("licenseSearch")?.addEventListener("input",renderLicenses);
+
