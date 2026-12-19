@@ -60,6 +60,21 @@ def vip_work_amount(guild_id, user_id, amount):
     return int(amount * 1.5) if vip_active(guild_id, user_id) else int(amount)
 
 
+async def _set_vip_identity(member, enabled):
+    """Aplica/remove a cor pelo cargo e o símbolo no apelido, sem apagar o apelido original."""
+    nick = member.nick or member.name
+    if enabled:
+        if not nick.startswith("👑 "):
+            nick = ("👑 " + nick)[:32]
+    elif nick.startswith("👑 "):
+        nick = nick[2:].strip() or member.name
+    if nick != (member.nick or member.name):
+        try:
+            await member.edit(nick=nick, reason="Identidade Kaito VIP")
+        except discord.HTTPException as error:
+            print("Kaito VIP: não foi possível ajustar o apelido:", error)
+
+
 async def _ensure_vip_assets(guild):
     if not guild.me or not guild.me.guild_permissions.manage_roles or not guild.me.guild_permissions.manage_channels:
         raise RuntimeError("Preciso das permissões Gerenciar cargos e Gerenciar canais.")
@@ -176,6 +191,7 @@ async def confirmar_vip(bot, payment_id):
         if member and role:
             try:
                 await member.add_roles(role, reason="Assinatura Kaito VIP aprovada pelo Mercado Pago")
+                await _set_vip_identity(member, True)
             except discord.HTTPException as error:
                 print("Kaito VIP: falha ao entregar cargo:", error)
         channel = guild.get_channel(int(order["channel_id"])) if order["channel_id"] else None
@@ -379,6 +395,7 @@ async def vip_expiry_loop(bot):
                     if member and role:
                         try:
                             await member.remove_roles(role, reason="Assinatura Kaito VIP expirada")
+                            await _set_vip_identity(member, False)
                         except discord.HTTPException as error:
                             print("Kaito VIP: falha ao remover cargo expirado:", error)
         await asyncio.sleep(300)
