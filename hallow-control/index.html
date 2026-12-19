@@ -68,6 +68,7 @@
           <button class="nav-link" data-page="community"><span class="nav-icon">✦</span>Comunidade</button>
           <button class="nav-link" data-page="analytics"><span class="nav-icon">▥</span>Analytics</button>
           <button class="nav-link" data-page="security"><span class="nav-icon">⬡</span>Segurança</button>
+          <button class="nav-link" data-page="licenses"><span class="nav-icon">♙</span>Licenças</button>
           <button class="nav-link" data-page="infrastructure"><span class="nav-icon">⌬</span>Infraestrutura</button>
           <button class="nav-link" data-page="settings"><span class="nav-icon">⚙</span>Configurações</button>
         </div>
@@ -200,6 +201,31 @@
         <div class="footnote">A configuração do anti-raid e as ações de staff são feitas pelos comandos do bot. O painel exibe os dados registrados.</div>
       </section>
       <section class="page" id="page-analytics"><div class="page-heading"><div><div class="eyebrow">NETWORK INTELLIGENCE</div><h1>Analytics<span class="accent">.</span></h1><p>Atividade real registrada nos servidores que você pode acompanhar.</p></div><button class="outline-btn" id="refreshAnalytics">↻ Atualizar</button></div><div class="toolbar analytics-toolbar"><span class="muted-label" id="analyticsStatus">CARREGANDO INDICADORES...</span><select id="analyticsRange" class="control-select compact-select"><option value="7">Últimos 7 dias</option><option value="30" selected>Últimos 30 dias</option><option value="90">Últimos 90 dias</option></select></div><div class="metric-grid analytics-metrics" id="analyticsMetrics"><div class="metric-card"><span>Eventos registrados</span><strong>—</strong></div><div class="metric-card"><span>Entradas</span><strong>—</strong></div><div class="metric-card"><span>Saídas</span><strong>—</strong></div><div class="metric-card"><span>Comandos</span><strong>—</strong></div></div><div class="panel analytics-chart-panel"><div class="panel-heading"><div><h3>Atividade ao longo do tempo</h3><p>Eventos registrados por dia</p></div><span class="chart-legend"><i></i> Eventos</span></div><div id="analyticsChart" class="analytics-chart"><div class="empty-state"><b>Preparando gráfico</b></div></div></div><div class="overview-grid analytics-lower"><article class="panel"><div class="panel-heading"><div><h3>Tipos de evento</h3><p>Distribuição no período selecionado</p></div></div><div id="analyticsTypes" class="analytics-breakdown"></div></article><article class="panel"><div class="panel-heading"><div><h3>Servidores mais ativos</h3><p>Por volume de eventos</p></div></div><div id="analyticsServers" class="analytics-breakdown"></div></article></div><div class="footnote" id="analyticsFootnote">Indicadores baseados em eventos efetivamente registrados pelo Hallow Staff.</div></section>
+      <section class="page" id="page-licenses">
+        <div class="page-heading"><div><div class="eyebrow">SAAS & ACCESS CONTROL</div><h1>Licenças<span class="accent">.</span></h1><p>Autorize cada comunidade pelo ID do servidor Discord. Um cadastro por servidor.</p></div><button class="outline-btn" id="refreshLicenses">↻ Atualizar</button></div>
+        <div class="metric-grid" id="licenseMetrics">
+          <article class="metric-card"><span>Licenças cadastradas</span><strong>—</strong><small>Total de servidores</small></article>
+          <article class="metric-card"><span>Ativas</span><strong>—</strong><small>Acesso liberado</small></article>
+          <article class="metric-card"><span>Suspensas</span><strong>—</strong><small>Acesso bloqueado</small></article>
+          <article class="metric-card"><span>Expiradas</span><strong>—</strong><small>Prazo encerrado</small></article>
+        </div>
+        <div class="panel license-editor">
+          <div class="panel-heading"><div><h3 id="licenseFormTitle">Adicionar servidor</h3><p>Informe o ID da comunidade e os dados da licença.</p></div><span class="license-lock">OWNER ONLY</span></div>
+          <div class="license-form-grid">
+            <label>ID do servidor Discord<input id="licenseGuildId" inputmode="numeric" maxlength="22" placeholder="Ex.: 123456789012345678"></label>
+            <label>Nome do servidor<input id="licenseGuildName" maxlength="100" placeholder="Nome da comunidade"></label>
+            <label>Validade (opcional)<input id="licenseExpiresAt" type="datetime-local"></label>
+            <label>Status<select id="licenseStatus" class="control-select"><option value="active">Ativa</option><option value="suspended">Suspensa</option></select></label>
+            <label class="license-notes">Observações<textarea id="licenseNotes" rows="2" maxlength="1000" placeholder="Plano, pagamento, contato ou observações internas"></textarea></label>
+          </div>
+          <div class="license-form-actions"><button class="primary-btn" id="saveLicense">Cadastrar licença</button><button class="outline-btn" id="cancelLicenseEdit" hidden>Cancelar edição</button><small id="licenseFormStatus" aria-live="polite"></small></div>
+        </div>
+        <div class="panel license-list-panel">
+          <div class="panel-heading"><div><h3>Servidores licenciados</h3><p>Gerencie os IDs autorizados para o Kaito.</p></div><input id="licenseSearch" class="control-input license-search" placeholder="Buscar por nome ou ID"></div>
+          <div id="licenseList" class="resource-list"><div class="empty-state"><b>Carregando licenças</b><small>Consultando o banco de dados do bot.</small></div></div>
+        </div>
+        <div class="footnote">O cadastro nesta tela mantém a lista de licenças. A aplicação automática do bloqueio nos recursos do Kaito é uma etapa separada de integração ao bot.</div>
+      </section>
       <section class="page" id="page-security"><div class="page-heading"><div><div class="eyebrow">ACCESS & AUDIT</div><h1>Segurança<span class="accent">.</span></h1><p>Defina quais cargos podem acessar cada servidor e o que podem fazer.</p></div></div>
 <div class="panel detail-panel access-panel"><h3>Permissões da equipe</h3><p class="detail-note">O proprietário do servidor sempre mantém acesso total. Selecione cargos para conceder permissões personalizadas aos membros da equipe.</p>
 <label for="accessServer">Servidor que você administra</label><select id="accessServer" class="control-select"><option value="">Carregando servidores...</option></select>
