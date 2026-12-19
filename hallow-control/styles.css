@@ -224,3 +224,27 @@
 .role-permission-actions small{color:var(--muted);font-size:10px;min-width:0}
 @media(max-width:850px){.role-manager-layout{grid-template-columns:1fr}.role-manager-list{max-height:280px}}
 @media(max-width:560px){.role-manager-panel{padding:14px}.role-permission-grid{grid-template-columns:1fr}.role-permission-actions{align-items:stretch;flex-direction:column}.role-permission-actions button{width:100%}}
+
+/* Server license manager */
+.license-editor,.license-list-panel{padding:22px;margin-bottom:18px}
+.license-lock{font-size:9px;letter-spacing:.12em;color:#c8b6ff;border:1px solid rgba(167,139,250,.25);background:rgba(124,92,210,.1);padding:7px 10px;border-radius:999px;white-space:nowrap}
+.license-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.license-form-grid label{display:grid;gap:7px;color:var(--text-secondary,#c5c7d1);font-size:11px}
+.license-form-grid input,.license-form-grid textarea,.license-form-grid select{width:100%;box-sizing:border-box;border:1px solid rgba(255,255,255,.12);border-radius:10px;background:#11131b;color:#f2f3f7;padding:11px 12px;font:inherit;min-width:0}
+.license-form-grid input:focus,.license-form-grid textarea:focus,.license-form-grid select:focus{outline:none;border-color:#9b7cff;box-shadow:0 0 0 3px rgba(155,124,255,.12)}
+.license-notes{grid-column:1/-1}
+.license-form-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px}
+.license-form-actions small{font-size:10px;color:var(--muted,#9296a7)}
+.license-search{max-width:240px}
+.license-row{align-items:center;gap:12px;flex-wrap:wrap}
+.license-server-icon{width:36px;height:36px;display:grid;place-items:center;border-radius:10px;background:rgba(151,119,255,.12);color:#bca8ff;flex:0 0 auto}
+.license-server-copy{display:grid;gap:4px;flex:1;min-width:160px}
+.license-server-copy b{font-size:12px;overflow-wrap:anywhere}
+.license-server-copy small{font-size:9px;color:var(--muted,#9296a7);overflow-wrap:anywhere}
+.license-state{font-size:9px;font-weight:700;letter-spacing:.06em;border-radius:999px;padding:6px 9px;white-space:nowrap}
+.license-state.active{color:#7cdaa8;background:rgba(70,190,125,.1)}
+.license-state.suspended,.license-state.expired{color:#ff929a;background:rgba(220,55,72,.12)}
+.license-actions{display:flex;gap:6px;flex-wrap:wrap}
+.license-actions button{font-size:10px;padding:7px 9px}
+.license-actions .danger-btn{border:1px solid rgba(255,90,105,.25);background:rgba(220,55,72,.1);color:#ff929a;border-radius:8px;cursor:pointer}
+@media(max-width:650px){.license-editor,.license-list-panel{padding:14px}.license-form-grid{grid-template-columns:1fr}.license-notes{grid-column:auto}.license-search{max-width:none;width:100%}.license-actions{width:100%}.license-actions button{flex:1}.license-row{align-items:flex-start}}
