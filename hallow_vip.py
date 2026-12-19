@@ -326,9 +326,11 @@ async def vip_painel(interaction: discord.Interaction):
             title="👑 KAITO VIP",
             description=("Desbloqueie vantagens exclusivas por **30 dias**!\n\n"
                          "💰 **VIP Mensal — R$ 9,90**\n"
-                         "🎁 **2x KCoins** na recompensa diária (/diario).\n"
-                         "🛠️ **1,5x KCoins** ao trabalhar (/trabalhar).\n"
-                         "👑 Cargo VIP dourado e acesso ao canal exclusivo.\n"
+                         "🎙️ **Salas de voz temporárias:** crie, personalize, limite e bloqueie sua sala.\n"
+                         "⏰ **Assistente pessoal:** lembretes por DM, tarefas e anotações privadas.\n"
+                         "🤖 **Kaito IA VIP:** converse em particular com a IA, peça resumos e ajuda para escrever.\n"
+                         "👑 **Identidade VIP:** nome dourado, símbolo de coroa no apelido e cargo destacado.\n"
+                         "🎁 **Economia:** 2x no /diario e 1,5x no /trabalhar.\n"
                          "✨ Benefícios ativos por 30 dias após a confirmação do PIX.\n\n"
                          "O plano é mensal pré-pago: a renovação é feita manualmente, sem cobrança automática."),
             color=0xF1C40F)
@@ -349,9 +351,12 @@ async def vip(interaction: discord.Interaction):
         return await interaction.response.send_message("O VIP ainda não foi configurado. Peça a um administrador para executar /vip_painel.", ephemeral=True)
     expiry = vip_expiry(interaction.guild.id, interaction.user.id)
     description = ("👑 **VIP Mensal — R$ 9,90 / 30 dias**\n\n"
-                   "• 2x KCoins no /diario\n"
-                   "• 1,5x KCoins no /trabalhar\n"
-                   "• Cargo VIP dourado\n"
+                   "• Salas de voz temporárias personalizáveis\n"
+                   "• Lembretes privados por DM\n"
+                   "• Lista de tarefas e anotações privadas\n"
+                   "• Kaito IA VIP em conversa privada\n"
+                   "• Nome dourado, coroa no apelido e cargo destacado\n"
+                   "• 2x KCoins no /diario e 1,5x no /trabalhar\n"
                    "• Acesso ao canal exclusivo VIP\n")
     if expiry:
         description += f"\nSua assinatura atual vence em <t:{int(datetime.fromisoformat(expiry).timestamp())}:F>. Uma nova compra renova a partir do vencimento."
@@ -367,7 +372,7 @@ async def vip_status(interaction: discord.Interaction):
     if not expiry:
         return await interaction.response.send_message("Você não tem uma assinatura VIP ativa. Use o painel /vip_painel para encontrar a opção de compra.", ephemeral=True)
     stamp = int(datetime.fromisoformat(expiry).timestamp())
-    await interaction.response.send_message(f"👑 Seu **VIP Mensal** está ativo até <t:{stamp}:F> (<t:{stamp}:R>). Você recebe 2x no /diario e 1,5x no /trabalhar.", ephemeral=True)
+    await interaction.response.send_message(f"👑 Seu **VIP Mensal** está ativo até <t:{stamp}:F> (<t:{stamp}:R>). Você tem acesso às salas temporárias, assistente pessoal, Kaito IA VIP e vantagens de economia.", ephemeral=True)
 
 
 async def vip_expiry_loop(bot):
