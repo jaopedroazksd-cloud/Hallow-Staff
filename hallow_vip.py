@@ -87,6 +87,7 @@ async def _ensure_vip_assets(guild):
             topic="Área exclusiva para assinantes VIP do Kaito.",
             reason="Criação automática da área VIP Kaito")
     else:
+        await channel.set_permissions(guild.default_role, view_channel=False)
         await channel.set_permissions(role, view_channel=True, send_messages=True, read_message_history=True)
     with _db() as con:
         con.execute("""INSERT INTO kaito_vip_config(guild_id,role_id,channel_id) VALUES(?,?,?)
@@ -167,6 +168,11 @@ async def confirmar_vip(bot, payment_id):
     if guild:
         role = guild.get_role(int(config["role_id"])) if config and config["role_id"] else None
         member = guild.get_member(int(order["user_id"]))
+        if member is None:
+            try:
+                member = await guild.fetch_member(int(order["user_id"]))
+            except discord.HTTPException:
+                member = None
         if member and role:
             try:
                 await member.add_roles(role, reason="Assinatura Kaito VIP aprovada pelo Mercado Pago")
@@ -345,6 +351,11 @@ async def vip_expiry_loop(bot):
                     guild = bot.get_guild(int(row["guild_id"]))
                     role = guild.get_role(int(config["role_id"])) if guild and config and config["role_id"] else None
                     member = guild.get_member(int(row["user_id"])) if guild else None
+                    if guild and member is None:
+                        try:
+                            member = await guild.fetch_member(int(row["user_id"]))
+                        except discord.HTTPException:
+                            member = None
                     if member and role:
                         try:
                             await member.remove_roles(role, reason="Assinatura Kaito VIP expirada")
