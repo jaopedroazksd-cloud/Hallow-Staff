@@ -234,10 +234,11 @@ class VipCartView(discord.ui.View):
     async def fechar(self, interaction, button):
         with _db() as con:
             order = con.execute("SELECT user_id,status FROM kaito_vip_orders WHERE id=?", (self.order_id,)).fetchone()
-            if order and order["status"] == "pending":
-                con.execute("UPDATE kaito_vip_orders SET status='closed' WHERE id=?", (self.order_id,))
         if not order or str(interaction.user.id) != order["user_id"]:
             return await interaction.response.send_message("Este carrinho pertence a outra pessoa.", ephemeral=True)
+        with _db() as con:
+            if order["status"] == "pending":
+                con.execute("UPDATE kaito_vip_orders SET status='closed' WHERE id=?", (self.order_id,))
         await interaction.response.defer(ephemeral=True)
         try:
             await interaction.channel.delete(reason=f"Carrinho VIP fechado por {interaction.user}")
@@ -258,11 +259,7 @@ class VipBuyView(discord.ui.View):
             config = con.execute("SELECT role_id FROM kaito_vip_config WHERE guild_id=?", (str(interaction.guild.id),)).fetchone()
             if not config or not config["role_id"]:
                 return await interaction.response.send_message("O VIP ainda não foi configurado. Peça a um administrador para executar /vip_painel.", ephemeral=True)
-            role = interaction.guild.get_role(int(config["role_id"]))
-            if role and role in getattr(interaction.user, "roles", []):
-                expiry = vip_expiry(interaction.guild.id, interaction.user.id)
-                return await interaction.response.send_message(f"Você já tem VIP ativo até <t:{int(datetime.fromisoformat(expiry).timestamp())}:F>. Pode comprar novamente para renovar.", ephemeral=True)
-            active_order = con.execute("SELECT id FROM kaito_vip_orders WHERE guild_id=? AND user_id=? AND status='pending' AND payment_id IS NULL LIMIT 1",
+            active_order = con.execute("SELECT id FROM kaito_vip_orders WHERE guild_id=? AND user_id=? AND status='pending' LIMIT 1",
                                        (str(interaction.guild.id), str(interaction.user.id))).fetchone()
             if active_order:
                 return await interaction.response.send_message("Você já tem um carrinho VIP aberto. Finalize ou feche o anterior antes de criar outro.", ephemeral=True)
