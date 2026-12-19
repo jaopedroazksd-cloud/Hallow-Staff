@@ -10,7 +10,8 @@ const moduleRoutes = {
   moderation: "/api/control/moderation",
   tickets: "/api/control/tickets",
   community: "/api/control/community",
-  tickets_panel: "/api/control/tickets/panel"
+  tickets_panel: "/api/control/tickets/panel",
+  licenses: "/api/control/licenses"
 };
 
 module.exports = async (req, res) => {
@@ -28,11 +29,11 @@ module.exports = async (req, res) => {
   const isRoleAssignment = action === "assign_roles";
   const isRolePermissionUpdate = action === "manage_role_permissions";
   const isAccessManagement = action === "manage_access";
-  if ((moduleName === "moderation" || isRoleAssignment || isRolePermissionUpdate || isAccessManagement) && !allowed(String(user.id))) {
+  if ((moduleName === "moderation" || moduleName === "licenses" || isRoleAssignment || isRolePermissionUpdate || isAccessManagement) && !allowed(String(user.id))) {
     res.status(403).json({ error: "Owner account only" }); return;
   }
   if (isModule) {
-    const methods = moduleName === "memory" ? ["GET", "DELETE"] :
+    const methods = moduleName === "licenses" ? ["GET", "POST", "PUT", "DELETE"] : moduleName === "memory" ? ["GET", "DELETE"] :
       ["sandbox", "tickets_panel"].includes(moduleName) ? ["POST"] : moduleName === "moderation" ? ["GET", "POST"] :
       ["ai", "settings", "tickets"].includes(moduleName) ? ["GET", "PUT"] : ["GET"];
     if (!methods.includes(req.method)) { res.status(405).json({ error: "Method not allowed" }); return; }
