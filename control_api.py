@@ -29,6 +29,18 @@ EVENTS = deque(maxlen=300)
 def _init_event_storage():
     with sqlite3.connect(DB_PATH) as con:
         con.execute("""
+            CREATE TABLE IF NOT EXISTS hallow_server_licenses (
+                guild_id TEXT PRIMARY KEY,
+                guild_name TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'active',
+                expires_at TEXT,
+                notes TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                created_by TEXT NOT NULL
+            )
+        """)
+        con.execute("""
             CREATE TABLE IF NOT EXISTS hallow_control_events (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 type TEXT NOT NULL,
@@ -1725,6 +1737,109 @@ async def _access_middleware(request, handler):
             return web.json_response({"error": "forbidden"}, status=403)
     return await handler(request)
 
+async def control_licenses(request):
+    if not _authorized(request):
+        return web.json_response({"error": "unauthorized"}, status=401)
+    user_id = request.headers.get("X-Hallow-User-Id", "")
+    if not _is_global_owner(user_id, request):
+        return web.json_response({"error": "owner_only"}, status=403)
+
+    if request.method == "GET":
+        with sqlite3.connect(DB_PATH, timeout=5) as con:
+            con.row_factory = sqlite3.Row
+            rows = con.execute("""
+                SELECT guild_id, guild_name, status, expires_at, notes, created_at, updated_at, created_by
+                FROM hallow_server_licenses ORDER BY updated_at DESC
+            """).fetchall()
+        now = datetime.now(timezone.utc)
+        items = []
+        for row in rows:
+            item = dict(row)
+            expired = False
+            if item["expires_at"]:
+                try:
+                    expiry = datetime.fromisoformat(item["expires_at"].replace("Z", "+00:00"))
+                    if expiry.tzinfo is None:
+                        expiry = expiry.replace(tzinfo=timezone.utc)
+                    expired = expiry <= now
+                except ValueError:
+                    expired = True
+            item["effective_status"] = "expired" if expired else item["status"]
+            items.append(item)
+        return web.json_response({"licenses": items, "total": len(items)})
+
+    try:
+        body = await request.json()
+    except Exception:
+        return web.json_response({"error": "invalid_json"}, status=400)
+
+    guild_id = str(body.get("guild_id", "")).strip()
+    if not guild_id.isdigit() or not 15 <= len(guild_id) <= 22:
+        return web.json_response({"error": "invalid_server_id"}, status=400)
+
+    if request.method == "POST":
+        guild_name = str(body.get("guild_name", "")).strip()[:100]
+        status = str(body.get("status", "active")).strip().lower()
+        expires_at = body.get("expires_at") or None
+        notes = str(body.get("notes", "")).strip()[:1000]
+        if status not in ("active", "suspended"):
+            return web.json_response({"error": "invalid_status"}, status=400)
+        if expires_at:
+            try:
+                parsed = datetime.fromisoformat(str(expires_at).replace("Z", "+00:00"))
+                if parsed.tzinfo is None:
+                    parsed = parsed.replace(tzinfo=timezone.utc)
+                expires_at = parsed.astimezone(timezone.utc).isoformat()
+            except ValueError:
+                return web.json_response({"error": "invalid_expiry"}, status=400)
+        now = datetime.now(timezone.utc).isoformat()
+        try:
+            with sqlite3.connect(DB_PATH, timeout=5) as con:
+                con.execute("""
+                    INSERT INTO hallow_server_licenses
+                    (guild_id, guild_name, status, expires_at, notes, created_at, updated_at, created_by)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """, (guild_id, guild_name, status, expires_at, notes, now, now, user_id))
+        except sqlite3.IntegrityError:
+            return web.json_response({"error": "license_exists"}, status=409)
+        return web.json_response({"ok": True, "guild_id": guild_id}, status=201)
+
+    if request.method == "PUT":
+        guild_name = str(body.get("guild_name", "")).strip()[:100]
+        status = str(body.get("status", "active")).strip().lower()
+        expires_at = body.get("expires_at") or None
+        notes = str(body.get("notes", "")).strip()[:1000]
+        if status not in ("active", "suspended"):
+            return web.json_response({"error": "invalid_status"}, status=400)
+        if expires_at:
+            try:
+                parsed = datetime.fromisoformat(str(expires_at).replace("Z", "+00:00"))
+                if parsed.tzinfo is None:
+                    parsed = parsed.replace(tzinfo=timezone.utc)
+                expires_at = parsed.astimezone(timezone.utc).isoformat()
+            except ValueError:
+                return web.json_response({"error": "invalid_expiry"}, status=400)
+        now = datetime.now(timezone.utc).isoformat()
+        with sqlite3.connect(DB_PATH, timeout=5) as con:
+            cur = con.execute("""
+                UPDATE hallow_server_licenses
+                SET guild_name=?, status=?, expires_at=?, notes=?, updated_at=?
+                WHERE guild_id=?
+            """, (guild_name, status, expires_at, notes, now, guild_id))
+        if not cur.rowcount:
+            return web.json_response({"error": "license_not_found"}, status=404)
+        return web.json_response({"ok": True, "guild_id": guild_id})
+
+    if request.method == "DELETE":
+        with sqlite3.connect(DB_PATH, timeout=5) as con:
+            cur = con.execute("DELETE FROM hallow_server_licenses WHERE guild_id=?", (guild_id,))
+        if not cur.rowcount:
+            return web.json_response({"error": "license_not_found"}, status=404)
+        return web.json_response({"ok": True, "guild_id": guild_id})
+
+    return web.json_response({"error": "method_not_allowed"}, status=405)
+
+
 async def mercadopago_webhook(request):
     # O mesmo endpoint recebe pagamentos Seller e Kaito VIP.
     from hallow_seller import seller_webhook
@@ -1760,6 +1875,7 @@ async def iniciar_api(bot):
     app.router.add_get("/api/events", recent_events)
     app.router.add_get("/api/analytics", analytics)
     app.router.add_get("/api/logs", recent_logs)
+    app.router.add_route("*", "/api/control/licenses", control_licenses)
     app.router.add_get("/api/control/ai", control_ai)
     app.router.add_put("/api/control/ai", control_ai)
     app.router.add_get("/api/control/memory", control_memory)
