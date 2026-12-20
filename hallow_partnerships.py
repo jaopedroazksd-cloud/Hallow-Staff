@@ -26,10 +26,13 @@ def _init():
             con.execute("ALTER TABLE kaito_partnerships ADD COLUMN status TEXT NOT NULL DEFAULT 'active'")
         if "cancelled_at" not in columns:
             con.execute("ALTER TABLE kaito_partnerships ADD COLUMN cancelled_at TEXT")
-        con.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_kaito_partners_server ON kaito_partnerships(guild_id,partner_guild_id) WHERE partner_guild_id IS NOT NULL AND status='active'")
-        con.execute("CREATE INDEX IF NOT EXISTS idx_kaito_partners_user ON kaito_partnerships(guild_id,user_id,created_at)")
+        # Permite registrar varias parcerias com o mesmo servidor ou convite.
+        # Remove índices únicos antigos de instalações que ainda tinham esse bloqueio.
+        con.execute("DROP INDEX IF EXISTS idx_kaito_partners_server")
         con.execute("DROP INDEX IF EXISTS idx_kaito_partners_invite")
-        con.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_kaito_partners_invite ON kaito_partnerships(guild_id,invite) WHERE invite <> '' AND status='active'")
+        con.execute("CREATE INDEX IF NOT EXISTS idx_kaito_partners_server_lookup ON kaito_partnerships(guild_id,partner_guild_id,status)")
+        con.execute("CREATE INDEX IF NOT EXISTS idx_kaito_partners_invite_lookup ON kaito_partnerships(guild_id,invite,status)")
+        con.execute("CREATE INDEX IF NOT EXISTS idx_kaito_partners_user ON kaito_partnerships(guild_id,user_id,created_at)")
 
 
 def _cfg(guild_id):
@@ -146,11 +149,6 @@ async def _publish(client, guild, member, server_name, body, source, channel_id=
     except discord.HTTPException as exc:
         raise RuntimeError(f"Discord API GET /invites falhou (HTTP {exc.status}, código {exc.code}): {exc.text}") from exc
 
-    with _db() as con:
-        exists = con.execute("SELECT id FROM kaito_partnerships WHERE guild_id=? AND status='active' AND (invite=? OR (? IS NOT NULL AND partner_guild_id=?))",
-                             (str(guild.id), invite, partner_guild_id, partner_guild_id)).fetchone()
-    if exists:
-        raise ValueError("Esse servidor ou convite já possui uma parceria ativa. Convites diferentes do mesmo servidor também são reconhecidos.")
     stored_invite = invite or ("no-invite:" + uuid.uuid4().hex)
     try:
         with _db() as con:
