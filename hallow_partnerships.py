@@ -149,6 +149,31 @@ async def _publish(client, guild, member, server_name, body, source, channel_id=
     except discord.HTTPException as exc:
         raise RuntimeError(f"Discord API GET /invites falhou (HTTP {exc.status}, código {exc.code}): {exc.text}") from exc
 
+    # O mesmo servidor pode receber uma nova parceria após 24 horas.
+    # Não existe limite total de parcerias; a janela diária evita repetição no mesmo dia.
+    cutoff = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
+    with _db() as con:
+        if partner_guild_id:
+            recent = con.execute(
+                "SELECT created_at FROM kaito_partnerships WHERE guild_id=? AND partner_guild_id=? AND created_at>=? ORDER BY created_at DESC LIMIT 1",
+                (str(guild.id), partner_guild_id, cutoff)
+            ).fetchone()
+        else:
+            recent = con.execute(
+                "SELECT created_at FROM kaito_partnerships WHERE guild_id=? AND invite=? AND created_at>=? ORDER BY created_at DESC LIMIT 1",
+                (str(guild.id), invite, cutoff)
+            ).fetchone()
+    if recent:
+        try:
+            last_time = datetime.fromisoformat(recent[0])
+            remaining = max(0, int((last_time + timedelta(hours=24) - datetime.now(timezone.utc)).total_seconds()))
+            hours, remainder = divmod(remaining, 3600)
+            minutes = remainder // 60
+            wait_text = f"{hours}h {minutes}min" if hours else f"{minutes}min"
+        except (TypeError, ValueError):
+            wait_text = "até completar 24 horas"
+        raise ValueError(f"Já foi registrada uma parceria com esse servidor nas últimas 24 horas. Tente novamente em {wait_text}.")
+
     stored_invite = invite or ("no-invite:" + uuid.uuid4().hex)
     try:
         with _db() as con:
