@@ -63,12 +63,7 @@ async def sincronizar_cargo_aviso(membro, total):
     if any(cargo is None for cargo in cargos.values()):
         faltando = [nome for nome, cargo in zip(NOMES_CARGOS_AVISO, cargos.values()) if cargo is None]
         return "Cargo(s) não encontrado(s): " + ", ".join(faltando)
-    cargo_atual = None
-    if total > 0:
-        cargo_atual = guild.get_role(
-            next(cargos[nome.casefold()].id for nome in NOMES_CARGOS_AVISO if cargos[nome.casefold()] is not None)
-        )
-        cargo_atual = cargos[NOMES_CARGOS_AVISO[min(total, 3) - 1].casefold()]
+    cargo_atual = cargos[NOMES_CARGOS_AVISO[min(total, 3) - 1].casefold()] if total > 0 else None
     remover = [cargo for cargo in cargos.values() if cargo in membro.roles and cargo != cargo_atual]
     adicionar = [cargo_atual] if cargo_atual and cargo_atual not in membro.roles else []
     try:
