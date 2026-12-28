@@ -285,34 +285,29 @@ def linhas_cargos(guild, ids):
     return '\n'.join(linhas)
 
 
-def embed_hierarquia(guild):
-    cfg = get_guild_config(guild.id) if guild else {}
-    primeira_ids = HIERARQUIA[0]
-    segunda_ids = HIERARQUIA[1]
+def view_hierarquia(guild=None):
+    def listar_ids(ids):
+        return '\\n'.join(f'• <@&{rid}>' for rid in ids) or '*Nenhum cargo configurado*'
 
-    def nomes_cargos(ids):
-        nomes = []
-        for rid in ids:
-            role = guild.get_role(rid) if guild else None
-            if role and role.name not in nomes:
-                nomes.append(role.name)
-        return '\\n'.join(f'• **{nome}**' for nome in nomes) or '*Nenhum cargo encontrado*'
-
-    embed = discord.Embed(
-        title='👑 Staff Hierarquia',
-        color=COR,
+    view = discord.ui.LayoutView(timeout=None)
+    container = discord.ui.Container(
+        discord.ui.TextDisplay('## 👑 Staff Hierarquia'),
+        discord.ui.Separator(visible=True, spacing=discord.SeparatorSpacing.small),
+        discord.ui.TextDisplay(
+            '### CARGOS — PRIMEIRA HIERARQUIA\\n'
+            + listar_ids(HIERARQUIA[0])
+        ),
+        discord.ui.Separator(visible=True, spacing=discord.SeparatorSpacing.small),
+        discord.ui.TextDisplay(
+            '### CARGOS — SEGUNDA HIERARQUIA\\n'
+            + listar_ids(HIERARQUIA[1])
+        ),
+        discord.ui.Separator(visible=True, spacing=discord.SeparatorSpacing.small),
+        discord.ui.ActionRow(BotaoAtualizar(), BotaoExcluir()),
+        accent_colour=COR,
     )
-    embed.add_field(
-        name='PRIMEIRA HIERARQUIA',
-        value='━━━━━━━━━━━━━━━━━━\\n' + nomes_cargos(primeira_ids),
-        inline=False,
-    )
-    embed.add_field(
-        name='SEGUNDA HIERARQUIA',
-        value='━━━━━━━━━━━━━━━━━━\\n' + nomes_cargos(segunda_ids),
-        inline=False,
-    )
-    return embed
+    view.add_item(container)
+    return view
 
 def embed_funcoes(guild):
     cfg = get_guild_config(guild.id) if guild else {}
@@ -463,7 +458,11 @@ class BotaoAtualizar(discord.ui.Button):
         )
 
     async def callback(self, interaction: discord.Interaction):
-        await interaction.response.edit_message(embed=embed_hierarquia(interaction.guild))
+        await interaction.response.edit_message(
+            content=None,
+            embeds=[],
+            view=view_hierarquia(interaction.guild),
+        )
 
 
 class BotaoExcluir(discord.ui.Button):
@@ -500,9 +499,8 @@ class TopicoView(discord.ui.View):
             if seletor.options:
                 self.add_item(seletor)
             self.add_item(BotaoRemoverTag())
-        elif modo == 'hierarquia':
-            self.add_item(BotaoAtualizar())
-        self.add_item(BotaoExcluir())
+        elif modo != 'hierarquia':
+            self.add_item(BotaoExcluir())
 
 
 # ============================================================
@@ -561,11 +559,14 @@ class CentralSelect(discord.ui.Select):
                 )
                 return
             ABERTOS[(usuario.id, chave)] = topico.id
-            modo = chave if chave in ('tags', 'hierarquia') else None
-            await topico.send(
-                embed=montar_embed(chave, guild, usuario),
-                view=TopicoView(guild, modo, usuario),
-            )
+            if chave == 'hierarquia':
+                await topico.send(view=view_hierarquia(guild))
+            else:
+                modo = 'tags' if chave == 'tags' else None
+                await topico.send(
+                    embed=montar_embed(chave, guild, usuario),
+                    view=TopicoView(guild, modo, usuario),
+                )
 
         link = discord.ui.View(timeout=None)
         link.add_item(
@@ -1137,7 +1138,7 @@ class Bot(discord.Client):
         self.add_view(CentralView())
         self.add_view(TopicoView())
         self.add_view(TopicoView(modo='tags'))
-        self.add_view(TopicoView(modo='hierarquia'))
+        self.add_view(view_hierarquia())
         for criar in VIEWS_EXTRAS:
             self.add_view(criar())
         register_ticket_views(self)
