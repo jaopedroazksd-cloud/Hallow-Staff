@@ -254,17 +254,34 @@ def linhas_cargos(guild, ids):
 
 def embed_hierarquia(guild):
     cfg = get_guild_config(guild.id) if guild else {}
-    if cfg.get('staff_role_ids') or cfg.get('admin_role_ids'):
+    equipe_staff = None
+    if guild:
+        equipe_staff = discord.utils.find(
+            lambda role: role.name.strip().casefold() == "equipe staff",
+            guild.roles
+        )
+
+    if equipe_staff:
+        # Todo cargo na mesma posição ou acima de "Equipe Staff" faz parte da staff.
+        cargos = sorted(
+            (role for role in guild.roles
+             if role.id != guild.default_role.id and role.position >= equipe_staff.position),
+            key=lambda role: role.position,
+            reverse=True
+        )
+        staff_text = '\\n'.join(f'* {role.mention}' for role in cargos) or '*Nenhum cargo encontrado*'
+        texto = '# Hierarquia da Staff\\n' + staff_text
+    elif cfg.get('staff_role_ids') or cfg.get('admin_role_ids'):
         staff_ids = cargos_staff_ids(guild.id)
         admin_ids = cargos_superiores_ids(guild.id)
-        staff_text = '\n'.join(f'* <@&{rid}>' for rid in sorted(staff_ids, key=lambda rid: (guild.get_role(rid).position if guild.get_role(rid) else -1), reverse=True)) or '*Não configurado*'
-        admin_text = '\n'.join(f'* <@&{rid}>' for rid in sorted(admin_ids, key=lambda rid: (guild.get_role(rid).position if guild.get_role(rid) else -1), reverse=True)) or '*Não configurado*'
-        texto = '# Cargos da equipe\n' + staff_text + '\n\n# Liderança\n' + admin_text
+        staff_text = '\\n'.join(f'* <@&{rid}>' for rid in sorted(staff_ids, key=lambda rid: (guild.get_role(rid).position if guild.get_role(rid) else -1), reverse=True)) or '*Não configurado*'
+        admin_text = '\\n'.join(f'* <@&{rid}>' for rid in sorted(admin_ids, key=lambda rid: (guild.get_role(rid).position if guild.get_role(rid) else -1), reverse=True)) or '*Não configurado*'
+        texto = '# Cargos da equipe\\n' + staff_text + '\\n\\n# Liderança\\n' + admin_text
     else:
         texto = (
-            '# Cargos\n'
+            '# Cargos\\n'
             + linhas_cargos(guild, HIERARQUIA[0])
-            + '\n\n# Cargos — Segunda hierarquia <a:fogo1_central_store:1440107779409969275>\n\n'
+            + '\\n\\n# Cargos — Segunda hierarquia <a:fogo1_central_store:1440107779409969275>\\n\\n'
             + linhas_cargos(guild, HIERARQUIA[1])
         )
     return discord.Embed(description=texto[:4096], color=COR)
