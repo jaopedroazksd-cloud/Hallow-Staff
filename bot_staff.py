@@ -287,19 +287,19 @@ def linhas_cargos(guild, ids):
 
 def view_hierarquia(guild=None):
     def listar_ids(ids):
-        return '\\n'.join(f'• <@&{rid}>' for rid in ids) or '*Nenhum cargo configurado*'
+        return '\n'.join(f'• <@&{rid}>' for rid in ids) or '*Nenhum cargo configurado*'
 
     view = discord.ui.LayoutView(timeout=None)
     container = discord.ui.Container(
         discord.ui.TextDisplay('## 👑 Staff Hierarquia'),
         discord.ui.Separator(visible=True, spacing=discord.SeparatorSpacing.small),
         discord.ui.TextDisplay(
-            '### CARGOS — PRIMEIRA HIERARQUIA\\n'
+            '### CARGOS — PRIMEIRA HIERARQUIA\n'
             + listar_ids(HIERARQUIA[0])
         ),
         discord.ui.Separator(visible=True, spacing=discord.SeparatorSpacing.small),
         discord.ui.TextDisplay(
-            '### CARGOS — SEGUNDA HIERARQUIA\\n'
+            '### CARGOS — SEGUNDA HIERARQUIA\n'
             + listar_ids(HIERARQUIA[1])
         ),
         discord.ui.Separator(visible=True, spacing=discord.SeparatorSpacing.small),
