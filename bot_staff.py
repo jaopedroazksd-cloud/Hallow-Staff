@@ -44,6 +44,44 @@ EMOJI_SETA = discord.PartialEmoji.from_str('<:setabranca:1550059933582499913>')
 LIMITE_AVISOS = 3
 NEGADO = '❌ Você não tem permissão para usar este comando.'
 
+
+NOMES_CARGOS_AVISO = ("1ST WARNING", "2nd WARNING", "3Rd WARNING")
+
+
+async def sincronizar_cargo_aviso(membro, total):
+    """Mantém somente o cargo correspondente à quantidade atual de avisos."""
+    if membro is None:
+        return "Não foi possível localizar o membro para atualizar o cargo."
+    guild = membro.guild
+    cargos = {
+        nome.casefold(): discord.utils.find(
+            lambda role, esperado=nome: role.name.strip().casefold() == esperado.casefold(),
+            guild.roles,
+        )
+        for nome in NOMES_CARGOS_AVISO
+    }
+    if any(cargo is None for cargo in cargos.values()):
+        faltando = [nome for nome, cargo in zip(NOMES_CARGOS_AVISO, cargos.values()) if cargo is None]
+        return "Cargo(s) não encontrado(s): " + ", ".join(faltando)
+    cargo_atual = None
+    if total > 0:
+        cargo_atual = guild.get_role(
+            next(cargos[nome.casefold()].id for nome in NOMES_CARGOS_AVISO if cargos[nome.casefold()] is not None)
+        )
+        cargo_atual = cargos[NOMES_CARGOS_AVISO[min(total, 3) - 1].casefold()]
+    remover = [cargo for cargo in cargos.values() if cargo in membro.roles and cargo != cargo_atual]
+    adicionar = [cargo_atual] if cargo_atual and cargo_atual not in membro.roles else []
+    try:
+        if remover:
+            await membro.remove_roles(*remover, reason="Atualização automática dos avisos")
+        if adicionar:
+            await membro.add_roles(*adicionar, reason="Atualização automática dos avisos")
+    except discord.Forbidden:
+        return "Não consegui alterar o cargo: confira a permissão Gerenciar cargos e a hierarquia do bot."
+    except discord.HTTPException:
+        return "O Discord recusou a atualização do cargo."
+    return None
+
 # Variáveis opcionais (configure no Railway):
 # INTENT_MEMBROS=1 -> a Hierarquia mostra quem está em cada cargo (ative o "Server Members Intent" no portal)
 # CANAL_LOGS=<id>  -> canal onde o bot registra ausências e avisos
@@ -640,8 +678,8 @@ async def ausencias(interaction: discord.Interaction):
     await interaction.response.send_message(embed=embed, ephemeral=True)
 
 
-@app_commands.command(name='aviso', description='Aplica um aviso a um membro da staff (superiores)')
-@app_commands.describe(membro='Membro da staff', motivo='Motivo do aviso', prova='Print ou prova (opcional)')
+@app_commands.command(name='aviso', description='Aplica um aviso a qualquer membro do servidor (superiores)')
+@app_commands.describe(membro='Membro que receberá o aviso', motivo='Motivo do aviso', prova='Print ou prova (opcional)')
 async def aviso(
     interaction: discord.Interaction,
     membro: discord.Member,
@@ -662,8 +700,13 @@ async def aviso(
     )
     await register_points(interaction.client, interaction.guild.id, interaction.user.id, 1, 'warning_applied', aviso_id)
     total = q('SELECT COUNT(*) FROM hallow_avisos WHERE guild_id = ? AND user_id = ?', (str(interaction.guild.id), membro.id), fetch=True)[0][0]
+    erro_cargo = await sincronizar_cargo_aviso(membro, total)
 
     embed = discord.Embed(title=f'⚠️ Aviso {total}/{LIMITE_AVISOS}', color=COR_AVISO)
+    if total > 0:
+        embed.add_field(name='Cargo aplicado', value=NOMES_CARGOS_AVISO[min(total, 3) - 1], inline=True)
+    if erro_cargo:
+        embed.add_field(name='Atualização do cargo', value=erro_cargo, inline=False)
     embed.add_field(name='Membro', value=membro.mention)
     embed.add_field(name='Aplicado por', value=interaction.user.mention)
     embed.add_field(name='Motivo', value=motivo, inline=False)
@@ -687,8 +730,8 @@ async def aviso(
                 pass
 
 
-@app_commands.command(name='avisos', description='Mostra os avisos de um membro da staff')
-@app_commands.describe(membro='Membro (deixe vazio para ver os seus)')
+@app_commands.command(name='avisos', description='Mostra os avisos de qualquer membro do servidor')
+@app_commands.describe(membro='Membro do servidor (deixe vazio para ver os seus)')
 async def avisos(interaction: discord.Interaction, membro: Optional[discord.Member] = None):
     alvo = membro or interaction.user
     if alvo.id != interaction.user.id and not eh_superior(interaction.user):
@@ -729,7 +772,10 @@ async def remover_aviso(interaction: discord.Interaction, numero: int):
         return
     q('DELETE FROM hallow_avisos WHERE guild_id = ? AND id = ?', (str(interaction.guild.id), numero))
     msg = f'🗑️ {interaction.user.mention} removeu o aviso `#{numero}` de <@{existe[0][0]}>.'
-    await interaction.response.send_message(f'✅ Aviso `#{numero}` removido.', ephemeral=True)
+    resposta = f'✅ Aviso `#{numero}` removido. Avisos restantes: **{total_atual}**.'
+    if erro_cargo:
+        resposta += f'\n⚠️ {erro_cargo}'
+    await interaction.response.send_message(resposta, ephemeral=True)
     await registrar_log(interaction.guild, content=msg)
 
 
@@ -740,7 +786,11 @@ async def zerar_avisos(interaction: discord.Interaction, membro: discord.Member)
         await interaction.response.send_message(NEGADO, ephemeral=True)
         return
     q('DELETE FROM hallow_avisos WHERE guild_id = ? AND user_id = ?', (str(interaction.guild.id), membro.id))
-    await interaction.response.send_message(f'✅ Avisos de {membro.mention} zerados.', ephemeral=True)
+    erro_cargo = await sincronizar_cargo_aviso(membro, 0)
+    resposta = f'✅ Avisos de {membro.mention} zerados.'
+    if erro_cargo:
+        resposta += f'\n⚠️ {erro_cargo}'
+    await interaction.response.send_message(resposta, ephemeral=True)
     await registrar_log(interaction.guild, content=f'🧼 {interaction.user.mention} zerou os avisos de {membro.mention}.')
 
 
@@ -901,7 +951,7 @@ async def help_hallow(interaction: discord.Interaction):
     geral.add_field(
         name='🗓️ Ausências e avisos',
         value=(
-            '`/aviso` — aplica aviso a um membro da staff (superiores).\n'
+            '`/aviso` — aplica aviso a qualquer membro do servidor (superiores).\n'
             '`/avisos` — consulta avisos.\n'
             '`/remover_aviso` — remove um aviso (superiores).\n'
             '`/zerar_avisos` — zera avisos de um membro (superiores).'
