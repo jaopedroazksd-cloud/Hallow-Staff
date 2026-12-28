@@ -771,7 +771,20 @@ async def remover_aviso(interaction: discord.Interaction, numero: int):
         await interaction.response.send_message('❌ Aviso não encontrado.', ephemeral=True)
         return
     q('DELETE FROM hallow_avisos WHERE guild_id = ? AND id = ?', (str(interaction.guild.id), numero))
-    msg = f'🗑️ {interaction.user.mention} removeu o aviso `#{numero}` de <@{existe[0][0]}>.'
+    user_id = int(existe[0][0])
+    alvo = interaction.guild.get_member(user_id)
+    if alvo is None:
+        try:
+            alvo = await interaction.guild.fetch_member(user_id)
+        except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+            alvo = None
+    total_atual = q(
+        'SELECT COUNT(*) FROM hallow_avisos WHERE guild_id = ? AND user_id = ?',
+        (str(interaction.guild.id), user_id),
+        fetch=True,
+    )[0][0]
+    erro_cargo = await sincronizar_cargo_aviso(alvo, total_atual) if alvo else 'Membro não está acessível para atualizar o cargo.'
+    msg = f'🗑️ {interaction.user.mention} removeu o aviso `#{numero}` de <@{user_id}>.'
     resposta = f'✅ Aviso `#{numero}` removido. Avisos restantes: **{total_atual}**.'
     if erro_cargo:
         resposta += f'\n⚠️ {erro_cargo}'
