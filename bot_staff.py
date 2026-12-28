@@ -287,37 +287,32 @@ def linhas_cargos(guild, ids):
 
 def embed_hierarquia(guild):
     cfg = get_guild_config(guild.id) if guild else {}
-    equipe_staff = None
-    if guild:
-        equipe_staff = discord.utils.find(
-            lambda role: role.name.strip().casefold() == "equipe staff",
-            guild.roles
-        )
+    primeira_ids = HIERARQUIA[0]
+    segunda_ids = HIERARQUIA[1]
 
-    if equipe_staff:
-        # Todo cargo na mesma posição ou acima de "Equipe Staff" faz parte da staff.
-        cargos = sorted(
-            (role for role in guild.roles
-             if role.id != guild.default_role.id and role.position >= equipe_staff.position),
-            key=lambda role: role.position,
-            reverse=True
-        )
-        staff_text = '\\n'.join(f'* {role.mention}' for role in cargos) or '*Nenhum cargo encontrado*'
-        texto = '# Hierarquia da Staff\\n' + staff_text
-    elif cfg.get('staff_role_ids') or cfg.get('admin_role_ids'):
-        staff_ids = cargos_staff_ids(guild.id)
-        admin_ids = cargos_superiores_ids(guild.id)
-        staff_text = '\\n'.join(f'* <@&{rid}>' for rid in sorted(staff_ids, key=lambda rid: (guild.get_role(rid).position if guild.get_role(rid) else -1), reverse=True)) or '*Não configurado*'
-        admin_text = '\\n'.join(f'* <@&{rid}>' for rid in sorted(admin_ids, key=lambda rid: (guild.get_role(rid).position if guild.get_role(rid) else -1), reverse=True)) or '*Não configurado*'
-        texto = '# Cargos da equipe\\n' + staff_text + '\\n\\n# Liderança\\n' + admin_text
-    else:
-        texto = (
-            '# Cargos\\n'
-            + linhas_cargos(guild, HIERARQUIA[0])
-            + '\\n\\n# Cargos — Segunda hierarquia <a:fogo1_central_store:1440107779409969275>\\n\\n'
-            + linhas_cargos(guild, HIERARQUIA[1])
-        )
-    return discord.Embed(description=texto[:4096], color=COR)
+    def nomes_cargos(ids):
+        nomes = []
+        for rid in ids:
+            role = guild.get_role(rid) if guild else None
+            if role and role.name not in nomes:
+                nomes.append(role.name)
+        return '\\n'.join(f'• **{nome}**' for nome in nomes) or '*Nenhum cargo encontrado*'
+
+    embed = discord.Embed(
+        title='👑 Staff Hierarquia',
+        color=COR,
+    )
+    embed.add_field(
+        name='PRIMEIRA HIERARQUIA',
+        value='━━━━━━━━━━━━━━━━━━\\n' + nomes_cargos(primeira_ids),
+        inline=False,
+    )
+    embed.add_field(
+        name='SEGUNDA HIERARQUIA',
+        value='━━━━━━━━━━━━━━━━━━\\n' + nomes_cargos(segunda_ids),
+        inline=False,
+    )
+    return embed
 
 def embed_funcoes(guild):
     cfg = get_guild_config(guild.id) if guild else {}
