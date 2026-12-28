@@ -499,7 +499,7 @@ class TopicoView(discord.ui.View):
             if seletor.options:
                 self.add_item(seletor)
             self.add_item(BotaoRemoverTag())
-        elif modo != 'hierarquia':
+        if modo != 'hierarquia':
             self.add_item(BotaoExcluir())
 
 
