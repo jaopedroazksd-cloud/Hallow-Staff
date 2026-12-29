@@ -1112,7 +1112,94 @@ async def config_resetar(interaction: discord.Interaction):
 
 
 
-COMANDOS = [config, *server_config_commands(), staff, aviso, avisos, remover_aviso, zerar_avisos, demitir, help_hallow] + COMANDOS_EXTRAS + feature_commands() + ticket_builder_commands() + middleman_commands() + partnership_commands() + ping_limiter_commands() + moderation_commands() + automsg_commands() + analytics_commands() + community_commands() + economy_commands() + job_commands() + shop_commands() + blackjack_commands() + mines_commands() + emoji_commands() + image_commands() + seller_commands() + vip_commands() + vip_feature_commands()
+
+
+@app_commands.command(name='metas', description='Mostra as metas e responsabilidades de cada cargo da Staff')
+async def metas(interaction: discord.Interaction):
+    secoes = [
+        ('🟢 ESTAGIÁRIO', [
+            'Fazer 5 parcerias por dia durante 5 dias consecutivos.',
+            'Permanecer atento às conversas do chat geral e intervir quando necessário.',
+            'Orientar corretamente os membros sobre os canais de venda.',
+            'Responder dúvidas básicas dos membros.',
+            'Manter atividade diária no servidor.',
+        ]),
+        ('🔵 ASSISTENTE : AJUDANTE', [
+            'Fazer 7 parcerias por dia durante 7 dias consecutivos.',
+            'Auxiliar no atendimento dos membros.',
+            'Acompanhar o chat geral e manter a organização.',
+            'Encaminhar denúncias e problemas aos superiores.',
+            'Auxiliar os Estagiários sempre que necessário.',
+            'Demonstrar responsabilidade e atividade diária.',
+        ]),
+        ('🟣 SÊNIOR : MODERADOR', [
+            'Fazer 10 parcerias por dia durante 7 dias consecutivos.',
+            'Atender tickets com agilidade.',
+            'Resolver denúncias corretamente e com imparcialidade.',
+            'Fiscalizar os chats do servidor.',
+            'Auxiliar no treinamento dos cargos inferiores.',
+            'Manter a organização e o bom funcionamento da comunidade.',
+        ]),
+        ('🟠 ADMINISTRADOR : SUPERVISOR', [
+            'Fazer 10 parcerias por dia durante 7 dias consecutivos.',
+            'Acompanhar todos os tickets pendentes.',
+            'Resolver denúncias e aplicar punições quando necessário.',
+            'Supervisionar a equipe de moderação.',
+            'Avaliar o desempenho dos cargos inferiores.',
+            'Conferir registros e garantir que as regras sejam cumpridas.',
+        ]),
+        ('🔴 STAFF SEM : STAFF', [
+            'Fazer 15 parcerias por dia durante 10 dias consecutivos.',
+            'Supervisionar os atendimentos e tickets.',
+            'Acompanhar o desempenho da equipe.',
+            'Resolver situações mais complexas.',
+            'Auxiliar os superiores na gestão da Staff.',
+            'Garantir que os setores estejam funcionando corretamente.',
+        ]),
+        ('🟡 GERENTE : DIRETOR(A)', [
+            'Fazer 15 parcerias por dia durante 10 dias consecutivos.',
+            'Gerenciar setores e membros da equipe.',
+            'Fiscalizar as atividades e punições aplicadas.',
+            'Acompanhar atendimentos importantes.',
+            'Avaliar promoções e rebaixamentos.',
+            'Elaborar relatórios de desempenho.',
+            'Garantir a organização geral do servidor.',
+        ]),
+        ('👑 COORDENADOR(A) : PRESIDENTE', [
+            'Coordenar e supervisionar toda a equipe.',
+            'Gerenciar os responsáveis por cada setor.',
+            'Avaliar o desempenho geral da Staff.',
+            'Aprovar decisões administrativas importantes.',
+            'Acompanhar situações de alta prioridade.',
+            'Garantir o cumprimento das metas e diretrizes.',
+            'Manter a organização e o desenvolvimento do servidor.',
+        ]),
+        ('💻 DEVELOPER', [
+            'Responsável pela parte técnica e desenvolvimento.',
+            'Manter e aprimorar os sistemas do servidor.',
+            'Corrigir falhas e implementar melhorias.',
+            'Auxiliar a administração em questões técnicas.',
+            'Garantir o funcionamento das ferramentas e integrações.',
+        ]),
+    ]
+    view = discord.ui.LayoutView(timeout=None)
+    componentes = [discord.ui.TextDisplay('## 🎯 METAS — CARGOS DA STAFF')]
+    for titulo, itens in secoes:
+        componentes.append(discord.ui.Separator(visible=True, spacing=discord.SeparatorSpacing.small))
+        componentes.append(discord.ui.TextDisplay(
+            f'### {titulo}\n' + '\n'.join(f'★ {item}' for item in itens)
+        ))
+    componentes.append(discord.ui.Separator(visible=True, spacing=discord.SeparatorSpacing.small))
+    componentes.append(discord.ui.TextDisplay(
+        '**⚠️ OBSERVAÇÃO:** O cumprimento das metas será acompanhado pela liderança. '
+        'O desempenho, a responsabilidade, a atividade e a postura de cada membro '
+        'serão considerados nas avaliações para promoções ou rebaixamentos.'
+    ))
+    view.add_item(discord.ui.Container(*componentes, accent_colour=COR))
+    await interaction.response.send_message(view=view)
+
+
+COMANDOS = [config, *server_config_commands(), staff, metas, aviso, avisos, remover_aviso, zerar_avisos, demitir, help_hallow] + COMANDOS_EXTRAS + feature_commands() + ticket_builder_commands() + middleman_commands() + partnership_commands() + ping_limiter_commands() + moderation_commands() + automsg_commands() + analytics_commands() + community_commands() + economy_commands() + job_commands() + shop_commands() + blackjack_commands() + mines_commands() + emoji_commands() + image_commands() + seller_commands() + vip_commands() + vip_feature_commands()
 
 
 # ============================================================
