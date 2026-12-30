@@ -161,6 +161,11 @@ async def _sync_permissions(guild):
         guild.me: discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True, manage_messages=True),
     }
     owner = guild.get_member(KAITO_OWNER_ID)
+    if owner is None:
+        try:
+            owner = await guild.fetch_member(KAITO_OWNER_ID)
+        except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+            owner = None
     if owner:
         overwrites[owner] = discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True)
     for rid in cfg["roles"]:
@@ -209,6 +214,7 @@ async def _ensure_panel(guild, actor):
             await message.edit(view=AntiFraudePanel())
         except discord.HTTPException:
             pass
+    await _sync_permissions(guild)
     return channel
 
 
