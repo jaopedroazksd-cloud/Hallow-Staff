@@ -235,7 +235,12 @@ async def antifraude(interaction: discord.Interaction):
     except discord.Forbidden:
         await interaction.followup.send("Não consegui criar o canal. Preciso de Gerenciar canais e permissões para ver/enviar mensagens.", ephemeral=True)
     except discord.HTTPException as error:
-        await interaction.followup.send(f"O Discord recusou a operação (HTTP {error.status}).", ephemeral=True)
+        detail = getattr(error, "text", None) or str(error)
+        detail = detail[:1400]
+        await interaction.followup.send(
+            f"O Discord recusou a operação (HTTP {error.status}).\nDetalhe técnico: \`\`\`{detail}\`\`\`",
+            ephemeral=True,
+        )
 
 
 def _analyse(message):
