@@ -6,7 +6,7 @@ from urllib.parse import urlparse
 
 import discord
 from discord import app_commands
-from util import DB_PATH, is_kaito_owner
+from util import DB_PATH, is_kaito_owner, KAITO_OWNER_ID
 
 COR = 0x5865F2
 ALERTA = 0xD69B35
@@ -109,22 +109,22 @@ class AntiFraudePanel(discord.ui.LayoutView):
                 discord.SelectOption(label="Visão geral", value="inicio", emoji="📊"),
                 discord.SelectOption(label="Alertas", value="alertas", emoji="🚨"),
                 discord.SelectOption(label="Configurações", value="config", emoji="⚙️"),
-            ], custom_id="kaito_af:navegar")
+            ], custom_id=f"kaito_af:{page}:navegar")
         nav.callback = self._navigate
         card.add_item(discord.ui.ActionRow(nav))
         if page == "config":
             self.role_select = discord.ui.RoleSelect(
                 placeholder="Selecionar cargos autorizados", min_values=0, max_values=25,
-                custom_id="kaito_af:roles")
+                custom_id="kaito_af:config:roles")
             self.role_select.callback = self._roles
             self.channel_select = discord.ui.ChannelSelect(
                 placeholder="Selecionar canais para monitorar",
                 channel_types=[discord.ChannelType.text], min_values=0, max_values=25,
-                custom_id="kaito_af:channels")
+                custom_id="kaito_af:config:channels")
             self.channel_select.callback = self._channels
             card.add_item(discord.ui.ActionRow(self.role_select))
             card.add_item(discord.ui.ActionRow(self.channel_select))
-        refresh = discord.ui.Button(label="Atualizar painel", emoji="🔄", style=discord.ButtonStyle.secondary, custom_id="kaito_af:refresh")
+        refresh = discord.ui.Button(label="Atualizar painel", emoji="🔄", style=discord.ButtonStyle.secondary, custom_id=f"kaito_af:{page}:refresh")
         refresh.callback = self._refresh
         card.add_item(discord.ui.ActionRow(refresh))
         self.add_item(card)
@@ -160,6 +160,9 @@ async def _sync_permissions(guild):
         guild.default_role: discord.PermissionOverwrite(view_channel=False),
         guild.me: discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True, manage_messages=True),
     }
+    owner = guild.get_member(KAITO_OWNER_ID)
+    if owner:
+        overwrites[owner] = discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True)
     for rid in cfg["roles"]:
         role = guild.get_role(rid)
         if role:
@@ -295,4 +298,5 @@ def antifraude_commands():
 
 def register_antifraude_views(bot):
     _db()
-    bot.add_view(AntiFraudePanel())
+    for page in ("inicio", "alertas", "config"):
+        bot.add_view(AntiFraudePanel(page))
