@@ -256,9 +256,33 @@ class ReportReviewView(discord.ui.LayoutView):
         action = interaction.data["custom_id"].rsplit(":", 1)[-1]
         status = {"assume": "EM ANÁLISE", "done": "RESOLVIDA", "invalid": "IMPROCEDENTE"}[action]
         with sqlite3.connect(DB_PATH, timeout=10) as con:
+            row = con.execute(
+                "SELECT user_id, status FROM kaito_antifraude_alerts WHERE id=? AND guild_id=?",
+                (self.report_id, str(interaction.guild.id))).fetchone()
+            if not row:
+                await interaction.response.send_message("Denúncia não encontrada.", ephemeral=True)
+                return
+            reporter_id, previous_status = row
             con.execute("UPDATE kaito_antifraude_alerts SET status=?, reviewed_by=? WHERE id=?",
                         (status, str(interaction.user.id), self.report_id))
+
         await interaction.response.edit_message(view=ReportReviewView(self.report_id))
+
+        # A DM de banimento só é enviada uma vez, quando a Staff conclui a denúncia.
+        if action == "done" and previous_status != "RESOLVIDA":
+            try:
+                reporter = interaction.client.get_user(int(reporter_id))
+                if reporter is None:
+                    reporter = await interaction.client.fetch_user(int(reporter_id))
+                dm_view = _v2(
+                    "✅ DENÚNCIA CONCLUÍDA",
+                    "A equipe analisou a denúncia que você enviou e tomou providências.\n\n"
+                    "O usuário denunciado foi **banido do servidor**.\n\n"
+                    "Obrigado por ajudar a manter nossa comunidade mais segura.",
+                    0x2ECC71)
+                await reporter.send(view=dm_view, allowed_mentions=discord.AllowedMentions.none())
+            except (discord.Forbidden, discord.NotFound, discord.HTTPException, ValueError) as exc:
+                print(f"[ANTIFRAUDE] Não foi possível enviar DM ao denunciante da denúncia #{self.report_id}: {exc}")
 
 
 async def _publish_report_panels(guild, channels):
