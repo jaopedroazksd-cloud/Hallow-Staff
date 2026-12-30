@@ -32,7 +32,7 @@ from hallow_vip_features import vip_feature_commands, vip_reminder_loop, process
 from hallow_partnerships import partnership_commands
 from hallow_ping_limiter import ping_limiter_commands, process_ping_limiter
 from hallow_moderation import moderation_commands, process_moderation_prefix
-from hallow_antifraude import antifraude_commands, antifraude_on_message, register_antifraude_views
+from hallow_antifraude import antifraude_commands, antifraude_on_message, register_antifraude_views, run_report_panel_scheduler
 from hallow_server_config import DEFAULT_BENEFITS, server_config_commands
 from automsg import automsg_commands, run_automsg_scheduler
 from hallow_analytics import analytics_commands, iniciar_analytics_db, registrar_evento, run_analytics_scheduler
@@ -1231,6 +1231,7 @@ class Bot(discord.Client):
             self.add_view(criar())
         register_ticket_views(self)
         register_antifraude_views(self)
+        self._antifraude_report_scheduler_task = asyncio.create_task(run_report_panel_scheduler(self))
         register_middleman_views(self)
         register_seller_views(self)
         self._seller_expiry_task = asyncio.create_task(seller_expiry_loop(self))
