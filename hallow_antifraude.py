@@ -1,3 +1,4 @@
+import asyncio
 import re
 import json
 import sqlite3
@@ -12,6 +13,7 @@ COR = 0x5865F2
 ALERTA = 0xD69B35
 CATEGORY_NAME = "Área Staff"
 PANEL_NAME = "🛡️・central-antifraude"
+TROCAS_CHANNEL_ID = 1545214581725470900
 SHORTENERS = {"bit.ly", "tinyurl.com", "cutt.ly", "t.co", "is.gd", "rb.gy", "rebrand.ly", "ow.ly"}
 URL_RE = re.compile(r"https?://[^\s<>]+", re.I)
 PHISHING = ("confirme sua conta", "verifique sua conta", "senha", "login", "resgate agora", "pix urgente")
@@ -128,6 +130,12 @@ class AntiFraudePanel(discord.ui.LayoutView):
         refresh = discord.ui.Button(label="Atualizar painel", emoji="🔄", style=discord.ButtonStyle.secondary, custom_id=f"kaito_af:{page}:refresh")
         refresh.callback = self._refresh
         card.add_item(discord.ui.ActionRow(refresh))
+        send_report = discord.ui.Button(
+            label="Enviar mensagem", emoji="📢",
+            style=discord.ButtonStyle.success,
+            custom_id=f"kaito_af:{page}:send_report")
+        send_report.callback = self._send_report
+        card.add_item(discord.ui.ActionRow(send_report))
         self.add_item(card)
 
     async def interaction_check(self, interaction):
@@ -153,6 +161,24 @@ class AntiFraudePanel(discord.ui.LayoutView):
 
     async def _refresh(self, interaction):
         await interaction.response.edit_message(view=AntiFraudePanel(self.page))
+
+    async def _send_report(self, interaction):
+        channel = interaction.guild.get_channel(TROCAS_CHANNEL_ID)
+        if not isinstance(channel, discord.TextChannel):
+            await interaction.response.send_message(
+                "Não encontrei o canal #trocas configurado. Confira se o Kaito tem acesso ao canal.",
+                ephemeral=True)
+            return
+        _save(interaction.guild.id, channels=[TROCAS_CHANNEL_ID])
+        published, failed = await _publish_report_panels(interaction.guild, [channel])
+        if published:
+            await interaction.response.send_message(
+                "✅ Mensagem de denúncia enviada em #trocas. Ela será renovada automaticamente a cada 5 minutos.",
+                ephemeral=True)
+        else:
+            await interaction.response.send_message(
+                "❌ Não consegui enviar a mensagem em #trocas. Confira as permissões do Kaito (Ver canal, Enviar mensagens e Ler histórico).",
+                ephemeral=True)
 
 
 class ReportModal(discord.ui.Modal, title="Denunciar negociação suspeita"):
