@@ -248,3 +248,20 @@
 .license-actions button{font-size:10px;padding:7px 9px}
 .license-actions .danger-btn{border:1px solid rgba(255,90,105,.25);background:rgba(220,55,72,.1);color:#ff929a;border-radius:8px;cursor:pointer}
 @media(max-width:650px){.license-editor,.license-list-panel{padding:14px}.license-form-grid{grid-template-columns:1fr}.license-notes{grid-column:auto}.license-search{max-width:none;width:100%}.license-actions{width:100%}.license-actions button{flex:1}.license-row{align-items:flex-start}}
+
+/* Kaito Control · expandable AntiFraude navigation */
+.nav-parent{width:100%;text-align:left;border:0;background:transparent;display:flex;align-items:center;gap:10px}
+.nav-parent .nav-chevron{margin-left:auto;color:var(--muted);transition:transform .2s ease}
+.nav-parent.expanded .nav-chevron{transform:rotate(180deg)}
+.nav-submenu{display:flex;flex-direction:column;gap:3px;margin:4px 0 8px 18px;padding-left:13px;border-left:1px solid #343047}
+.nav-submenu[hidden]{display:none}
+.nav-sublink{border:0;background:transparent;color:#9699ad;text-align:left;padding:9px 10px;border-radius:8px;font:500 12px var(--font);cursor:pointer;transition:.18s}
+.nav-sublink:hover,.nav-sublink.active{color:#eee8ff;background:#8b5cf61a}
+.nav-sublink.active{box-shadow:inset 2px 0 #a78bfa}
+.antifraud-hero{background:linear-gradient(115deg,#21143a,#111522 70%);border-color:#49316f}
+.antifraud-hero .hero-orb{background:radial-gradient(circle,#9b5cff55,transparent 68%)}
+.antifraud-metrics .metric-card{min-height:132px}
+.page[id^="page-antifraud-"] .log-panel{overflow:hidden}
+.page[id^="page-antifraud-"] .resource-row{padding:13px 18px;border-bottom:1px solid var(--line)}
+.page[id^="page-antifraud-"] .resource-row:last-child{border-bottom:0}
+@media(max-width:700px){.nav-submenu{margin-left:12px}.page[id^="page-antifraud-"] .log-table-head{display:none}}
