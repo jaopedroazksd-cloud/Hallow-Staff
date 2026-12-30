@@ -422,3 +422,7 @@ def register_antifraude_views(bot):
     for page in ("inicio", "alertas", "config"):
         bot.add_view(AntiFraudePanel(page))
     bot.add_view(ReportEntryView())
+    with sqlite3.connect(DB_PATH, timeout=10) as con:
+        report_ids = [row[0] for row in con.execute("SELECT id FROM kaito_antifraude_alerts WHERE message_id LIKE ?", ("report-%",)).fetchall()]
+    for report_id in report_ids:
+        bot.add_view(ReportReviewView(report_id))
