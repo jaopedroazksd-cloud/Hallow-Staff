@@ -29,6 +29,7 @@ def _db():
             signals TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'PENDENTE',
             created_at TEXT NOT NULL, reviewed_by TEXT)""")
         con.execute("CREATE INDEX IF NOT EXISTS idx_kaito_af_alerts ON kaito_antifraude_alerts(guild_id, status, id DESC)")
+        con.execute("""CREATE TABLE IF NOT EXISTS kaito_antifraude_report_panels (guild_id TEXT NOT NULL, channel_id TEXT NOT NULL, message_id TEXT NOT NULL, PRIMARY KEY (guild_id, channel_id))""")
 
 
 def _cfg(guild_id):
@@ -144,11 +145,120 @@ class AntiFraudePanel(discord.ui.LayoutView):
         await interaction.response.edit_message(view=AntiFraudePanel("config"))
 
     async def _channels(self, interaction):
-        _save(interaction.guild.id, channels=[channel.id for channel in self.channel_select.values])
+        selected = [channel for channel in self.channel_select.values if isinstance(channel, discord.TextChannel)]
+        _save(interaction.guild.id, channels=[channel.id for channel in selected])
+        published, failed = await _publish_report_panels(interaction.guild, selected)
         await interaction.response.edit_message(view=AntiFraudePanel("config"))
+        await interaction.followup.send(f"Configuração salva. Mensagens de denúncia publicadas/atualizadas: {published}. Falhas: {failed}.", ephemeral=True)
 
     async def _refresh(self, interaction):
         await interaction.response.edit_message(view=AntiFraudePanel(self.page))
+
+
+class ReportModal(discord.ui.Modal, title="Denunciar negociação suspeita"):
+    denunciado = discord.ui.TextInput(label="Usuário denunciado (menção ou ID)", max_length=100)
+    link = discord.ui.TextInput(label="Link da mensagem/anúncio", required=False, max_length=500)
+    relato = discord.ui.TextInput(label="O que aconteceu?", style=discord.TextStyle.paragraph, min_length=10, max_length=1500)
+
+    async def on_submit(self, interaction):
+        cfg = _cfg(interaction.guild.id)
+        staff_channel = interaction.guild.get_channel(cfg["panel"]) if cfg["panel"] else None
+        if not isinstance(staff_channel, discord.TextChannel):
+            await interaction.response.send_message("A central da Staff ainda não está configurada.", ephemeral=True)
+            return
+        details = (f"**Denunciado:** {self.denunciado.value}\n"
+                   f"**Link:** {self.link.value or 'Não informado'}\n"
+                   f"**Relato:** {self.relato.value}")
+        with sqlite3.connect(DB_PATH, timeout=10) as con:
+            cur = con.execute("""INSERT INTO kaito_antifraude_alerts
+                (guild_id,user_id,channel_id,message_id,risk,signals,created_at)
+                VALUES(?,?,?,?,?,?,?)""",
+                (str(interaction.guild.id), str(interaction.user.id), str(interaction.channel_id),
+                 "report-" + str(interaction.id), 0, details, datetime.now(timezone.utc).isoformat()))
+            report_id = cur.lastrowid
+        view = ReportReviewView(report_id)
+        try:
+            await staff_channel.send(view=view, allowed_mentions=discord.AllowedMentions.none())
+        except discord.HTTPException:
+            await interaction.response.send_message("Não consegui encaminhar a denúncia. Tente novamente.", ephemeral=True)
+            return
+        await interaction.response.send_message("✅ Denúncia enviada em privado para a Staff.", ephemeral=True)
+
+
+class ReportEntryView(discord.ui.LayoutView):
+    def __init__(self):
+        super().__init__(timeout=None)
+        button = discord.ui.Button(label="Denunciar negociação", emoji="🛡️",
+                                   style=discord.ButtonStyle.danger, custom_id="kaito_af:report:open")
+        button.callback = self._open
+        self.add_item(discord.ui.Container(
+            discord.ui.TextDisplay("# 🛡️ DENUNCIE UMA NEGOCIAÇÃO SUSPEITA"),
+            discord.ui.Separator(visible=True, spacing=discord.SeparatorSpacing.small),
+            discord.ui.TextDisplay("Suspeitou de um comprador, vendedor ou anúncio? Envie uma denúncia privada à Staff. Informe o usuário, o link da publicação (se tiver) e explique o ocorrido.\n\n-# Não faça acusações públicas. Todas as denúncias serão analisadas pela equipe."),
+            discord.ui.ActionRow(button)))
+    async def _open(self, interaction):
+        await interaction.response.send_modal(ReportModal())
+
+
+class ReportReviewView(discord.ui.LayoutView):
+    def __init__(self, report_id):
+        super().__init__(timeout=None)
+        self.report_id = int(report_id)
+        with sqlite3.connect(DB_PATH, timeout=10) as con:
+            row = con.execute("SELECT user_id, channel_id, signals, status FROM kaito_antifraude_alerts WHERE id=?", (self.report_id,)).fetchone()
+        if row:
+            reporter, channel_id, details, status = row
+            body = f"**Denúncia #{self.report_id}** • {status}\n**Denunciante:** <@{reporter}>\n**Canal:** <#{channel_id}>\n\n{details}"
+        else:
+            body = f"Denúncia #{self.report_id} não encontrada."
+        buttons = []
+        for label, emoji, style, action in (("Assumir", "👁️", discord.ButtonStyle.primary, "assume"),
+                                             ("Resolvida", "✅", discord.ButtonStyle.success, "done"),
+                                             ("Improcedente", "⚪", discord.ButtonStyle.secondary, "invalid")):
+            button = discord.ui.Button(label=label, emoji=emoji, style=style, custom_id=f"kaito_af:review:{self.report_id}:{action}")
+            button.callback = self._review
+            buttons.append(button)
+        self.add_item(discord.ui.Container(
+            discord.ui.TextDisplay("# 🚨 DENÚNCIA RECEBIDA"),
+            discord.ui.Separator(visible=True, spacing=discord.SeparatorSpacing.small),
+            discord.ui.TextDisplay(body),
+            discord.ui.ActionRow(*buttons)))
+    async def _review(self, interaction):
+        if not interaction.guild or not _authorized(interaction.user):
+            await interaction.response.send_message("Você não tem autorização para revisar denúncias.", ephemeral=True)
+            return
+        action = interaction.data["custom_id"].rsplit(":", 1)[-1]
+        status = {"assume": "EM ANÁLISE", "done": "RESOLVIDA", "invalid": "IMPROCEDENTE"}[action]
+        with sqlite3.connect(DB_PATH, timeout=10) as con:
+            con.execute("UPDATE kaito_antifraude_alerts SET status=?, reviewed_by=? WHERE id=?",
+                        (status, str(interaction.user.id), self.report_id))
+        await interaction.response.edit_message(view=ReportReviewView(self.report_id))
+
+
+async def _publish_report_panels(guild, channels):
+    published = failed = 0
+    for channel in channels:
+        try:
+            with sqlite3.connect(DB_PATH, timeout=10) as con:
+                row = con.execute("SELECT message_id FROM kaito_antifraude_report_panels WHERE guild_id=? AND channel_id=?",
+                                  (str(guild.id), str(channel.id))).fetchone()
+            message = None
+            if row:
+                try:
+                    message = await channel.fetch_message(int(row[0]))
+                except discord.HTTPException:
+                    message = None
+            if message is None:
+                message = await channel.send(view=ReportEntryView(), allowed_mentions=discord.AllowedMentions.none())
+            else:
+                await message.edit(view=ReportEntryView(), allowed_mentions=discord.AllowedMentions.none())
+            with sqlite3.connect(DB_PATH, timeout=10) as con:
+                con.execute("INSERT OR REPLACE INTO kaito_antifraude_report_panels(guild_id,channel_id,message_id) VALUES(?,?,?)",
+                            (str(guild.id), str(channel.id), str(message.id)))
+            published += 1
+        except discord.HTTPException:
+            failed += 1
+    return published, failed
 
 
 async def _sync_permissions(guild):
@@ -311,3 +421,4 @@ def register_antifraude_views(bot):
     _db()
     for page in ("inicio", "alertas", "config"):
         bot.add_view(AntiFraudePanel(page))
+    bot.add_view(ReportEntryView())
