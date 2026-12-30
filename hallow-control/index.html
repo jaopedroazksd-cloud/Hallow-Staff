@@ -4,15 +4,15 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#090a10" />
-  <meta name="description" content="Hallow Control — central global de operações." />
-  <title>Hallow Control · Central de Operações</title>
+  <meta name="description" content="Kaito Control — central global de operações." />
+  <title>Kaito Control · Central de Operações</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <div class="intro-screen" id="introScreen" aria-label="Hallow Control — abertura" role="status">
+  <div class="intro-screen" id="introScreen" aria-label="Kaito Control — abertura" role="status">
     <div class="intro-snow"></div>
     <div class="intro-content">
       <div class="intro-logo-wrap"><img class="intro-logo" src="https://cdn.discordapp.com/attachments/1576425471506391192/1578867380229242993/20261115_214549.gif?ex=6b186555&is=6b1713d5&hm=86ae7de2f8489779969842d3e22a4db0f2962eff12f4fc450e9b03a385d3988c&" alt="Hallow Trades" fetchpriority="high"></div>
@@ -26,7 +26,7 @@
     <div class="login-card">
       <div class="brand-mark login-mark"><span>H</span><i></i></div>
       <div class="login-eyebrow">GLOBAL OPERATIONS</div>
-      <h1>HALLOW<span>CONTROL</span></h1>
+      <h1>KAITO<span>CONTROL</span></h1>
       <p id="loginMessage">Entre com sua conta Discord autorizada para acessar a central.</p>
       <button class="discord-login" id="discordLogin"><span>◉</span> Continuar com Discord</button>
       <small id="loginHint">Acesso restrito a usuários autorizados.</small>
@@ -34,12 +34,12 @@
   </section>
   <div class="app-shell" id="appShell" hidden>
     <aside class="sidebar" id="sidebar">
-      <a class="brand" href="#" aria-label="Hallow Control início">
+      <a class="brand" href="#" aria-label="Kaito Control início">
         <span class="brand-mark"><span>H</span><i></i></span>
-        <span class="brand-copy"><b>HALLOW<span>CONTROL</span></b><small>GLOBAL OPERATIONS</small></span>
+        <span class="brand-copy"><b>KAITO<span>CONTROL</span></b><small>GLOBAL OPERATIONS</small></span>
       </a>
       <div class="workspace-label">WORKSPACE</div>
-      <div class="workspace"><span class="workspace-icon">◈</span><span><b>Hallow Network</b><small>Central global</small></span><span class="chevron">⌄</span></div>
+      <div class="workspace"><span class="workspace-icon">◈</span><span><b>Kaito Network</b><small>Central global</small></span><span class="chevron">⌄</span></div>
       <nav class="nav" aria-label="Navegação principal">
         <div class="nav-group">
           <span class="nav-caption">OPERAÇÃO</span>
@@ -54,6 +54,17 @@
           <button class="nav-link" data-page="ai"><span class="nav-icon">✳</span>Hallow AI</button>
           <button class="nav-link" data-page="memory"><span class="nav-icon">◉</span>Memória</button>
           <button class="nav-link" data-page="knowledge"><span class="nav-icon">▤</span>Base de conhecimento</button>
+        </div>
+        <div class="nav-group antifraud-nav-group">
+          <button class="nav-link nav-parent" id="antifraudToggle" type="button" aria-expanded="false" aria-controls="antifraudSubnav"><span class="nav-icon">⛨</span>AntiFraude <span class="nav-chevron">⌄</span></button>
+          <div class="nav-submenu" id="antifraudSubnav" hidden>
+            <button class="nav-sublink" data-page="antifraud-overview">Visão geral</button>
+            <button class="nav-sublink" data-page="antifraud-reports">Denúncias</button>
+            <button class="nav-sublink" data-page="antifraud-analytics">Relatórios e análises</button>
+            <button class="nav-sublink" data-page="antifraud-users">Análise de usuários</button>
+            <button class="nav-sublink" data-page="antifraud-risks">Análise de riscos</button>
+            <button class="nav-sublink" data-page="antifraud-audit">Auditoria</button>
+          </div>
         </div>
         <div class="nav-group">
           <span class="nav-caption">DESENVOLVIMENTO</span>
@@ -74,14 +85,14 @@
         </div>
       </nav>
       <div class="sidebar-bottom">
-        <div class="connection-card"><span class="pulse"></span><span><b>Hallow Control</b><small>Integrações operacionais</small></span></div>
+        <div class="connection-card"><span class="pulse"></span><span><b>Kaito Control</b><small>Integrações operacionais</small></span></div>
         <div class="profile"><img class="avatar" id="profileAvatar" alt="" hidden><div class="avatar" id="profileFallback">H</div><span><b id="profileName">Conta Discord</b><small id="profileRole">Sessão autorizada</small></span><button class="more-btn" id="logoutButton" aria-label="Sair da conta" title="Sair">↪</button></div>
       </div>
     </aside>
 
     <main class="main">
       <header class="topbar">
-        <div class="top-left"><button class="mobile-menu" id="menuToggle" aria-label="Abrir menu">☰</button><div class="breadcrumbs"><span>Hallow Control</span><b>/</b><strong id="crumb">Visão geral</strong></div></div>
+        <div class="top-left"><button class="mobile-menu" id="menuToggle" aria-label="Abrir menu">☰</button><div class="breadcrumbs"><span>Kaito Control</span><b>/</b><strong id="crumb">Visão geral</strong></div></div>
         <div class="top-actions"><span class="demo-pill"><i></i> AMBIENTE DE DEMONSTRAÇÃO</span><button class="icon-btn" id="alertButton" aria-label="Alertas">♧<i class="notification-dot"></i></button><button class="help-btn">Ajuda <span>↗</span></button></div>
       </header>
 
@@ -103,9 +114,26 @@
           <article class="panel"><div class="panel-heading"><div><h3>Atividade recente</h3><p>Últimos eventos registrados</p></div><button class="text-btn" data-go="logs">Abrir logs ↗</button></div><div class="empty-state"><span>≋</span><b>Nenhuma atividade registrada</b><small>Os eventos aparecerão aqui após a integração.</small></div></article>
           <article class="panel"><div class="panel-heading"><div><h3>Servidores</h3><p>Presença da Hallow na rede</p></div><button class="text-btn" data-go="servers">Ver todos ↗</button></div><div class="empty-state"><span>▦</span><b>Nenhum servidor carregado</b><small>Conecte o bot para descobrir os servidores.</small></div></article>
         </div>
-        <div class="footnote"><span>◈</span> Esta é a fundação visual da Hallow Control. Nenhum dado fictício está sendo apresentado como informação real.</div>
+        <div class="footnote"><span>◈</span> Esta é a fundação visual da Kaito Control. Nenhum dado fictício está sendo apresentado como informação real.</div>
       </section>
 
+      <section class="page" id="page-antifraud-overview">
+        <div class="page-heading"><div><div class="eyebrow">TRUST &amp; SAFETY</div><h1>AntiFraude<span class="accent">.</span></h1><p>Centro de inteligência, prevenção e acompanhamento de ocorrências nas negociações.</p></div><button class="outline-btn" id="refreshAntifraud">↻ Atualizar</button></div>
+        <div class="hero-strip antifraud-hero"><div class="hero-orb"></div><div class="hero-content"><div class="hero-kicker"><span class="live-indicator"></span> PROTEÇÃO DE NEGOCIAÇÕES</div><h2>Segurança com <span>evidências.</span></h2><p>Alertas automáticos e denúncias da comunidade em um só lugar.</p></div><div class="hero-meta"><small>ESTADO DO MÓDULO</small><b><i class="status-pending"></i> Aguardando integração</b><span>Bot · Banco de dados · Painel</span></div></div>
+        <div class="metric-grid antifraud-metrics">
+          <article class="metric-card"><div class="metric-top"><span>Denúncias recebidas</span><span class="metric-icon violet">⚑</span></div><strong id="afTotal">—</strong><div class="metric-foot"><span class="neutral-tag">Histórico completo</span><small>Todos os períodos</small></div></article>
+          <article class="metric-card"><div class="metric-top"><span>Pendentes</span><span class="metric-icon amber">◷</span></div><strong id="afPending">—</strong><div class="metric-foot"><span class="neutral-tag">Aguardando análise</span><small>Fila atual</small></div></article>
+          <article class="metric-card"><div class="metric-top"><span>Resolvidas</span><span class="metric-icon green">✓</span></div><strong id="afResolved">—</strong><div class="metric-foot"><span class="neutral-tag">Concluídas pela Staff</span><small>Histórico</small></div></article>
+          <article class="metric-card"><div class="metric-top"><span>Alertas automáticos</span><span class="metric-icon red">⌁</span></div><strong id="afAlerts">—</strong><div class="metric-foot"><span class="neutral-tag">Sinais de risco</span><small>Revisão humana</small></div></article>
+        </div>
+        <div class="overview-grid"><article class="panel"><div class="panel-heading"><div><h3>Ocorrências recentes</h3><p>Últimas denúncias e alertas recebidos</p></div><button class="text-btn" data-go="antifraud-reports">Ver histórico ↗</button></div><div id="afRecent" class="empty-state"><b>Integração de dados pendente</b><small>Os registros reais serão carregados do banco do Hallow Staff.</small></div></article>
+          <article class="panel"><div class="panel-heading"><div><h3>Integridade da análise</h3><p>Como os riscos são tratados</p></div></div><div class="service-list"><div class="service-row"><span class="service-symbol">⌁</span><span><b>Detecção automática</b><small>Links e padrões suspeitos</small></span><em class="waiting">Sinaliza</em></div><div class="service-row"><span class="service-symbol">⚑</span><span><b>Denúncia manual</b><small>Relatos enviados pela comunidade</small></span><em class="waiting">Investiga</em></div><div class="service-row"><span class="service-symbol">✓</span><span><b>Decisão da Staff</b><small>Conclusão com registro de auditoria</small></span><em class="waiting">Humana</em></div></div></article></div>
+      </section>
+      <section class="page" id="page-antifraud-reports"><div class="page-heading"><div><div class="eyebrow">CASE MANAGEMENT</div><h1>Denúncias<span class="accent">.</span></h1><p>Histórico de casos, responsáveis, evidências e situação de cada análise.</p></div><button class="outline-btn" id="exportAntifraudReports">⇩ Exportar CSV</button></div><div class="log-toolbar"><div class="search-box">⌕ <input id="afReportSearch" placeholder="Buscar usuário, ID ou ocorrência..." /></div><select id="afReportStatus"><option value="all">Todos os status</option><option value="pending">Pendente</option><option value="review">Em análise</option><option value="resolved">Resolvida</option><option value="dismissed">Improcedente</option></select><select id="afReportPeriod"><option value="30">Últimos 30 dias</option><option value="7">Últimos 7 dias</option><option value="90">Últimos 90 dias</option><option value="all">Todo o período</option></select></div><div class="panel log-panel"><div class="log-table-head"><span>OCORRÊNCIA</span><span>DENUNCIADO</span><span>DATA</span><span>STATUS</span></div><div id="afReportResults" class="empty-state"><b>Histórico aguardando integração</b><small>Não serão exibidos dados fictícios. Os casos reais aparecerão aqui.</small></div></div></section>
+      <section class="page" id="page-antifraud-analytics"><div class="page-heading"><div><div class="eyebrow">SECURITY INTELLIGENCE</div><h1>Relatórios e análises<span class="accent">.</span></h1><p>Indicadores consolidados para entender a evolução das ocorrências.</p></div><select id="afAnalyticsRange" class="control-select"><option value="7">7 dias</option><option value="30" selected>30 dias</option><option value="90">90 dias</option><option value="365">12 meses</option></select></div><div class="metric-grid"><article class="metric-card"><div class="metric-top"><span>Taxa de resolução</span><span class="metric-icon green">✓</span></div><strong id="afResolutionRate">—</strong><div class="metric-foot"><small>Casos resolvidos / total</small></div></article><article class="metric-card"><div class="metric-top"><span>Tempo médio</span><span class="metric-icon blue">◷</span></div><strong id="afAverageTime">—</strong><div class="metric-foot"><small>Até a conclusão</small></div></article><article class="metric-card"><div class="metric-top"><span>Reincidências</span><span class="metric-icon amber">↻</span></div><strong id="afRepeatUsers">—</strong><div class="metric-foot"><small>Usuários com múltiplos registros</small></div></article><article class="metric-card"><div class="metric-top"><span>Alertas de risco</span><span class="metric-icon red">!</span></div><strong id="afRiskAlerts">—</strong><div class="metric-foot"><small>Alertas automáticos</small></div></article></div><div class="overview-grid"><article class="panel chart-panel"><div class="panel-heading"><div><h3>Ocorrências ao longo do tempo</h3><p>Denúncias e alertas por dia</p></div></div><div id="afAnalyticsChart" class="empty-state"><b>Aguardando dados</b><small>O gráfico será calculado com registros reais.</small></div></article><article class="panel"><div class="panel-heading"><div><h3>Tipos de ocorrência</h3><p>Distribuição por categoria</p></div></div><div id="afRiskTypes" class="empty-state"><b>Aguardando dados</b><small>As categorias serão consolidadas após a integração.</small></div></article></div></section>
+      <section class="page" id="page-antifraud-users"><div class="page-heading"><div><div class="eyebrow">USER RISK PROFILE</div><h1>Análise de usuários<span class="accent">.</span></h1><p>Histórico de ocorrências e reincidência, sem transformar suspeitas em condenações automáticas.</p></div></div><div class="toolbar"><div class="search-box">⌕ <input id="afUserSearch" placeholder="Buscar por nome ou ID Discord..." /></div></div><div class="panel log-panel"><div class="log-table-head"><span>USUÁRIO</span><span>REGISTROS</span><span>CONFIRMADOS</span><span>ÚLTIMA OCORRÊNCIA</span></div><div id="afUserResults" class="empty-state"><b>Perfis aguardando integração</b><small>Os indicadores serão calculados a partir do histórico persistente.</small></div></div></section>
+      <section class="page" id="page-antifraud-risks"><div class="page-heading"><div><div class="eyebrow">THREAT INTELLIGENCE</div><h1>Análise de riscos<span class="accent">.</span></h1><p>Domínios, links, padrões e sinais encontrados pelo detector automático.</p></div></div><div class="overview-grid"><article class="panel"><div class="panel-heading"><div><h3>Links observados</h3><p>Domínios identificados em ocorrências</p></div></div><div id="afDomains" class="empty-state"><b>Aguardando dados</b><small>Sem amostras inventadas.</small></div></article><article class="panel"><div class="panel-heading"><div><h3>Sinais de risco</h3><p>Frequência por tipo de detecção</p></div></div><div id="afSignals" class="empty-state"><b>Aguardando dados</b><small>Sem amostras inventadas.</small></div></article></div></section>
+      <section class="page" id="page-antifraud-audit"><div class="page-heading"><div><div class="eyebrow">STAFF AUDIT TRAIL</div><h1>Auditoria<span class="accent">.</span></h1><p>Rastreabilidade das decisões e alterações feitas pela equipe.</p></div><button class="outline-btn" id="exportAntifraudAudit">⇩ Exportar CSV</button></div><div class="log-toolbar"><div class="search-box">⌕ <input id="afAuditSearch" placeholder="Buscar ação, responsável ou ID..." /></div><select id="afAuditPeriod"><option value="30">Últimos 30 dias</option><option value="90">Últimos 90 dias</option><option value="all">Todo o período</option></select></div><div class="panel log-panel"><div id="afAuditResults" class="empty-state"><b>Auditoria aguardando integração</b><small>As ações de assumir, resolver e marcar improcedente serão registradas.</small></div></div></section>
       <section class="page" id="page-servers"><div class="page-heading"><div><div class="eyebrow">OPERAÇÃO GLOBAL</div><h1>Servidores<span class="accent">.</span></h1><p>Gerencie a presença da Hallow em todos os servidores Discord.</p></div><button class="outline-btn" id="refreshServers">↻ Sincronizar</button></div><div class="toolbar"><div class="search-box">⌕ <input id="serverSearch" placeholder="Buscar servidor por nome ou ID..." /></div><span class="muted-label" id="serverCountLabel">CARREGANDO SERVIDORES...</span></div><div id="serverResults"><div class="panel empty-large"><span class="empty-illustration">▦</span><h3>Carregando servidores</h3><p>Consultando a conexão segura com o Hallow Staff.</p></div></div></section>
 
       <section class="page" id="page-live"><div class="page-heading"><div><div class="eyebrow">EVENT STREAM</div><h1>Monitoramento<span class="accent">.</span></h1><p>Acompanhe eventos e atividades da Hallow em tempo real.</p></div><span class="neutral-tag">EVENTOS EM TEMPO REAL</span></div><div class="toolbar"><span class="muted-label" id="liveStatus">CONECTANDO AO COLETOR...</span><span class="muted-label" id="liveCount">0 EVENTOS</span></div><div id="liveEvents"><div class="panel empty-large"><span class="empty-illustration">⌁</span><h3>Carregando atividade</h3><p>Consultando eventos reais do Hallow Staff.</p></div></div></section>
@@ -162,14 +190,14 @@
       <section class="page" id="page-sandbox"><div class="page-heading"><div><div class="eyebrow">SAFE EXPERIMENTS</div><h1>Sandbox<span class="accent">.</span></h1><p>Prévia isolada sem publicar mensagens ou alterar servidores.</p></div></div><div class="panel form-panel"><label>Servidor de contexto<select id="sandboxServer"><option value="">Carregando servidores...</option></select></label><label class="field-label">Resposta de comando<textarea id="sandboxResponse" rows="3" placeholder="Olá {user}, bem-vindo a {server}!"></textarea></label><button class="outline-btn" id="sandboxCommandTest">Testar variáveis</button><hr><label class="field-label">Teste da Hallow AI<textarea id="sandboxAiPrompt" rows="3" placeholder="Faça um resumo do que é uma equipe de staff."></textarea></label><button class="primary-btn" id="sandboxAiTest">Testar modelo</button><div class="preview-box" id="sandboxResult">Os testes não enviam mensagens ao Discord.</div></div></section>
       <section class="page" id="page-extensions"><div class="page-heading"><div><div class="eyebrow">HALLOW ECOSYSTEM</div><h1>Extensões<span class="accent">.</span></h1><p>Catálogo com estado real de instalação no bot.</p></div><button class="outline-btn" id="refreshExtensions">↻ Atualizar</button></div><div class="feature-grid" id="extensionsList"><div class="empty-state">Consultando módulos registrados...</div></div></section>
       <section class="page" id="page-moderation">
-        <div class="page-heading"><div><div class="eyebrow">OWNER ONLY · PRIVATE ACTIONS</div><h1>Banimento<span class="accent">.</span></h1><p>Banir uma conta pelo ID, diretamente pela Hallow Control. Nenhuma mensagem será enviada por DM ou em canais do servidor.</p></div><button class="outline-btn" id="refreshModeration">↻ Atualizar histórico</button></div>
+        <div class="page-heading"><div><div class="eyebrow">OWNER ONLY · PRIVATE ACTIONS</div><h1>Banimento<span class="accent">.</span></h1><p>Banir uma conta pelo ID, diretamente pela Kaito Control. Nenhuma mensagem será enviada por DM ou em canais do servidor.</p></div><button class="outline-btn" id="refreshModeration">↻ Atualizar histórico</button></div>
         <div class="panel form-panel">
           <label>Servidor<select id="moderationServer"><option value="">Carregando servidores...</option></select></label>
           <label class="field-label">ID do usuário que será banido<input id="moderationTarget" inputmode="numeric" autocomplete="off" placeholder="Ex.: 123456789012345678" maxlength="22"></label>
           <label class="field-label">Motivo interno / registro de auditoria (opcional)<textarea id="moderationReason" rows="2" maxlength="500" placeholder="Motivo do banimento (opcional)."></textarea></label>
-          <div class="form-actions"><button class="danger-btn" id="applyModeration">Banir usuário</button><small id="moderationStatus" aria-live="polite">Ação privada, exclusiva do proprietário da Hallow Control.</small></div>
+          <div class="form-actions"><button class="danger-btn" id="applyModeration">Banir usuário</button><small id="moderationStatus" aria-live="polite">Ação privada, exclusiva do proprietário da Kaito Control.</small></div>
         </div>
-        <div class="panel form-panel"><div class="section-title"><div><h2>Histórico privado de banimentos</h2><p>Registros visíveis somente pela conta autorizada na Hallow Control.</p></div></div><div id="moderationCases" class="resource-list">Selecione um servidor.</div></div>
+        <div class="panel form-panel"><div class="section-title"><div><h2>Histórico privado de banimentos</h2><p>Registros visíveis somente pela conta autorizada na Kaito Control.</p></div></div><div id="moderationCases" class="resource-list">Selecione um servidor.</div></div>
       </section>
       <section class="page" id="page-tickets">
         <div class="page-heading"><div><div class="eyebrow">SUPPORT OPERATIONS</div><h1>Hallow Tickets<span class="accent">.</span></h1><p>Configure atendimento privado, cargos de suporte e publique o painel de abertura.</p></div><button class="outline-btn" id="refreshTickets">↻ Atualizar</button></div>
@@ -234,7 +262,7 @@
       <section class="page" id="page-infrastructure"><div class="page-heading"><div><div class="eyebrow">SYSTEM HEALTH</div><h1>Infraestrutura<span class="accent">.</span></h1><p>Estado operacional do bot, conexão Discord e persistência.</p></div><button class="outline-btn" id="refreshInfrastructure">↻ Atualizar</button></div><div class="toolbar"><span class="muted-label" id="infraStatus">CONSULTANDO SERVIÇOS...</span><span class="muted-label" id="infraCheckedAt">—</span></div><div class="metric-grid infra-metrics" id="infraMetrics"><article class="metric-card"><div class="metric-top"><span>Discord Gateway</span><span class="metric-icon violet">◈</span></div><strong>—</strong><div class="metric-foot"><span class="neutral-tag">Consultando</span><small>Conexão do bot</small></div></article><article class="metric-card"><div class="metric-top"><span>Latência</span><span class="metric-icon blue">⌁</span></div><strong>—</strong><div class="metric-foot"><span class="neutral-tag">—</span><small>Discord Gateway</small></div></article><article class="metric-card"><div class="metric-top"><span>Disponibilidade</span><span class="metric-icon amber">◷</span></div><strong>—</strong><div class="metric-foot"><span class="neutral-tag">Tempo ativo</span><small>Desde a inicialização</small></div></article><article class="metric-card"><div class="metric-top"><span>Servidores</span><span class="metric-icon violet">▦</span></div><strong>—</strong><div class="metric-foot"><span class="neutral-tag">Conectados</span><small>Rede Discord</small></div></article></div><div class="overview-grid infra-grid"><article class="panel health-panel"><div class="panel-heading"><div><h3>Saúde dos componentes</h3><p>Verificações feitas pela API do Hallow Staff</p></div></div><div class="service-list" id="infraServices"><div class="empty-state"><b>Carregando verificações</b></div></div></article><article class="panel detail-panel"><h3>Atividade e capacidade</h3><div class="detail-line"><span>Membros somados</span><b id="infraMembers">—</b></div><div class="detail-line"><span>Eventos nas últimas 24h</span><b id="infraEvents">—</b></div><div class="detail-line"><span>Último evento</span><b id="infraLastEvent">—</b></div><div class="detail-line"><span>Identidade do bot</span><b id="infraBotUser">—</b></div></article></div><div class="footnote">Métricas exibidas somente quando retornadas pela integração. Provedor de IA e consumo de CPU/RAM ainda não possuem telemetria conectada.</div></section>
       <section class="page" id="page-settings"><div class="page-heading"><div><div class="eyebrow">CONTROL CENTER</div><h1>Configurações<span class="accent">.</span></h1><p>Preferências globais e estado das integrações.</p></div><button class="outline-btn" id="refreshSettings">↻ Atualizar</button></div><div class="panel form-panel"><div class="settings-list"><div class="setting-row"><span><b>Idioma</b><small>Idioma padrão da central</small></span><strong>Português (Brasil)</strong></div><div class="setting-row"><span><b>Autenticação</b><small>Provedor de identidade</small></span><strong id="settingsAuth">Discord OAuth2</strong></div><div class="setting-row"><span><b>Banco de dados</b><small>Persistência da operação</small></span><strong id="settingsStorage">Consultando...</strong></div><div class="setting-row"><span><b>API do bot</b><small>Conexão com Railway</small></span><strong id="settingsBotApi">Consultando...</strong></div></div><label class="access-permission"><input type="checkbox" id="settingAlertsDashboard" checked><span>Alertas no painel</span></label><label class="access-permission"><input type="checkbox" id="settingAlertsDiscord" checked><span>Alertas nos canais de log do Discord</span></label><div class="form-actions"><button class="primary-btn" id="saveSettings">Salvar configurações</button><small id="settingsStatus" aria-live="polite"></small></div></div></section>
 
-      <footer class="main-footer"><span>HALLOW CONTROL <i>•</i> FOUNDATION BUILD</span><span>Feito para operar com clareza.</span></footer>
+      <footer class="main-footer"><span>KAITO CONTROL <i>•</i> FOUNDATION BUILD</span><span>Feito para operar com clareza.</span></footer>
     </main>
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
