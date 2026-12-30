@@ -231,7 +231,7 @@ async def antifraude(interaction: discord.Interaction):
         channel = await _ensure_panel(interaction.guild, interaction.user)
         await interaction.followup.send(
             f"Central criada/atualizada em {channel.mention}.",
-            view=AntiFraudePanel(), ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+            ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
     except discord.Forbidden:
         await interaction.followup.send("Não consegui criar o canal. Preciso de Gerenciar canais e permissões para ver/enviar mensagens.", ephemeral=True)
     except discord.HTTPException as error:
