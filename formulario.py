@@ -299,12 +299,34 @@ class BotaoAprovar(discord.ui.Button):
                 ephemeral=True,
             )
             return
+
+        # Identifica o novo membro da equipe no apelido, sem duplicar a tag.
+        apelido_atual = membro.nick or membro.name
+        if apelido_atual.casefold().startswith('est |'):
+            apelido_ok = True
+        else:
+            novo_apelido = f'EST | {apelido_atual}'[:32]
+            try:
+                await membro.edit(
+                    nick=novo_apelido,
+                    reason='Identificação EST após aprovação do formulário Staff',
+                )
+                apelido_ok = True
+            except (discord.Forbidden, discord.HTTPException):
+                apelido_ok = False
+
         q('UPDATE candidaturas SET status = ? WHERE msg_id = ?', ('aprovado', interaction.message.id))
         embed = interaction.message.embeds[0]
         embed.color = COR_OK
         embed.add_field(name='✅ Aprovado por', value=interaction.user.mention, inline=False)
+        if apelido_ok:
+            embed.add_field(name='🏷️ Apelido', value='Prefixo **EST |** aplicado.', inline=False)
+        else:
+            embed.add_field(name='⚠️ Apelido', value='Não consegui alterar o apelido. Confira minha permissão **Gerenciar Apelidos** e a hierarquia.', inline=False)
         await interaction.message.edit(embed=embed, view=None)
-        await interaction.followup.send(f'✅ {membro.mention} aprovado e cargos entregues.', ephemeral=True)
+        resposta = f'✅ {membro.mention} aprovado e cargos entregues.'
+        resposta += '\n🏷️ Prefixo **EST |** aplicado no apelido.' if apelido_ok else '\n⚠️ Cargos entregues, mas não consegui alterar o apelido.'
+        await interaction.followup.send(resposta, ephemeral=True)
 
 
 class BotaoReprovar(discord.ui.Button):
