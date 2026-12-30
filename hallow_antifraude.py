@@ -256,8 +256,15 @@ async def _publish_report_panels(guild, channels):
                 con.execute("INSERT OR REPLACE INTO kaito_antifraude_report_panels(guild_id,channel_id,message_id) VALUES(?,?,?)",
                             (str(guild.id), str(channel.id), str(message.id)))
             published += 1
-        except discord.HTTPException:
+        except discord.Forbidden as exc:
             failed += 1
+            print(f"[ANTIFRAUDE] Sem permissão para publicar painel em #{getattr(channel, 'name', channel.id)}: {exc}")
+        except discord.HTTPException as exc:
+            failed += 1
+            print(f"[ANTIFRAUDE] Falha HTTP ao publicar painel em #{getattr(channel, 'name', channel.id)}: {exc}")
+        except Exception as exc:
+            failed += 1
+            print(f"[ANTIFRAUDE] Erro ao publicar painel em #{getattr(channel, 'name', channel.id)}: {type(exc).__name__}: {exc}")
     return published, failed
 
 
@@ -413,9 +420,9 @@ async def antifraude_on_message(message):
 
 
 async def run_report_panel_scheduler(bot):
-    # Reposiciona o botão de denúncia a cada 5 minutos nos canais monitorados.
+    # Publica assim que o bot estiver pronto e depois reposiciona a cada 5 minutos.
+    await bot.wait_until_ready()
     while not bot.is_closed():
-        await asyncio.sleep(300)
         for guild in list(bot.guilds):
             cfg = _cfg(guild.id)
             for channel_id in cfg["channels"]:
@@ -442,8 +449,13 @@ async def run_report_panel_scheduler(bot):
                             await previous.delete()
                         except (discord.NotFound, discord.Forbidden, discord.HTTPException):
                             pass
-                except discord.HTTPException:
-                    continue
+                except discord.Forbidden as exc:
+                    print(f"[ANTIFRAUDE] Sem permissão para enviar em #{channel.name}: {exc}")
+                except discord.HTTPException as exc:
+                    print(f"[ANTIFRAUDE] Falha HTTP ao enviar em #{channel.name}: {exc}")
+                except Exception as exc:
+                    print(f"[ANTIFRAUDE] Erro no agendador em #{channel.name}: {type(exc).__name__}: {exc}")
+        await asyncio.sleep(300)
 
 
 def antifraude_commands():
