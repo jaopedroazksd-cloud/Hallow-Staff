@@ -6,7 +6,12 @@ if(introScreen){
 const pages=[...document.querySelectorAll(".page")];const links=[...document.querySelectorAll(".nav-link")];const crumb=document.getElementById("crumb");const sidebar=document.getElementById("sidebar");const toast=document.getElementById("toast");
 function notify(message){toast.textContent=message;toast.classList.add("show");clearTimeout(notify.timer);notify.timer=setTimeout(()=>toast.classList.remove("show"),2600)}
 function openPage(name){const target=document.getElementById("page-"+name);if(!target)return;pages.forEach(p=>p.classList.toggle("active",p===target));links.forEach(l=>l.classList.toggle("active",l.dataset.page===name));const active=links.find(l=>l.dataset.page===name);crumb.textContent=active?active.textContent.trim():name;sidebar.classList.remove("open");window.scrollTo({top:0,behavior:"smooth"});if(name==="live")startLiveMonitor();else stopLiveMonitor();if(name==="logs")loadCentralLogs();if(name==="infrastructure")loadInfrastructure();if(name==="analytics")loadAnalytics();if(name==="security")loadAccessServers();if(name==="commands"){if(!hallowGuilds.length)loadHallowServers().then(loadCommandWorkspace);else loadCommandWorkspace();}if(name==="flows"){if(!hallowGuilds.length)loadHallowServers().then(loadFlowWorkspace);else loadFlowWorkspace();}if(name==="overview")loadOverview();if(name==="ai")loadAiModule();if(name==="memory")fillModuleServers("memoryServer");if(name==="knowledge")fillModuleServers("knowledgeServer");if(name==="sandbox")fillModuleServers("sandboxServer");if(name==="extensions")loadExtensionsModule();if(name==="moderation")fillModuleServers("moderationServer");if(name==="tickets")fillModuleServers("ticketsServer");if(name==="community")fillModuleServers("communityServer");if(name==="settings")loadSettingsModule();if(name==="licenses")loadLicenses();}
+const sublinks=[...document.querySelectorAll(".nav-sublink")];
+const antifraudToggle=document.getElementById("antifraudToggle");
+antifraudToggle?.addEventListener("click",()=>{const menu=document.getElementById("antifraudSubnav");const expanded=antifraudToggle.getAttribute("aria-expanded")==="true";antifraudToggle.setAttribute("aria-expanded",String(!expanded));menu.hidden=expanded;antifraudToggle.classList.toggle("expanded",!expanded);});
+function openSubPage(name){const target=document.getElementById("page-"+name);if(!target)return;pages.forEach(p=>p.classList.toggle("active",p===target));links.forEach(l=>l.classList.remove("active"));sublinks.forEach(l=>l.classList.toggle("active",l.dataset.page===name));antifraudToggle?.classList.add("active");crumb.textContent=(sublinks.find(l=>l.dataset.page===name)?.textContent||"AntiFraude").trim();sidebar.classList.remove("open");window.scrollTo({top:0,behavior:"smooth"});loadAntifraudSection(name);}
 links.forEach(link=>link.addEventListener("click",()=>{openPage(link.dataset.page);if(link.dataset.page==="servers")loadHallowServers();}));
+sublinks.forEach(link=>link.addEventListener("click",()=>openSubPage(link.dataset.page)));
 document.querySelectorAll("[data-go]").forEach(button=>button.addEventListener("click",()=>openPage(button.dataset.go)));
 document.getElementById("menuToggle").addEventListener("click",()=>sidebar.classList.toggle("open"));
 document.getElementById("refreshButton").addEventListener("click",loadOverview);
@@ -280,7 +285,7 @@ async function loadModerationModule(){
   box.textContent="Carregando histórico privado...";
   try{
     const d=await moduleRequest("moderation","GET",null,id);
-    box.innerHTML=d.cases.length?d.cases.map(x=>'<div class="resource-row"><span><b>Banimento · '+escapeHtml(x.target_id)+'</b><small>Executado pela Hallow Control · '+escapeHtml(x.reason)+'</small></span><small>'+new Date(x.created_at).toLocaleString("pt-BR")+'</small></div>').join(""):'Nenhum banimento registrado neste servidor.';
+    box.innerHTML=d.cases.length?d.cases.map(x=>'<div class="resource-row"><span><b>Banimento · '+escapeHtml(x.target_id)+'</b><small>Executado pela Kaito Control · '+escapeHtml(x.reason)+'</small></span><small>'+new Date(x.created_at).toLocaleString("pt-BR")+'</small></div>').join(""):'Nenhum banimento registrado neste servidor.';
   }catch(error){box.textContent=error.message;}
 }
 document.getElementById("moderationServer")?.addEventListener("change",loadModerationModule);
@@ -842,12 +847,28 @@ async function loadGlobalEvents(){
 function startLiveMonitor(){loadGlobalEvents();if(liveTimer)clearInterval(liveTimer);liveTimer=setInterval(loadGlobalEvents,8000);}
 function stopLiveMonitor(){if(liveTimer){clearInterval(liveTimer);liveTimer=null;}}
 
+async function loadAntifraudSection(name){
+ const key=name.replace("antifraud-",""),range=document.getElementById("afAnalyticsRange")?.value||"30";
+ try{const response=await fetch("/api/bot/antifraude?view="+encodeURIComponent(key)+"&days="+encodeURIComponent(range),{credentials:"same-origin",cache:"no-store"});const data=await response.json();if(!response.ok)throw new Error(data.error||"Integração antifraude indisponível");renderAntifraudData(key,data);}
+ catch(error){const ids={overview:"afRecent",reports:"afReportResults",analytics:"afAnalyticsChart",users:"afUserResults",risks:"afDomains",audit:"afAuditResults"};const el=document.getElementById(ids[key]);if(el)el.innerHTML='<b>Dados indisponíveis no momento</b><small>'+escapeHtml(error.message)+'</small>';}
+}
+function renderAntifraudData(name,data){
+ const fmt=n=>Number(n||0).toLocaleString("pt-BR"),s=data.summary||{},set=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=v;};
+ set("afTotal",fmt(s.total));set("afPending",fmt(s.pending));set("afResolved",fmt(s.resolved));set("afAlerts",fmt(s.alerts));set("afResolutionRate",s.resolution_rate==null?"—":fmt(s.resolution_rate)+"%");set("afAverageTime",s.average_resolution_hours==null?"—":fmt(s.average_resolution_hours)+" h");set("afRepeatUsers",fmt(s.repeat_users));set("afRiskAlerts",fmt(s.alerts));
+ const reports=data.reports||[];
+ if(name==="overview"){const el=document.getElementById("afRecent");if(el)el.innerHTML=reports.slice(0,6).map(r=>'<div class="resource-row"><span class="resource-kind">⚑</span><span><b>'+escapeHtml(r.title||"Ocorrência")+'</b><small>'+escapeHtml(r.reported_user||r.user_id||"Usuário não identificado")+'</small></span><span class="log-level">'+escapeHtml(r.status||"Pendente")+'</span></div>').join("")||'<b>Nenhuma ocorrência registrada</b>';}
+ if(name==="reports"){const el=document.getElementById("afReportResults");if(el)el.innerHTML=reports.map(r=>'<div class="resource-row log-row"><span class="resource-kind">⚑</span><span><b>'+escapeHtml(r.title||r.description||"Denúncia")+'</b><small>'+escapeHtml(r.reporter||"Denunciante")+'</small></span><span>'+escapeHtml(r.reported_user||r.user_id||"—")+'</span><span>'+escapeHtml(r.created_at||"—")+'</span><span class="log-level">'+escapeHtml(r.status||"Pendente")+'</span></div>').join("")||'<div class="empty-state"><b>Nenhuma denúncia encontrada</b></div>';}
+ if(name==="users"){const el=document.getElementById("afUserResults");if(el)el.innerHTML=(data.users||[]).map(u=>'<div class="resource-row log-row"><span class="resource-kind">◉</span><span><b>'+escapeHtml(u.username||u.user_id)+'</b><small>'+escapeHtml(u.user_id)+'</small></span><span>'+fmt(u.reports)+'</span><span>'+fmt(u.confirmed)+'</span><span>'+escapeHtml(u.last_seen||"—")+'</span></div>').join("")||'<div class="empty-state"><b>Nenhum perfil disponível</b></div>';}
+ if(name==="audit"){const el=document.getElementById("afAuditResults");if(el)el.innerHTML=(data.audit||[]).map(a=>'<div class="resource-row log-row"><span class="resource-kind">⌁</span><span><b>'+escapeHtml(a.action)+'</b><small>'+escapeHtml(a.actor||"Staff")+' · '+escapeHtml(a.case_id||"")+'</small></span><em>'+escapeHtml(a.at||"")+'</em></div>').join("")||'<div class="empty-state"><b>Nenhuma ação de auditoria registrada</b></div>';}
+ if(name==="risks"){const d=document.getElementById("afDomains"),sbox=document.getElementById("afSignals");if(d)d.innerHTML=(data.domains||[]).map(x=>'<div class="breakdown-row"><div class="breakdown-head"><span>'+escapeHtml(x.domain)+'</span><b>'+fmt(x.count)+'</b></div></div>').join("")||'<b>Nenhum domínio observado</b>';if(sbox)sbox.innerHTML=(data.signals||[]).map(x=>'<div class="breakdown-row"><div class="breakdown-head"><span>'+escapeHtml(x.name)+'</span><b>'+fmt(x.count)+'</b></div></div>').join("")||'<b>Nenhum sinal observado</b>';}
+ if(name==="analytics"){const el=document.getElementById("afAnalyticsChart");if(el)el.innerHTML=(data.daily||[]).map(x=>'<div class="breakdown-row"><div class="breakdown-head"><span>'+escapeHtml(x.date)+'</span><b>'+fmt(x.total)+'</b></div><div class="breakdown-track"><i style="width:'+Math.min(100,Number(x.percent)||0)+'%"></i></div></div>').join("")||'<b>Sem dados para o período</b>';const t=document.getElementById("afRiskTypes");if(t)t.innerHTML=(data.types||[]).map(x=>'<div class="breakdown-row"><div class="breakdown-head"><span>'+escapeHtml(x.name)+'</span><b>'+fmt(x.count)+'</b></div></div>').join("")||'<b>Sem categorias registradas</b>';}
+}
 function escapeHtml(value){
   return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 }
 
 
-// Hallow Control: owner-managed Discord role permissions.
+// Kaito Control: owner-managed Discord role permissions.
 const accessPermissionNames = {
   view_servers: "Ver servidores e canais",
   view_logs: "Consultar logs e eventos",
