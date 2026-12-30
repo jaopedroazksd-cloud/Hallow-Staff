@@ -32,6 +32,7 @@ from hallow_vip_features import vip_feature_commands, vip_reminder_loop, process
 from hallow_partnerships import partnership_commands
 from hallow_ping_limiter import ping_limiter_commands, process_ping_limiter
 from hallow_moderation import moderation_commands, process_moderation_prefix
+from hallow_antifraude import antifraude_commands, antifraude_on_message, register_antifraude_views
 from hallow_server_config import DEFAULT_BENEFITS, server_config_commands
 from automsg import automsg_commands, run_automsg_scheduler
 from hallow_analytics import analytics_commands, iniciar_analytics_db, registrar_evento, run_analytics_scheduler
@@ -1199,7 +1200,7 @@ async def metas(interaction: discord.Interaction):
     await interaction.response.send_message(view=view)
 
 
-COMANDOS = [config, *server_config_commands(), staff, metas, aviso, avisos, remover_aviso, zerar_avisos, demitir, help_hallow] + COMANDOS_EXTRAS + feature_commands() + ticket_builder_commands() + middleman_commands() + partnership_commands() + ping_limiter_commands() + moderation_commands() + automsg_commands() + analytics_commands() + community_commands() + economy_commands() + job_commands() + shop_commands() + blackjack_commands() + mines_commands() + emoji_commands() + image_commands() + seller_commands() + vip_commands() + vip_feature_commands()
+COMANDOS = [config, *server_config_commands(), staff, metas, aviso, avisos, remover_aviso, zerar_avisos, demitir, help_hallow] + COMANDOS_EXTRAS + feature_commands() + ticket_builder_commands() + middleman_commands() + partnership_commands() + ping_limiter_commands() + moderation_commands() + antifraude_commands() + automsg_commands() + analytics_commands() + community_commands() + economy_commands() + job_commands() + shop_commands() + blackjack_commands() + mines_commands() + emoji_commands() + image_commands() + seller_commands() + vip_commands() + vip_feature_commands()
 
 
 # ============================================================
@@ -1229,6 +1230,7 @@ class Bot(discord.Client):
         for criar in VIEWS_EXTRAS:
             self.add_view(criar())
         register_ticket_views(self)
+        register_antifraude_views(self)
         register_middleman_views(self)
         register_seller_views(self)
         self._seller_expiry_task = asyncio.create_task(seller_expiry_loop(self))
@@ -1267,6 +1269,7 @@ class Bot(discord.Client):
         await on_feature_message(message)
         if await process_ping_limiter(message):
             return
+        await antifraude_on_message(message)
         # Tickets da categoria Parcerias são operacionais: nunca iniciar
         # conversa normal do Kaito nesses canais.
         category = getattr(message.channel, "category", None)
