@@ -12,7 +12,7 @@ antifraudToggle?.addEventListener("click",()=>{const menu=document.getElementByI
 function openSubPage(name){const target=document.getElementById("page-"+name);if(!target)return;pages.forEach(p=>p.classList.toggle("active",p===target));links.forEach(l=>l.classList.remove("active"));sublinks.forEach(l=>l.classList.toggle("active",l.dataset.page===name));antifraudToggle?.classList.add("active");crumb.textContent=(sublinks.find(l=>l.dataset.page===name)?.textContent||"AntiFraude").trim();sidebar.classList.remove("open");window.scrollTo({top:0,behavior:"smooth"});loadAntifraudSection(name);}
 links.forEach(link=>link.addEventListener("click",()=>{openPage(link.dataset.page);if(link.dataset.page==="servers")loadHallowServers();}));
 sublinks.forEach(link=>link.addEventListener("click",()=>openSubPage(link.dataset.page)));
-document.querySelectorAll("[data-go]").forEach(button=>button.addEventListener("click",()=>openPage(button.dataset.go)));
+document.querySelectorAll("[data-go]").forEach(button=>button.addEventListener("click",()=>button.dataset.go.startsWith("antifraud-")?openSubPage(button.dataset.go):openPage(button.dataset.go)));
 document.getElementById("menuToggle").addEventListener("click",()=>sidebar.classList.toggle("open"));
 document.getElementById("refreshButton").addEventListener("click",loadOverview);
 document.getElementById("alertButton").addEventListener("click",()=>openPage("logs"));
