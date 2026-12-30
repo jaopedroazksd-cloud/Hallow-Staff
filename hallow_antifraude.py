@@ -412,6 +412,40 @@ async def antifraude_on_message(message):
             pass
 
 
+async def run_report_panel_scheduler(bot):
+    # Reposiciona o botão de denúncia a cada 5 minutos nos canais monitorados.
+    while not bot.is_closed():
+        await asyncio.sleep(300)
+        for guild in list(bot.guilds):
+            cfg = _cfg(guild.id)
+            for channel_id in cfg["channels"]:
+                channel = guild.get_channel(channel_id)
+                if not isinstance(channel, discord.TextChannel):
+                    continue
+                previous_id = None
+                with sqlite3.connect(DB_PATH, timeout=10) as con:
+                    row = con.execute(
+                        "SELECT message_id FROM kaito_antifraude_report_panels WHERE guild_id=? AND channel_id=?",
+                        (str(guild.id), str(channel.id))).fetchone()
+                    previous_id = int(row[0]) if row and str(row[0]).isdigit() else None
+                try:
+                    new_message = await channel.send(
+                        view=ReportEntryView(),
+                        allowed_mentions=discord.AllowedMentions.none())
+                    with sqlite3.connect(DB_PATH, timeout=10) as con:
+                        con.execute(
+                            "INSERT OR REPLACE INTO kaito_antifraude_report_panels(guild_id,channel_id,message_id) VALUES(?,?,?)",
+                            (str(guild.id), str(channel.id), str(new_message.id)))
+                    if previous_id:
+                        try:
+                            previous = await channel.fetch_message(previous_id)
+                            await previous.delete()
+                        except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+                            pass
+                except discord.HTTPException:
+                    continue
+
+
 def antifraude_commands():
     _db()
     return [antifraude]
