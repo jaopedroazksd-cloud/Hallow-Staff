@@ -5,7 +5,7 @@ from typing import Optional
 from util import q, is_kaito_owner
 
 CANAL_BOAS_VINDAS = 1545214505221361764
-COR_BOAS_VINDAS = 0xC89A4A
+COR_BOAS_VINDAS = 0x5865F2
 LINK_REGRAS = "https://discord.com/channels/1444433317125558294/1545214518936731698"
 
 
