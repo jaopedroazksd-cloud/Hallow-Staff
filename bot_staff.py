@@ -34,6 +34,7 @@ from hallow_ping_limiter import ping_limiter_commands, process_ping_limiter
 from hallow_moderation import moderation_commands, process_moderation_prefix
 from hallow_antifraude import antifraude_commands, antifraude_on_message, register_antifraude_views, run_report_panel_scheduler
 from hallow_server_config import DEFAULT_BENEFITS, server_config_commands
+from hallow_verificacao import VerificacaoView
 from automsg import automsg_commands, run_automsg_scheduler
 from hallow_analytics import analytics_commands, iniciar_analytics_db, registrar_evento, run_analytics_scheduler
 from util import get_guild_config, cargos_staff_ids, cargos_superiores_ids, is_kaito_owner
@@ -1226,6 +1227,7 @@ class Bot(discord.Client):
         self.add_view(CentralView())
         self.add_view(TopicoView())
         self.add_view(TopicoView(modo='tags'))
+        self.add_view(VerificacaoView())
         self.add_view(view_hierarquia())
         for criar in VIEWS_EXTRAS:
             self.add_view(criar())
