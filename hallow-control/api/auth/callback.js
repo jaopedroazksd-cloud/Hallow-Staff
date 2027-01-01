@@ -1,4 +1,4 @@
-const { cookie, setCookie, clearCookie, createSession, configured } = require("../_lib/session");
+const { cookie, setCookie, clearCookie, createSession, configured, allowed, staffGuild } = require("../_lib/session");
 
 module.exports = async (req, res) => {
   if (req.method !== "GET") { res.status(405).end("Method not allowed"); return; }
@@ -35,6 +35,10 @@ module.exports = async (req, res) => {
       global_name: profile.global_name || profile.username,
       avatar: profile.avatar ? "https://cdn.discordapp.com/avatars/" + profile.id + "/" + profile.avatar + ".png?size=128" : null
     };
+    if (!allowed(user.id)) {
+      const guild = await staffGuild(user.id);
+      if (!guild) return fail("denied");
+    }
     setCookie(res, "hallow_session", createSession(user), 604800);
     res.writeHead(302, { Location: base + "/", "Cache-Control": "no-store" });
     res.end();

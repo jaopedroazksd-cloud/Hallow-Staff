@@ -33,6 +33,26 @@
       <small id="loginHint">Acesso restrito a usuários autorizados.</small>
     </div>
   </section>
+  <section class="login-gate" id="solarStaffShell" hidden>
+    <div class="login-card" style="width:min(100%,540px);text-align:left">
+      <div class="brand-mark login-mark"><span>K</span><i></i></div>
+      <div class="login-eyebrow">KAITO CONTROL · EQUIPE STAFF</div>
+      <h1>Solar <span>Trades</span></h1>
+      <p id="staffGreeting"></p>
+      <div class="panel" style="padding:18px;margin:18px 0">
+        <div style="display:flex;align-items:center;gap:14px">
+          <img id="staffGuildIcon" alt="" width="52" height="52" style="border-radius:14px" hidden>
+          <div><strong id="staffGuildName">Solar Trades</strong><p id="staffGuildMembers" style="margin:6px 0 0"></p></div>
+        </div>
+        <p style="margin:14px 0 0" id="staffStatus" aria-live="polite">Acesso de consulta autorizado.</p>
+      </div>
+      <small>Área exclusiva da equipe Solar Trades. Operações administrativas são reservadas ao proprietário.</small>
+      <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:20px">
+        <button class="outline-btn" id="staffRefresh">Atualizar</button>
+        <button class="outline-btn" id="staffLogout">Sair</button>
+      </div>
+    </div>
+  </section>
   <div class="app-shell" id="appShell" hidden>
     <aside class="sidebar" id="sidebar">
       <a class="brand" href="#" aria-label="Kaito Control início">

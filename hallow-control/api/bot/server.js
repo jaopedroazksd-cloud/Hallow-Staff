@@ -18,6 +18,7 @@ module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   const user = readSession(req);
   if (!user) { res.status(401).json({ error: "Unauthorized" }); return; }
+  if (!allowed(String(user.id))) { res.status(403).json({ error: "Owner account only" }); return; }
 
   let base = process.env.HALLOW_BOT_API_URL || ""; while (base.endsWith("/")) base = base.slice(0, -1);
   const secret = process.env.HALLOW_BOT_API_SECRET;
@@ -63,7 +64,6 @@ module.exports = async (req, res) => {
       headers: {
         Authorization: "Bearer " + secret,
         "X-Hallow-User-Id": String(user.id),
-        "X-Hallow-Global-Owner": allowed(String(user.id)) ? "1" : "0",
         ...( ["POST", "PUT"].includes(req.method) ? { "Content-Type": "application/json" } : {})
       },
       ...(["POST", "PUT"].includes(req.method) ? { body: JSON.stringify(req.body || {}) } : {}),

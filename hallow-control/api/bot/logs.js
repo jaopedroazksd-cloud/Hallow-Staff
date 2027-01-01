@@ -5,6 +5,7 @@ module.exports = async (req, res) => {
   if (req.method !== "GET") { res.status(405).json({ error: "Method not allowed" }); return; }
   const user = readSession(req);
   if (!user) { res.status(401).json({ error: "Unauthorized" }); return; }
+  if (!allowed(String(user.id))) { res.status(403).json({ error: "Owner account only" }); return; }
   const base = (process.env.HALLOW_BOT_API_URL || "").replace(/\/+$/, "");
   const secret = process.env.HALLOW_BOT_API_SECRET;
   if (!base || !secret) { res.status(503).json({ error: "Bot API not configured" }); return; }
@@ -13,7 +14,7 @@ module.exports = async (req, res) => {
     if (req.query.level) query.set("level", String(req.query.level));
     if (req.query.limit) query.set("limit", String(req.query.limit));
     const response = await fetch(base + "/api/logs?" + query.toString(), {
-      headers: { Authorization: "Bearer " + secret, "X-Hallow-User-Id": String(user.id), "X-Hallow-Global-Owner": allowed(String(user.id)) ? "1" : "0" },
+      headers: { Authorization: "Bearer " + secret, "X-Hallow-User-Id": String(user.id) },
       signal: AbortSignal.timeout(10000)
     });
     const body = await response.text();

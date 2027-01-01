@@ -5,6 +5,7 @@ module.exports = async (req, res) => {
   if (!["GET", "POST", "DELETE"].includes(req.method)) { res.status(405).json({ error: "Method not allowed" }); return; }
   const user = readSession(req);
   if (!user) { res.status(401).json({ error: "Unauthorized" }); return; }
+  if (!allowed(String(user.id))) { res.status(403).json({ error: "Owner account only" }); return; }
   const id = String(req.query.id || "");
   if (!/^\d{15,22}$/.test(id)) { res.status(400).json({ error: "Invalid server ID" }); return; }
   const base = (process.env.HALLOW_BOT_API_URL || "").replace(/\/+$/, "");
@@ -19,7 +20,7 @@ module.exports = async (req, res) => {
     }
     const response = await fetch(base + path, {
       method: req.method,
-      headers: { Authorization: "Bearer " + secret, "X-Hallow-User-Id": String(user.id), "X-Hallow-Global-Owner": allowed(String(user.id)) ? "1" : "0", ...(req.method === "POST" ? { "Content-Type": "application/json" } : {}) },
+      headers: { Authorization: "Bearer " + secret, "X-Hallow-User-Id": String(user.id), ...(req.method === "POST" ? { "Content-Type": "application/json" } : {}) },
       ...(req.method === "POST" ? { body: JSON.stringify(req.body || {}) } : {}),
       signal: AbortSignal.timeout(10000)
     });
