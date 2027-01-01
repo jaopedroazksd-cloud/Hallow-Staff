@@ -12,7 +12,14 @@ module.exports = async (req, res) => {
   if (!base || !secret) { res.status(503).json({ error: "Bot API not configured" }); return; }
   try {
     let path = "/api/servers/" + id + "/flows";
-    if (req.method === "DELETE") {
+    const studio = String(req.query.studio || "");
+    if (studio) {
+      if (!["intelligence", "panel-studio"].includes(studio) || !allowed(String(user.id))) { res.status(403).json({error:"Acesso exclusivo do proprietário."}); return; }
+      if (req.method === "DELETE" || (studio === "intelligence" && req.method !== "GET")) { res.status(405).json({error:"Método não permitido."}); return; }
+      if (req.method === "POST" && (req.headers["sec-fetch-site"] === "cross-site" || !String(req.headers["content-type"] || "").startsWith("application/json"))) { res.status(403).json({error:"Requisição inválida."}); return; }
+      path = "/api/servers/" + id + "/" + studio;
+      if (studio === "intelligence") { const days = String(req.query.days || "7"); if (!/^\d{1,2}$/.test(days)) {res.status(400).json({error:"Período inválido."});return;} path += "?days=" + days; }
+    } else if (req.method === "DELETE") {
       const flowId = String(req.query.flow_id || "");
       if (!/^\d+$/.test(flowId)) { res.status(400).json({ error: "Invalid flow ID" }); return; }
       path += "/" + flowId;
