@@ -48,11 +48,57 @@
       </div>
       <small>Área exclusiva da equipe Solar Trades. Operações administrativas são reservadas ao proprietário.</small>
       <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:20px">
+        <button class="primary-btn" id="staffEnterDashboard">Ir para a dashboard →</button>
         <button class="outline-btn" id="staffRefresh">Atualizar</button>
         <button class="outline-btn" id="staffLogout">Sair</button>
       </div>
     </div>
   </section>
+  <div class="app-shell" id="solarStaffDashboard" hidden>
+    <aside class="sidebar" id="staffSidebar">
+      <a class="brand" href="#" id="staffBrand"><span class="brand-mark"><span>K</span><i></i></span><span class="brand-copy"><b>KAITO<span>CONTROL</span></b><small>SOLAR TRADES</small></span></a>
+      <div class="workspace-label">SERVIDOR</div>
+      <div class="workspace"><span class="workspace-icon">◈</span><span><b>Solar Trades</b><small>Equipe Staff</small></span></div>
+      <nav class="nav" aria-label="Navegação da equipe">
+        <div class="nav-group">
+          <button class="nav-link active" data-staff-page="overview"><span class="nav-icon">◫</span>Visão geral</button>
+          <button class="nav-link" data-staff-page="server"><span class="nav-icon">▦</span>Servidor</button>
+          <button class="nav-link" data-staff-page="channels"><span class="nav-icon">#</span>Canais</button>
+        </div>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="connection-card"><span class="pulse"></span><span><b>Kaito Control</b><small>Conectado à Solar Trades</small></span></div>
+        <div class="profile"><img class="avatar" id="staffDashboardAvatar" alt="" hidden><div class="avatar" id="staffDashboardFallback">S</div><span><b id="staffDashboardName">Equipe Staff</b><small>Somente consulta</small></span><button class="more-btn" id="staffDashboardLogout" aria-label="Sair da conta">↪</button></div>
+      </div>
+    </aside>
+    <main class="main">
+      <header class="topbar">
+        <div class="top-left"><button class="mobile-menu" id="staffMenuToggle" aria-label="Abrir menu">☰</button><div class="breadcrumbs"><span>Solar Trades</span><b>/</b><strong id="staffCrumb">Visão geral</strong></div></div>
+        <div class="top-actions"><span class="neutral-tag">STAFF</span><button class="outline-btn" id="staffDashboardRefresh">↻ Atualizar</button></div>
+      </header>
+      <section class="page active" id="staff-page-overview">
+        <div class="page-heading"><div><h1>Visão geral<span class="accent">.</span></h1><p id="staffDashboardGreeting">Bem-vindo à central da Solar Trades.</p></div></div>
+        <div class="hero-strip"><div class="hero-orb"></div><div class="hero-content"><div class="hero-kicker"><span class="live-indicator"></span> SOLAR TRADES</div><h2>Central da <span>equipe.</span></h2><p>Acompanhe o servidor e navegue pelos canais aos quais você tem acesso.</p></div></div>
+        <div class="section-head"><div><h3>Indicadores do servidor</h3></div></div>
+        <div class="metric-grid">
+          <article class="metric-card"><div class="metric-top"><span>Membros</span><span class="metric-icon violet">◉</span></div><strong id="staffMetricMembers">—</strong><div class="metric-foot"><small>Solar Trades</small></div></article>
+          <article class="metric-card"><div class="metric-top"><span>Canais visíveis</span><span class="metric-icon blue">#</span></div><strong id="staffMetricChannels">—</strong><div class="metric-foot"><small>Disponíveis para você</small></div></article>
+          <article class="metric-card"><div class="metric-top"><span>Kaito</span><span class="metric-icon green">✓</span></div><strong id="staffMetricBot">—</strong><div class="metric-foot"><small>Status da conexão</small></div></article>
+          <article class="metric-card"><div class="metric-top"><span>Servidores autorizados</span><span class="metric-icon violet">▦</span></div><strong>1</strong><div class="metric-foot"><small>Apenas Solar Trades</small></div></article>
+        </div>
+        <article class="panel"><div class="panel-heading"><div><h3>Seu acesso</h3><p id="staffDashboardStatus" aria-live="polite">Consultando Discord…</p></div><button class="text-btn" data-staff-open="channels">Ver canais ↗</button></div><div class="service-list"><div class="service-row"><span class="service-symbol">✓</span><span><b>Equipe Staff</b><small>Somente consulta. Ações administrativas reservadas ao proprietário.</small></span></div></div></article>
+      </section>
+      <section class="page" id="staff-page-server">
+        <div class="page-heading"><div><h1>Servidor<span class="accent">.</span></h1><p>Seu espaço autorizado no Kaito Control.</p></div></div>
+        <article class="panel" style="padding:24px"><div style="display:flex;align-items:center;gap:16px"><img id="staffDashboardGuildIcon" width="64" height="64" alt="" style="border-radius:16px" hidden><div><h2 id="staffDashboardGuildName">Solar Trades</h2><p id="staffDashboardGuildMembers"></p></div></div><div style="margin-top:20px;display:flex;gap:12px;flex-wrap:wrap"><button class="primary-btn" data-staff-open="channels">Ver canais</button><a class="outline-btn" href="https://discord.com/channels/1444433317125558294" target="_blank" rel="noopener noreferrer">Abrir no Discord ↗</a></div></article>
+      </section>
+      <section class="page" id="staff-page-channels">
+        <div class="page-heading"><div><h1>Canais<span class="accent">.</span></h1><p>Apenas os canais visíveis para sua conta Discord.</p></div></div>
+        <article class="panel"><div class="panel-heading"><div><h3>Diretório de canais</h3><p id="staffChannelCount"></p></div><input id="staffChannelSearch" class="control-select" type="search" placeholder="Buscar canal…" aria-label="Buscar canal"></div><div class="service-list" id="staffChannelList"></div></article>
+      </section>
+      <footer class="main-footer"><span>KAITO CONTROL · SOLAR TRADES</span><button class="text-btn" id="staffDashboardBack">Voltar à tela de acesso</button></footer>
+    </main>
+  </div>
   <div class="app-shell" id="appShell" hidden>
     <aside class="sidebar" id="sidebar">
       <a class="brand" href="#" aria-label="Kaito Control início">

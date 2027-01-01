@@ -3,7 +3,7 @@ if(introScreen){
   const introDelay=window.matchMedia("(prefers-reduced-motion: reduce)").matches?350:4200;
   window.setTimeout(()=>{introScreen.classList.add("is-leaving");window.setTimeout(()=>introScreen.remove(),850);},introDelay);
 }
-const pages=[...document.querySelectorAll(".page")];const links=[...document.querySelectorAll(".nav-link")];const crumb=document.getElementById("crumb");const sidebar=document.getElementById("sidebar");const toast=document.getElementById("toast");
+const pages=[...document.querySelectorAll("#appShell .page")];const links=[...document.querySelectorAll("#appShell .nav-link")];const crumb=document.getElementById("crumb");const sidebar=document.getElementById("sidebar");const toast=document.getElementById("toast");
 function notify(message){toast.textContent=message;toast.classList.add("show");clearTimeout(notify.timer);notify.timer=setTimeout(()=>toast.classList.remove("show"),2600)}
 function openPage(name){const target=document.getElementById("page-"+name);if(!target)return;pages.forEach(p=>p.classList.toggle("active",p===target));links.forEach(l=>l.classList.toggle("active",l.dataset.page===name));const active=links.find(l=>l.dataset.page===name);crumb.textContent=active?active.textContent.trim():name;sidebar.classList.remove("open");window.scrollTo({top:0,behavior:"smooth"});if(name==="live")startLiveMonitor();else stopLiveMonitor();if(name==="logs")loadCentralLogs();if(name==="infrastructure")loadInfrastructure();if(name==="analytics")loadAnalytics();if(name==="security")loadAccessServers();if(name==="commands"){if(!hallowGuilds.length)loadHallowServers().then(loadCommandWorkspace);else loadCommandWorkspace();}if(name==="flows"){if(!hallowGuilds.length)loadHallowServers().then(loadFlowWorkspace);else loadFlowWorkspace();}if(name==="overview")loadOverview();if(name==="ai")loadAiModule();if(name==="memory")fillModuleServers("memoryServer");if(name==="knowledge")fillModuleServers("knowledgeServer");if(name==="sandbox")fillModuleServers("sandboxServer");if(name==="extensions")loadExtensionsModule();if(name==="moderation")fillModuleServers("moderationServer");if(name==="tickets")fillModuleServers("ticketsServer");if(name==="community")fillModuleServers("communityServer");if(name==="settings")loadSettingsModule();if(name==="licenses")loadLicenses();document.dispatchEvent(new CustomEvent("kaito:page",{detail:name}));}
 const sublinks=[...document.querySelectorAll(".nav-sublink")];
@@ -344,21 +344,78 @@ document.getElementById("publishTicketsPanel")?.addEventListener("click",async()
   catch(error){status.textContent=error.message;}
 });
 
-function showLogin(message,hint){gate.hidden=false;shell.hidden=true;document.getElementById("solarStaffShell").hidden=true;if(message)loginMessage.textContent=message;if(hint)loginHint.textContent=hint;}
+function showLogin(message,hint){gate.hidden=false;shell.hidden=true;document.getElementById("solarStaffShell").hidden=true;document.getElementById("solarStaffDashboard").hidden=true;staffDashboardEntered=false;if(message)loginMessage.textContent=message;if(hint)loginHint.textContent=hint;}
 let hallowIsOwner=false;
-function showDashboard(user,isOwner=false){hallowIsOwner=Boolean(isOwner);if(!hallowIsOwner){showLogin();return;}document.getElementById("solarStaffShell").hidden=true;gate.hidden=true;shell.hidden=false;document.querySelectorAll('[data-page="moderation"],[data-page="security"]').forEach(link=>{link.hidden=!hallowIsOwner;});const name=user.global_name||user.username||"Conta Discord";document.getElementById("profileName").textContent=name;document.getElementById("profileRole").textContent="Acesso autorizado";const avatar=document.getElementById("profileAvatar"),fallback=document.getElementById("profileFallback");if(user.avatar){avatar.src=user.avatar;avatar.hidden=false;fallback.hidden=true;}else{avatar.hidden=true;fallback.hidden=false;fallback.textContent=name.slice(0,1).toUpperCase();}}
+let staffDashboardEntered=false,staffCurrentGuild=null,staffCurrentUser=null;
+function showDashboard(user,isOwner=false){hallowIsOwner=Boolean(isOwner);if(!hallowIsOwner){showLogin();return;}document.getElementById("solarStaffShell").hidden=true;document.getElementById("solarStaffDashboard").hidden=true;staffDashboardEntered=false;gate.hidden=true;shell.hidden=false;document.querySelectorAll('[data-page="moderation"],[data-page="security"]').forEach(link=>{link.hidden=!hallowIsOwner;});const name=user.global_name||user.username||"Conta Discord";document.getElementById("profileName").textContent=name;document.getElementById("profileRole").textContent="Acesso autorizado";const avatar=document.getElementById("profileAvatar"),fallback=document.getElementById("profileFallback");if(user.avatar){avatar.src=user.avatar;avatar.hidden=false;fallback.hidden=true;}else{avatar.hidden=true;fallback.hidden=false;fallback.textContent=name.slice(0,1).toUpperCase();}}
 function showStaffDashboard(user,guild){
   hallowIsOwner=false;gate.hidden=true;shell.hidden=true;
-  document.getElementById("solarStaffShell").hidden=false;
+  staffCurrentGuild=guild;staffCurrentUser=user;
+  document.getElementById("solarStaffShell").hidden=staffDashboardEntered;
+  document.getElementById("solarStaffDashboard").hidden=!staffDashboardEntered;
   document.getElementById("staffGreeting").textContent="Olá, "+(user.global_name||user.username||"Staff")+".";
   document.getElementById("staffGuildName").textContent=guild.name;
   document.getElementById("staffGuildMembers").textContent=Number.isSafeInteger(guild.member_count)?guild.member_count.toLocaleString("pt-BR")+" membros":"Quantidade de membros indisponível";
   const icon=document.getElementById("staffGuildIcon");icon.hidden=!guild.icon;if(guild.icon)icon.src=guild.icon;else icon.removeAttribute("src");
   document.getElementById("staffStatus").textContent="Acesso de consulta autorizado.";
+  if(staffDashboardEntered)renderStaffDashboard(user,guild);
 }
-document.getElementById("staffRefresh").addEventListener("click",()=>checkSession());
+function staffPage(page){
+  if(!["overview","server","channels"].includes(page))return;
+  document.querySelectorAll("#solarStaffDashboard .page").forEach(el=>el.classList.toggle("active",el.id==="staff-page-"+page));
+  document.querySelectorAll("[data-staff-page]").forEach(el=>el.classList.toggle("active",el.dataset.staffPage===page));
+  document.getElementById("staffCrumb").textContent={overview:"Visão geral",server:"Servidor",channels:"Canais"}[page];
+  document.getElementById("staffSidebar").classList.remove("open");
+  window.scrollTo({top:0,behavior:"smooth"});
+}
+function renderStaffChannels(){
+  const root=document.getElementById("staffChannelList");root.replaceChildren();
+  const q=document.getElementById("staffChannelSearch").value.toLowerCase().trim();
+  if(!Array.isArray(staffCurrentGuild?.channels)){root.textContent="Diretório temporariamente indisponível.";return;}
+  const items=staffCurrentGuild.channels.filter(c=>c.name.toLowerCase().includes(q));
+  document.getElementById("staffChannelCount").textContent=items.length.toLocaleString("pt-BR")+" canais";
+  if(!items.length){root.textContent="Nenhum canal encontrado.";return;}
+  for(const ch of items){
+    const row=document.createElement("div");row.className="service-row";
+    const symbol=document.createElement("span");symbol.className="service-symbol";symbol.textContent=["voice","stage_voice"].includes(ch.type)?"♪":"#";
+    const label=document.createElement("span"),name=document.createElement("b"),kind=document.createElement("small");
+    name.textContent=ch.name;kind.textContent={voice:"Voz",stage_voice:"Palco",forum:"Fórum",media:"Mídia",news:"Anúncios",text:"Texto"}[ch.type]||"Canal";label.append(name,kind);
+    const link=document.createElement("a");link.className="text-btn";link.textContent="Abrir ↗";link.href="https://discord.com/channels/1444433317125558294/"+ch.id;link.target="_blank";link.rel="noopener noreferrer";
+    row.append(symbol,label,link);root.append(row);
+  }
+}
+function renderStaffDashboard(user,guild){
+  const put=(id,val)=>document.getElementById(id).textContent=val;
+  const name=user.global_name||user.username||"Staff";
+  const members=Number.isSafeInteger(guild.member_count)?guild.member_count.toLocaleString("pt-BR"):"—";
+  put("staffDashboardName",name);put("staffDashboardFallback",name.slice(0,1).toUpperCase());
+  const avatar=document.getElementById("staffDashboardAvatar");avatar.hidden=!user.avatar;document.getElementById("staffDashboardFallback").hidden=Boolean(user.avatar);if(user.avatar)avatar.src=user.avatar;
+  put("staffDashboardGreeting","Olá, "+name+". Bem-vindo à central da Solar Trades.");
+  put("staffMetricMembers",members);put("staffMetricChannels",Array.isArray(guild.channels)?guild.channels.length.toLocaleString("pt-BR"):"—");put("staffMetricBot","Online");
+  put("staffDashboardGuildName",guild.name);put("staffDashboardGuildMembers",members+" membros");
+  const icon=document.getElementById("staffDashboardGuildIcon");icon.hidden=!guild.icon;if(guild.icon)icon.src=guild.icon;
+  put("staffDashboardStatus","Acesso confirmado · atualizado às "+new Date().toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"}));
+  renderStaffChannels();
+}
+document.querySelectorAll("[data-staff-page],[data-staff-open]").forEach(el=>el.addEventListener("click",()=>staffPage(el.dataset.staffPage||el.dataset.staffOpen)));
+document.getElementById("staffBrand").addEventListener("click",e=>{e.preventDefault();staffPage("overview");});
+document.getElementById("staffMenuToggle").addEventListener("click",()=>document.getElementById("staffSidebar").classList.toggle("open"));
+document.getElementById("staffChannelSearch").addEventListener("input",renderStaffChannels);
+document.getElementById("staffDashboardBack").addEventListener("click",()=>{staffDashboardEntered=false;document.getElementById("solarStaffDashboard").hidden=true;document.getElementById("solarStaffShell").hidden=false;});
+async function refreshStaff(button,enter=false){
+  if(button.disabled)return;
+  button.disabled=true;const original=button.textContent;button.textContent="Verificando…";
+  if(enter)staffDashboardEntered=true;
+  try{await checkSession();if(staffDashboardEntered&&!document.getElementById("solarStaffDashboard").hidden){if(enter)staffPage("overview");notify(enter?"Dashboard da Solar Trades aberta.":"Dashboard atualizada.");}else if(!document.getElementById("solarStaffShell").hidden){document.getElementById("staffStatus").textContent="Acesso confirmado. Dados atualizados.";}}
+  finally{button.disabled=false;button.textContent=original;}
+}
+document.getElementById("staffEnterDashboard").addEventListener("click",e=>refreshStaff(e.currentTarget,true));
+document.getElementById("staffRefresh").addEventListener("click",e=>refreshStaff(e.currentTarget));
+document.getElementById("staffDashboardRefresh").addEventListener("click",e=>refreshStaff(e.currentTarget));
+document.getElementById("staffDashboardLogout").addEventListener("click",()=>document.getElementById("staffLogout").click());
+
 document.getElementById("staffLogout").addEventListener("click",async()=>{await fetch("/api/auth/logout",{method:"POST",credentials:"same-origin"});window.location.reload();});
-setInterval(()=>{if(!document.getElementById("solarStaffShell").hidden)checkSession();},60000);
+setInterval(()=>{if(!document.getElementById("solarStaffShell").hidden||!document.getElementById("solarStaffDashboard").hidden)checkSession();},60000);
 async function checkSession(){try{const response=await fetch("/api/auth/me",{credentials:"same-origin",cache:"no-store"});const data=await response.json();if(data.authenticated && data.is_owner){showDashboard(data.user,true);return;}if(data.authenticated && data.access==="solar_staff" && data.guild?.id==="1444433317125558294"){showStaffDashboard(data.user,data.guild);return;}if(data.denied){showLogin("Acesso não autorizado.","É necessário possuir o cargo EQUIPE STAFF da Solar Trades.");return;}if(data.unavailable){showLogin("Não foi possível confirmar seu acesso.","Tente novamente quando o Kaito estiver disponível.");return;}if(!data.configured){showLogin("O login Discord está preparado, mas falta concluir a configuração segura no Vercel.","Configure as credenciais OAuth e a chave de sessão.");return;}showLogin();}catch(_){showLogin("Não foi possível verificar sua sessão.","Verifique sua conexão e tente novamente.");}}
 loginButton.addEventListener("click",()=>{loginButton.disabled=true;loginButton.textContent="Conectando ao Discord…";window.location.href="/api/auth/discord";});
 document.getElementById("logoutButton").addEventListener("click",async()=>{await fetch("/api/auth/logout",{method:"POST",credentials:"same-origin"});window.location.reload();});
