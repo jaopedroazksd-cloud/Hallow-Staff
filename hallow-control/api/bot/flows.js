@@ -35,7 +35,7 @@ module.exports = async (req, res) => {
         ...(req.method === "POST" ? { "Content-Type": "application/json" } : {})
       },
       ...(req.method === "POST" ? { body: JSON.stringify(req.body || {}) } : {}),
-      signal: AbortSignal.timeout(15000)
+      signal: AbortSignal.timeout(studio === 'panel-studio' && req.body?.operation === 'generate' ? 45000 : 15000)
     });
     const body = await response.text();
     let data;
