@@ -5,7 +5,8 @@ module.exports = async (req, res) => {
   if (!["GET", "POST", "DELETE"].includes(req.method)) { res.status(405).json({ error: "Method not allowed" }); return; }
   const user = readSession(req);
   if (!user) { res.status(401).json({ error: "Unauthorized" }); return; }
-  if (!allowed(String(user.id))) { res.status(403).json({ error: "Owner account only" }); return; }
+  if (!allowed(String(user.id)) && String(req.query.id || "") !== "1444433317125558294") { res.status(403).json({error:"Acesso limitado à Solar Trades."});return; }
+  if (!["GET","HEAD"].includes(req.method) && (req.headers["sec-fetch-site"] === "cross-site" || (req.headers.origin && req.headers.origin !== "https://hallow-control.vercel.app") || (["POST","PUT"].includes(req.method) && !String(req.headers["content-type"]||"").startsWith("application/json")))) { res.status(403).json({error:"Requisição inválida."});return; }
   const id = String(req.query.id || "");
   if (!/^\d{15,22}$/.test(id)) { res.status(400).json({ error: "Invalid server ID" }); return; }
   const base = (process.env.HALLOW_BOT_API_URL || "").replace(/\/+$/, "");
@@ -15,7 +16,7 @@ module.exports = async (req, res) => {
     let path = "/api/servers/" + id + "/flows";
     const studio = String(req.query.studio || "");
     if (studio) {
-      if (!["intelligence", "panel-studio"].includes(studio) || !allowed(String(user.id))) { res.status(403).json({error:"Acesso exclusivo do proprietário."}); return; }
+      if (!["intelligence", "panel-studio"].includes(studio)) { res.status(403).json({error:"Acesso exclusivo do proprietário."}); return; }
       if (req.method === "DELETE" || (studio === "intelligence" && req.method !== "GET")) { res.status(405).json({error:"Método não permitido."}); return; }
       if (req.method === "POST" && (req.headers["sec-fetch-site"] === "cross-site" || !String(req.headers["content-type"] || "").startsWith("application/json"))) { res.status(403).json({error:"Requisição inválida."}); return; }
       path = "/api/servers/" + id + "/" + studio;

@@ -5,11 +5,11 @@ if(introScreen){
 }
 const pages=[...document.querySelectorAll("#appShell .page")];const links=[...document.querySelectorAll("#appShell .nav-link")];const crumb=document.getElementById("crumb");const sidebar=document.getElementById("sidebar");const toast=document.getElementById("toast");
 function notify(message){toast.textContent=message;toast.classList.add("show");clearTimeout(notify.timer);notify.timer=setTimeout(()=>toast.classList.remove("show"),2600)}
-function openPage(name){const target=document.getElementById("page-"+name);if(!target)return;pages.forEach(p=>p.classList.toggle("active",p===target));links.forEach(l=>l.classList.toggle("active",l.dataset.page===name));const active=links.find(l=>l.dataset.page===name);crumb.textContent=active?active.textContent.trim():name;sidebar.classList.remove("open");window.scrollTo({top:0,behavior:"smooth"});if(name==="live")startLiveMonitor();else stopLiveMonitor();if(name==="logs")loadCentralLogs();if(name==="infrastructure")loadInfrastructure();if(name==="analytics")loadAnalytics();if(name==="security")loadAccessServers();if(name==="commands"){if(!hallowGuilds.length)loadHallowServers().then(loadCommandWorkspace);else loadCommandWorkspace();}if(name==="flows"){if(!hallowGuilds.length)loadHallowServers().then(loadFlowWorkspace);else loadFlowWorkspace();}if(name==="overview")loadOverview();if(name==="ai")loadAiModule();if(name==="memory")fillModuleServers("memoryServer");if(name==="knowledge")fillModuleServers("knowledgeServer");if(name==="sandbox")fillModuleServers("sandboxServer");if(name==="extensions")loadExtensionsModule();if(name==="moderation")fillModuleServers("moderationServer");if(name==="tickets")fillModuleServers("ticketsServer");if(name==="community")fillModuleServers("communityServer");if(name==="settings")loadSettingsModule();if(name==="licenses")loadLicenses();document.dispatchEvent(new CustomEvent("kaito:page",{detail:name}));}
+function openPage(name){const target=document.getElementById("page-"+name);if(!target)return;pages.forEach(p=>p.classList.toggle("active",p===target));links.forEach(l=>l.classList.toggle("active",l.dataset.page===name));const active=links.find(l=>l.dataset.page===name);crumb.textContent=active?active.textContent.trim():name;sidebar.classList.remove("open");window.scrollTo({top:0,behavior:"smooth"});if(name==="live")startLiveMonitor();else stopLiveMonitor();if(!hallowIsOwner&&staffDashboardEntered&&staffRestrictedPage(name,target))return;if(name==="logs")loadCentralLogs();if(name==="infrastructure")loadInfrastructure();if(name==="analytics")loadAnalytics();if(name==="security")loadAccessServers();if(name==="commands"){if(!hallowGuilds.length)loadHallowServers().then(loadCommandWorkspace);else loadCommandWorkspace();}if(name==="flows"){if(!hallowGuilds.length)loadHallowServers().then(loadFlowWorkspace);else loadFlowWorkspace();}if(name==="overview")loadOverview();if(name==="ai")loadAiModule();if(name==="memory")fillModuleServers("memoryServer");if(name==="knowledge")fillModuleServers("knowledgeServer");if(name==="sandbox")fillModuleServers("sandboxServer");if(name==="extensions")loadExtensionsModule();if(name==="moderation")fillModuleServers("moderationServer");if(name==="tickets")fillModuleServers("ticketsServer");if(name==="community")fillModuleServers("communityServer");if(name==="settings")loadSettingsModule();if(name==="licenses")loadLicenses();document.dispatchEvent(new CustomEvent("kaito:page",{detail:name}));}
 const sublinks=[...document.querySelectorAll(".nav-sublink")];
 const antifraudToggle=document.getElementById("antifraudToggle");
 antifraudToggle?.addEventListener("click",()=>{const menu=document.getElementById("antifraudSubnav");const expanded=antifraudToggle.getAttribute("aria-expanded")==="true";antifraudToggle.setAttribute("aria-expanded",String(!expanded));menu.hidden=expanded;antifraudToggle.classList.toggle("expanded",!expanded);});
-function openSubPage(name){const target=document.getElementById("page-"+name);if(!target)return;pages.forEach(p=>p.classList.toggle("active",p===target));links.forEach(l=>l.classList.remove("active"));sublinks.forEach(l=>l.classList.toggle("active",l.dataset.page===name));antifraudToggle?.classList.add("active");crumb.textContent=(sublinks.find(l=>l.dataset.page===name)?.textContent||"AntiFraude").trim();sidebar.classList.remove("open");window.scrollTo({top:0,behavior:"smooth"});loadAntifraudSection(name);}
+function openSubPage(name){const target=document.getElementById("page-"+name);if(!target)return;pages.forEach(p=>p.classList.toggle("active",p===target));links.forEach(l=>l.classList.remove("active"));sublinks.forEach(l=>l.classList.toggle("active",l.dataset.page===name));antifraudToggle?.classList.add("active");crumb.textContent=(sublinks.find(l=>l.dataset.page===name)?.textContent||"AntiFraude").trim();sidebar.classList.remove("open");window.scrollTo({top:0,behavior:"smooth"});if(!hallowIsOwner&&staffDashboardEntered&&staffRestrictedPage(name,target))return;loadAntifraudSection(name);}
 links.forEach(link=>link.addEventListener("click",()=>{openPage(link.dataset.page);if(link.dataset.page==="servers")loadHallowServers();}));
 sublinks.forEach(link=>link.addEventListener("click",()=>openSubPage(link.dataset.page)));
 document.querySelectorAll("[data-go]").forEach(button=>button.addEventListener("click",()=>button.dataset.go.startsWith("antifraud-")?openSubPage(button.dataset.go):openPage(button.dataset.go)));
@@ -285,25 +285,29 @@ async function loadModerationModule(){
   box.textContent="Carregando histórico privado...";
   try{
     const d=await moduleRequest("moderation","GET",null,id);
-    box.innerHTML=d.cases.length?d.cases.map(x=>'<div class="resource-row"><span><b>Banimento · '+escapeHtml(x.target_id)+'</b><small>Executado pela Kaito Control · '+escapeHtml(x.reason)+'</small></span><small>'+new Date(x.created_at).toLocaleString("pt-BR")+'</small></div>').join(""):'Nenhum banimento registrado neste servidor.';
+    box.innerHTML=d.cases.length?d.cases.map(x=>'<div class="resource-row"><span><b>'+escapeHtml(({ban:"Banimento",kick:"Expulsão",timeout:"Timeout"})[x.action]||x.action)+' · '+escapeHtml(x.target_id)+'</b><small>Executado pela Kaito Control · '+escapeHtml(x.reason)+'</small></span><small>'+new Date(x.created_at).toLocaleString("pt-BR")+'</small></div>').join(""):'Nenhum banimento registrado neste servidor.';
   }catch(error){box.textContent=error.message;}
 }
 document.getElementById("moderationServer")?.addEventListener("change",loadModerationModule);
 document.getElementById("refreshModeration")?.addEventListener("click",loadModerationModule);
+document.getElementById("moderationAction")?.addEventListener("change",()=>{document.getElementById("moderationDurationWrap").hidden=document.getElementById("moderationAction").value!=="timeout";});
 document.getElementById("applyModeration")?.addEventListener("click",async()=>{
   const id=document.getElementById("moderationServer").value;
   const target_id=document.getElementById("moderationTarget").value.trim();
   const reason=document.getElementById("moderationReason").value.trim();
   const status=document.getElementById("moderationStatus");
   if(!id||!/^\d{15,22}$/.test(target_id)){status.textContent="Selecione o servidor e informe um ID Discord válido.";return;}
-  if(!window.confirm("Confirmar banimento do ID "+target_id+"?"))return;
-  status.textContent="Processando banimento...";
+  const action=document.getElementById("moderationAction").value;
+  const duration_minutes=Number(document.getElementById("moderationDuration").value);
+  if(action==="timeout"&&(!Number.isInteger(duration_minutes)||duration_minutes<1||duration_minutes>40320)){status.textContent="Informe uma duração válida de 1 a 40320 minutos.";return;}
+  if(!window.confirm("Confirmar "+({ban:"banimento",kick:"expulsão",timeout:"timeout"})[action]+" do ID "+target_id+"?"))return;
+  status.textContent="Processando ação...";
   try{
-    await moduleRequest("moderation","POST",{action:"ban",target_id,reason},id);
-    status.textContent="Banimento aplicado. Nenhuma mensagem foi enviada ao usuário ou ao servidor.";
+    await moduleRequest("moderation","POST",{action,target_id,reason,duration_minutes},id);
+    status.textContent="Ação concluída."
     document.getElementById("moderationTarget").value="";
     await loadModerationModule();
-  }catch(error){status.textContent="Falha no banimento: "+error.message;}
+  }catch(error){status.textContent="Falha: "+error.message;}
 });
 
 async function loadTicketsModule(){
@@ -344,21 +348,49 @@ document.getElementById("publishTicketsPanel")?.addEventListener("click",async()
   catch(error){status.textContent=error.message;}
 });
 
-function showLogin(message,hint){gate.hidden=false;shell.hidden=true;document.getElementById("solarStaffShell").hidden=true;document.getElementById("solarStaffDashboard").hidden=true;staffDashboardEntered=false;if(message)loginMessage.textContent=message;if(hint)loginHint.textContent=hint;}
+function showLogin(message,hint){gate.hidden=false;shell.hidden=true;try{stopLiveMonitor();}catch(_){}document.getElementById("solarStaffShell").hidden=true;document.getElementById("solarStaffDashboard").hidden=true;staffDashboardEntered=false;if(message)loginMessage.textContent=message;if(hint)loginHint.textContent=hint;}
 let hallowIsOwner=false;
 let staffDashboardEntered=false,staffCurrentGuild=null,staffCurrentUser=null;
-function showDashboard(user,isOwner=false){hallowIsOwner=Boolean(isOwner);if(!hallowIsOwner){showLogin();return;}document.getElementById("solarStaffShell").hidden=true;document.getElementById("solarStaffDashboard").hidden=true;staffDashboardEntered=false;gate.hidden=true;shell.hidden=false;document.querySelectorAll('[data-page="moderation"],[data-page="security"]').forEach(link=>{link.hidden=!hallowIsOwner;});const name=user.global_name||user.username||"Conta Discord";document.getElementById("profileName").textContent=name;document.getElementById("profileRole").textContent="Acesso autorizado";const avatar=document.getElementById("profileAvatar"),fallback=document.getElementById("profileFallback");if(user.avatar){avatar.src=user.avatar;avatar.hidden=false;fallback.hidden=true;}else{avatar.hidden=true;fallback.hidden=false;fallback.textContent=name.slice(0,1).toUpperCase();}}
+function showDashboard(user,isOwner=false){hallowIsOwner=Boolean(isOwner);document.getElementById("solarStaffShell").hidden=true;document.getElementById("solarStaffDashboard").hidden=true;if(hallowIsOwner)staffDashboardEntered=false;gate.hidden=true;shell.hidden=false;document.querySelectorAll('[data-page="moderation"],[data-page="security"]').forEach(link=>{link.hidden=false;});const name=user.global_name||user.username||"Conta Discord";document.getElementById("profileName").textContent=name;document.getElementById("profileRole").textContent=hallowIsOwner?"Proprietário":"Equipe Staff · Solar Trades";const avatar=document.getElementById("profileAvatar"),fallback=document.getElementById("profileFallback");if(user.avatar){avatar.src=user.avatar;avatar.hidden=false;fallback.hidden=true;}else{avatar.hidden=true;fallback.hidden=false;fallback.textContent=name.slice(0,1).toUpperCase();}}
+function staffRestrictedPage(name,target){
+  const texts={ai:"Configuração global da IA. Para criar com IA, utilize o Panel Studio.",security:"O controle de acessos da plataforma é exclusivo do proprietário.",licenses:"As licenças da rede não são compartilhadas com outros servidores.",settings:"Configurações globais são exclusivas do proprietário."};
+  const msg=texts[name]||(name.startsWith("antifraud-")?"O acesso delegado aos casos do AntiFraude ainda não está disponível nesta central.":null);
+  if(!msg)return false;
+  for(const el of target.children)if(!el.classList.contains("staff-restriction"))el.hidden=true;
+  let card=target.querySelector(".staff-restriction");if(!card){card=document.createElement("article");card.className="panel detail-panel staff-restriction";target.appendChild(card);}
+  card.textContent=msg;card.hidden=false;return true;
+}
+function configureStaffUI(){
+  const workspace=document.querySelector("#appShell .workspace");if(workspace){const b=workspace.querySelector("b"),small=workspace.querySelector("small");if(b)b.textContent="Solar Trades";if(small)small.textContent="Permissões do Discord";}
+  const brand=document.querySelector("#appShell .brand-copy small");if(brand)brand.textContent="SOLAR TRADES";
+  const demo=document.querySelector("#appShell .demo-pill");if(demo)demo.textContent="EQUIPE STAFF";
+  const perm=staffCurrentGuild?.staff_permissions||{};
+  const toggle=(id,ok,label)=>{const el=document.getElementById(id);if(el){el.disabled=!ok;el.title=ok?"":label;}};
+  toggle("clearMemory",false,"Somente o proprietário pode apagar a memória.");
+  toggle("sandboxAiTest",false,"Use a IA do Panel Studio.");
+  toggle("applyModeration",Boolean(perm.ban_members||perm.kick_members||perm.moderate_members),"Permissão de moderação necessária.");
+  for(const id of ["saveTicketSettings","saveTickets","publishTicketPanel","publishTicketsPanel"]){const el=document.getElementById(id);if(el&&id.toLowerCase().includes("save"))toggle(id,Boolean(perm.administrator),"Administrador necessário.");}
+  const overview=document.querySelector("#page-overview .page-heading p");if(overview)overview.textContent="Indicadores e operação exclusivos da Solar Trades.";
+  const overviewTitle=document.querySelector("#page-overview .section-head h3");if(overviewTitle)overviewTitle.textContent="Indicadores da Solar Trades";
+  const serverText=document.querySelector("#page-servers .page-heading p");if(serverText)serverText.textContent="Gerencie a Solar Trades conforme suas permissões.";
+  const selector=document.getElementById("moderationAction");
+  if(selector){for(const option of selector.options){const req={ban:"ban_members",kick:"kick_members",timeout:"moderate_members"}[option.value];option.disabled=!perm[req];}if(selector.selectedOptions[0]?.disabled){const first=[...selector.options].find(o=>!o.disabled);if(first)selector.value=first.value;}selector.dispatchEvent(new Event("change"));}
+}
 function showStaffDashboard(user,guild){
   hallowIsOwner=false;gate.hidden=true;shell.hidden=true;
   staffCurrentGuild=guild;staffCurrentUser=user;
   document.getElementById("solarStaffShell").hidden=staffDashboardEntered;
-  document.getElementById("solarStaffDashboard").hidden=!staffDashboardEntered;
+  document.getElementById("solarStaffDashboard").hidden=true;
   document.getElementById("staffGreeting").textContent="Olá, "+(user.global_name||user.username||"Staff")+".";
   document.getElementById("staffGuildName").textContent=guild.name;
   document.getElementById("staffGuildMembers").textContent=Number.isSafeInteger(guild.member_count)?guild.member_count.toLocaleString("pt-BR")+" membros":"Quantidade de membros indisponível";
   const icon=document.getElementById("staffGuildIcon");icon.hidden=!guild.icon;if(guild.icon)icon.src=guild.icon;else icon.removeAttribute("src");
-  document.getElementById("staffStatus").textContent="Acesso de consulta autorizado.";
-  if(staffDashboardEntered)renderStaffDashboard(user,guild);
+  document.getElementById("staffStatus").textContent="Acesso autorizado conforme suas permissões do Discord.";
+  if(staffDashboardEntered){
+    showDashboard(user,false);
+    hallowGuilds=[guild];
+    configureStaffUI();
+  }
 }
 function staffPage(page){
   if(!["overview","server","channels"].includes(page))return;
@@ -406,7 +438,7 @@ async function refreshStaff(button,enter=false){
   if(button.disabled)return;
   button.disabled=true;const original=button.textContent;button.textContent="Verificando…";
   if(enter)staffDashboardEntered=true;
-  try{await checkSession();if(staffDashboardEntered&&!document.getElementById("solarStaffDashboard").hidden){if(enter)staffPage("overview");notify(enter?"Dashboard da Solar Trades aberta.":"Dashboard atualizada.");}else if(!document.getElementById("solarStaffShell").hidden){document.getElementById("staffStatus").textContent="Acesso confirmado. Dados atualizados.";}}
+  try{await checkSession();if(staffDashboardEntered&&!shell.hidden){if(enter){openPage("overview");loadHallowServers();}notify(enter?"Dashboard da Solar Trades aberta.":"Dashboard atualizada.");}else if(!document.getElementById("solarStaffShell").hidden){document.getElementById("staffStatus").textContent="Acesso confirmado. Dados atualizados.";}}
   finally{button.disabled=false;button.textContent=original;}
 }
 document.getElementById("staffEnterDashboard").addEventListener("click",e=>refreshStaff(e.currentTarget,true));
@@ -415,7 +447,7 @@ document.getElementById("staffDashboardRefresh").addEventListener("click",e=>ref
 document.getElementById("staffDashboardLogout").addEventListener("click",()=>document.getElementById("staffLogout").click());
 
 document.getElementById("staffLogout").addEventListener("click",async()=>{await fetch("/api/auth/logout",{method:"POST",credentials:"same-origin"});window.location.reload();});
-setInterval(()=>{if(!document.getElementById("solarStaffShell").hidden||!document.getElementById("solarStaffDashboard").hidden)checkSession();},60000);
+setInterval(()=>{if(!document.getElementById("solarStaffShell").hidden||(staffDashboardEntered&&!shell.hidden))checkSession();},60000);
 async function checkSession(){try{const response=await fetch("/api/auth/me",{credentials:"same-origin",cache:"no-store"});const data=await response.json();if(data.authenticated && data.is_owner){showDashboard(data.user,true);return;}if(data.authenticated && data.access==="solar_staff" && data.guild?.id==="1444433317125558294"){showStaffDashboard(data.user,data.guild);return;}if(data.denied){showLogin("Acesso não autorizado.","É necessário possuir o cargo EQUIPE STAFF da Solar Trades.");return;}if(data.unavailable){showLogin("Não foi possível confirmar seu acesso.","Tente novamente quando o Kaito estiver disponível.");return;}if(!data.configured){showLogin("O login Discord está preparado, mas falta concluir a configuração segura no Vercel.","Configure as credenciais OAuth e a chave de sessão.");return;}showLogin();}catch(_){showLogin("Não foi possível verificar sua sessão.","Verifique sua conexão e tente novamente.");}}
 loginButton.addEventListener("click",()=>{loginButton.disabled=true;loginButton.textContent="Conectando ao Discord…";window.location.href="/api/auth/discord";});
 document.getElementById("logoutButton").addEventListener("click",async()=>{await fetch("/api/auth/logout",{method:"POST",credentials:"same-origin"});window.location.reload();});

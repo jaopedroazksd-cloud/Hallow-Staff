@@ -18,7 +18,7 @@ module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   const user = readSession(req);
   if (!user) { res.status(401).json({ error: "Unauthorized" }); return; }
-  if (!allowed(String(user.id))) { res.status(403).json({ error: "Owner account only" }); return; }
+  if (!["GET","HEAD"].includes(req.method) && (req.headers["sec-fetch-site"] === "cross-site" || (req.headers.origin && req.headers.origin !== "https://hallow-control.vercel.app") || (["POST","PUT"].includes(req.method) && !String(req.headers["content-type"]||"").startsWith("application/json")))) { res.status(403).json({error:"Requisição inválida."});return; }
 
   let base = process.env.HALLOW_BOT_API_URL || ""; while (base.endsWith("/")) base = base.slice(0, -1);
   const secret = process.env.HALLOW_BOT_API_SECRET;
@@ -30,8 +30,11 @@ module.exports = async (req, res) => {
   const isRoleAssignment = action === "assign_roles";
   const isRolePermissionUpdate = action === "manage_role_permissions";
   const isAccessManagement = action === "manage_access";
-  if ((moduleName === "moderation" || moduleName === "licenses" || isRoleAssignment || isRolePermissionUpdate || isAccessManagement) && !allowed(String(user.id))) {
-    res.status(403).json({ error: "Owner account only" }); return;
+  if (!allowed(String(user.id))) {
+    const modules = ["memory","knowledge","extensions","sandbox","moderation","tickets","community","tickets_panel"];
+    if (isModule ? (!modules.includes(moduleName) || (!["extensions","sandbox"].includes(moduleName) && String(req.query.guild_id||"")!=="1444433317125558294") || (moduleName==="memory" && req.method!=="GET")) : (moduleName || isAccessManagement || String(req.query.id||"")!=="1444433317125558294" || (action && !isRoleAssignment && !isRolePermissionUpdate))) {
+      res.status(403).json({error:"Acesso limitado à Solar Trades e às funções delegadas."});return;
+    }
   }
   if (isModule) {
     const methods = moduleName === "licenses" ? ["GET", "POST", "PUT", "DELETE"] : moduleName === "memory" ? ["GET", "DELETE"] :

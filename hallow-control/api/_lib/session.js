@@ -57,7 +57,8 @@ async function staffGuild(userId) {
   if (data.access !== "solar_staff" || data.guild_count !== 1 || !Array.isArray(data.guilds) || data.guilds.length !== 1 || String(data.guilds[0].id) !== SOLAR_ID) return null;
   const guild = data.guilds[0];
   const channels = Array.isArray(guild.channels) ? guild.channels.filter(c=>c && /^\d{15,22}$/.test(String(c.id)) && typeof c.name==="string" && ["text","news","voice","stage_voice","forum","media"].includes(c.type)).map(c=>({id:String(c.id),name:c.name.slice(0,100),type:c.type})) : null;
-  return { channels, id: SOLAR_ID, name: String(guild.name || "Solar Trades"), member_count: Number.isSafeInteger(guild.member_count) ? guild.member_count : null, icon: typeof guild.icon === "string" && guild.icon.startsWith("https://cdn.discordapp.com/") ? guild.icon : null };
+  const staff_permissions = Object.fromEntries(["administrator","manage_guild","manage_roles","manage_channels","manage_messages","ban_members","kick_members","moderate_members","view_audit_log"].map(p=>[p,guild.staff_permissions?.[p]===true]));
+  return { channels, staff_permissions, id: SOLAR_ID, name: String(guild.name || "Solar Trades"), member_count: Number.isSafeInteger(guild.member_count) ? guild.member_count : null, icon: typeof guild.icon === "string" && guild.icon.startsWith("https://cdn.discordapp.com/") ? guild.icon : null };
 }
 function configured() {
   return Boolean(process.env.DISCORD_CLIENT_ID && process.env.DISCORD_CLIENT_SECRET &&

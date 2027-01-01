@@ -11,7 +11,7 @@ module.exports = async (req, res) => {
     res.status(401).json({ error: "Unauthorized" });
     return;
   }
-  if (!allowed(String(user.id))) { res.status(403).json({ error: "Owner account only" }); return; }
+
 
   const base = (process.env.HALLOW_BOT_API_URL || "").replace(/\/+$/, "");
   const secret = process.env.HALLOW_BOT_API_SECRET;
