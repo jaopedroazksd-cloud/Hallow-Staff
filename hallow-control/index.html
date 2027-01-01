@@ -167,7 +167,7 @@
           <div class="toolbar"><label for="flowServer">Servidor</label><select id="flowServer" class="control-select"><option value="">Carregando servidores...</option></select></div>
           <form id="flowForm" class="flow-form">
             <input type="hidden" id="flowId">
-            <h3 id="flowFormTitle">Novo fluxo</h3>
+            <div class="flow-studio-top"><div><h3 id="flowFormTitle">Novo fluxo</h3><p>Configure os blocos na ordem de execução.</p></div><button type="button" class="outline-btn" id="flowWelcomeTemplate">＋ Modelo de boas-vindas</button></div><div class="flow-studio-layout"><div class="flow-studio-fields">
             <label for="flowName">Nome do fluxo</label><input id="flowName" class="control-select" maxlength="80" placeholder="Ex.: Boas-vindas automáticas" required>
             <div class="flow-grid">
               <div><label for="flowTrigger">Gatilho</label><select id="flowTrigger" class="control-select"><option value="member_join">Quando alguém entrar</option><option value="member_leave">Quando alguém sair</option><option value="message_contains">Quando uma mensagem contiver texto</option><option value="command_used">Quando um comando slash for usado</option></select></div>
@@ -180,7 +180,7 @@
             </div>
             <div class="flow-actions-head"><h4>Ações</h4><button type="button" class="outline-btn" id="addFlowAction">＋ Adicionar ação</button></div>
             <div id="flowActions" class="flow-actions"></div>
-            <div class="flow-buttons"><button class="primary-btn" type="submit">Salvar fluxo</button><button type="button" class="outline-btn" id="testFlow">Simular fluxo</button><button type="button" class="outline-btn" id="cancelFlowEdit">Limpar</button></div>
+            </div><aside class="flow-canvas" aria-label="Mapa visual do fluxo"><div class="flow-canvas-heading"><b>Mapa do fluxo</b><span id="flowCanvasCount">0 ações</span></div><div id="flowCanvas" class="flow-canvas-nodes"></div></aside></div><label class="flow-active-switch"><input type="checkbox" id="flowEnabled"><span><b>Ativar automação ao salvar</b><small>Desmarcado: salva como pausado, sem executar no Discord.</small></span></label><div class="flow-buttons"><button class="primary-btn" type="submit">Salvar fluxo</button><button type="button" class="outline-btn" id="testFlow">Simular fluxo</button><button type="button" class="outline-btn" id="cancelFlowEdit">Limpar</button></div>
             <small id="flowFormStatus" aria-live="polite"></small><div id="flowTestResult" class="flow-test-result" aria-live="polite"></div>
           </form>
         </div>
